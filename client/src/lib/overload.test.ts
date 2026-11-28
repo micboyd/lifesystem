@@ -26,25 +26,51 @@ describe('slotOf', () => {
 })
 
 describe('findOverloads', () => {
-    it('flags a slot pairing strength with conditioning', () => {
-        const found = findOverloads([item('workout', 'morning'), item('conditioning', 'morning')])
+    it('leaves two hard sessions in one slot alone', () => {
+        expect(findOverloads([item('workout', 'morning'), item('conditioning', 'morning')])).toEqual([])
+        expect(findOverloads([item('workout', 'morning'), item('workout', 'morning')])).toEqual([])
+    })
+
+    it('flags three hard sessions in one slot, any mix of kinds', () => {
+        const found = findOverloads([
+            item('workout', 'morning'),
+            item('conditioning', 'morning'),
+            item('conditioning', 'morning'),
+        ])
         expect(found).toHaveLength(1)
         expect(found[0].part).toBe('morning')
-        expect(found[0].entries).toHaveLength(2)
+        expect(found[0].entries).toHaveLength(3)
     })
 
-    it('flags two of the same hard kind in one slot', () => {
+    it('does not count recovery sessions towards the load', () => {
+        const recovery = item('conditioning', 'morning')
+        const isRecovery = (e: SlotItem) => e === recovery
         expect(
-            findOverloads([item('workout', 'morning'), item('workout', 'morning')])
-        ).toHaveLength(1)
-        expect(
-            findOverloads([item('conditioning', 'evening'), item('conditioning', 'evening')])
-        ).toHaveLength(1)
+            findOverloads(
+                [item('workout', 'morning'), item('conditioning', 'morning'), recovery],
+                isRecovery
+            )
+        ).toEqual([])
+        const four = findOverloads(
+            [
+                item('workout', 'morning'),
+                item('conditioning', 'morning'),
+                item('workout', 'morning'),
+                recovery,
+            ],
+            isRecovery
+        )
+        expect(four).toHaveLength(1)
+        expect(four[0].entries).not.toContain(recovery)
     })
 
-    it('leaves hard sessions in different slots of the same day alone', () => {
+    it('leaves hard sessions spread across slots of the same day alone', () => {
         expect(
-            findOverloads([item('workout', 'morning'), item('conditioning', 'afternoon')])
+            findOverloads([
+                item('workout', 'morning'),
+                item('conditioning', 'morning'),
+                item('conditioning', 'afternoon'),
+            ])
         ).toEqual([])
     })
 
@@ -52,6 +78,7 @@ describe('findOverloads', () => {
         expect(
             findOverloads([
                 item('workout', 'morning', '2026-08-17'),
+                item('conditioning', 'morning', '2026-08-17'),
                 item('conditioning', 'morning', '2026-08-18'),
             ])
         ).toEqual([])
@@ -61,19 +88,22 @@ describe('findOverloads', () => {
         expect(
             findOverloads([
                 { date: '2026-08-17', kind: 'workout' },
+                { date: '2026-08-17', kind: 'workout' },
                 { date: '2026-08-17', part: 'morning', kind: 'conditioning' },
             ])
         ).toHaveLength(1)
     })
 
     it('returns every overloaded slot in date then slot order', () => {
+        const three = (part: FitnessPlanPart, date: string) => [
+            item('workout', part, date),
+            item('conditioning', part, date),
+            item('conditioning', part, date),
+        ]
         const found = findOverloads([
-            item('workout', 'evening', '2026-08-18'),
-            item('conditioning', 'evening', '2026-08-18'),
-            item('workout', 'afternoon', '2026-08-17'),
-            item('conditioning', 'afternoon', '2026-08-17'),
-            item('workout', 'morning', '2026-08-17'),
-            item('conditioning', 'morning', '2026-08-17'),
+            ...three('evening', '2026-08-18'),
+            ...three('afternoon', '2026-08-17'),
+            ...three('morning', '2026-08-17'),
         ])
         expect(found.map((o) => [o.date, o.part])).toEqual([
             ['2026-08-17', 'morning'],
@@ -96,7 +126,7 @@ describe('findFreeSlot', () => {
         expect(findFreeSlot(strength, day)).toBe('evening')
     })
 
-    it('walks further out when the nearest slot already holds a hard session', () => {
+    it('prefers a slot with no hard session over a nearer one with one', () => {
         const strength = item('workout', 'morning')
         const day = [strength, item('conditioning', 'morning'), item('workout', 'afternoon')]
         expect(findFreeSlot(strength, day)).toBe('evening')
@@ -120,12 +150,32 @@ describe('findFreeSlot', () => {
         expect(findFreeSlot(strength, day, () => true)).toBeNull()
     })
 
+    it('settles beside one hard session when no slot is clear of them', () => {
+        const strength = item('workout', 'morning')
+        const day = [
+            strength,
+            item('conditioning', 'morning'),
+            item('workout', 'afternoon'),
+            item('conditioning', 'evening'),
+        ]
+        expect(findFreeSlot(strength, day)).toBe('afternoon')
+    })
+
+    it('reads a slot holding only recovery as clear', () => {
+        const strength = item('workout', 'morning')
+        const recovery = item('conditioning', 'afternoon')
+        const day = [strength, item('conditioning', 'morning'), recovery, item('workout', 'evening')]
+        expect(findFreeSlot(strength, day, undefined, (e) => e === recovery)).toBe('afternoon')
+    })
+
     it('returns null when the day has nowhere free', () => {
         const strength = item('workout', 'morning')
         const day = [
             strength,
             item('conditioning', 'morning'),
             item('workout', 'afternoon'),
+            item('conditioning', 'afternoon'),
+            item('workout', 'evening'),
             item('conditioning', 'evening'),
         ]
         expect(findFreeSlot(strength, day)).toBeNull()
@@ -136,6 +186,70 @@ describe('findFreeSlot', () => {
         const day = [strength, item('conditioning', 'morning', '2026-08-17')]
         // Another day's afternoon being busy is beside the point — the caller
         // passes one day's items, and only those are weighed.
+        expect(findFreeSlot(strength, day)).toBe('afternoon')
+    })
+})
+
+describe('a lowered slot limit (work-day afternoons)', () => {
+    // 17 Aug is a work day here; 22 Aug (a Saturday) isn't.
+    const workAfternoon = (date: string, part: FitnessPlanPart) =>
+        date === '2026-08-17' && part === 'afternoon' ? 2 : 3
+
+    it('flags two hard sessions in a lowered slot, and says what the limit was', () => {
+        const found = findOverloads(
+            [item('workout', 'afternoon'), item('conditioning', 'afternoon')],
+            undefined,
+            workAfternoon
+        )
+        expect(found).toHaveLength(1)
+        expect(found[0].part).toBe('afternoon')
+        expect(found[0].limit).toBe(2)
+    })
+
+    it('leaves the same pair alone on other slots and other days', () => {
+        expect(
+            findOverloads(
+                [
+                    item('workout', 'morning'),
+                    item('conditioning', 'morning'),
+                    item('workout', 'afternoon', '2026-08-22'),
+                    item('conditioning', 'afternoon', '2026-08-22'),
+                ],
+                undefined,
+                workAfternoon
+            )
+        ).toEqual([])
+    })
+
+    it('still ignores recovery in a lowered slot', () => {
+        const recovery = item('conditioning', 'afternoon')
+        expect(
+            findOverloads([item('workout', 'afternoon'), recovery], (e) => e === recovery, workAfternoon)
+        ).toEqual([])
+    })
+
+    it('keeps the default limit on an untouched overload', () => {
+        const found = findOverloads([
+            item('workout', 'morning'),
+            item('workout', 'morning'),
+            item('workout', 'morning'),
+        ])
+        expect(found[0].limit).toBe(3)
+    })
+
+    it('will not move a session into a lowered slot that already holds a hard one', () => {
+        const strength = item('workout', 'morning')
+        const day = [
+            strength,
+            item('conditioning', 'morning'),
+            item('workout', 'morning'),
+            item('conditioning', 'afternoon'),
+            item('conditioning', 'evening'),
+            item('conditioning', 'evening'),
+        ]
+        // Afternoon would make two on a work afternoon; evening is full.
+        expect(findFreeSlot(strength, day, undefined, undefined, workAfternoon)).toBeNull()
+        // Without the lowered limit, the afternoon takes it.
         expect(findFreeSlot(strength, day)).toBe('afternoon')
     })
 })

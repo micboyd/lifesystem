@@ -56,6 +56,8 @@ import { clearTaps, EMPTY_TAPS, minutesLabel } from '../lib/sessionPace'
 import { clearDraft } from '../lib/workoutLogDraft'
 import { seedFromLog } from '../lib/workoutLogEdit'
 import { useToast } from '../context/ToastContext'
+import { useAuth } from '../context/AuthContext'
+import { listStatuses } from '../services/dayStatus'
 import { listEvents } from '../services/events'
 import {
     listPlanEntries,
@@ -100,7 +102,7 @@ import {
     eventCoversSlot,
     eventCoversAllDay,
 } from '../lib/calendar'
-import { findOverloads, findFreeSlot, type Overload } from '../lib/overload'
+import { findOverloads, findFreeSlot, OVERLOAD_AT, type Overload, type SlotLimit } from '../lib/overload'
 import {
     DayStrip,
     DayPill,
@@ -134,8 +136,8 @@ import {
     GridDropHere,
 } from './planner/PlannerParts'
 import { estimateWorkoutMinutes } from '../lib/phases'
-import { GROUP_TONE, findGroup, useConditioningGroups } from '../lib/conditioningGroups'
-import type { ConditioningGroup } from '../types'
+import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
+import type { ConditioningCategory, ConditioningGroup, DayStatus } from '../types'
 
 // ─── Kind presentation ────────────────────────────────────────────────────────
 
@@ -186,6 +188,25 @@ const KIND_TONE: Record<
         tile: 'bg-sky-50 text-sky-600',
         dot: 'bg-shade-health',
     },
+}
+
+/**
+ * Each conditioning Type's own colour, so HIIT, cardio, endurance, mobility and
+ * recovery read apart on the plan. Strength keeps violet, so none of these is.
+ * Literal so Tailwind keeps them.
+ */
+const TYPE_TONE: Record<ConditioningCategory, { dot: string; block: string; icon: string }> = {
+    HIIT: { dot: 'bg-rose-500', block: 'bg-rose-100', icon: 'text-rose-600' },
+    Cardio: { dot: 'bg-sky-500', block: 'bg-sky-100', icon: 'text-sky-600' },
+    Endurance: { dot: 'bg-indigo-500', block: 'bg-indigo-200', icon: 'text-indigo-600' },
+    Mobility: { dot: 'bg-amber-500', block: 'bg-amber-100', icon: 'text-amber-600' },
+    Recovery: { dot: 'bg-emerald-500', block: 'bg-emerald-100', icon: 'text-emerald-600' },
+}
+
+/** An entry's colour: a conditioning session by its Type, strength by its kind. */
+function toneOf(entry: FitnessPlanEntry): { dot: string; block: string; icon: string } {
+    const type = entry.kind === 'conditioning' ? entry.session?.category : undefined
+    return (type && TYPE_TONE[type]) || KIND_TONE[entry.kind]
 }
 
 // The three slots each day splits into, with a label and icon for the header.
@@ -405,7 +426,8 @@ function eventWhenLabel(event: Event, date: string): string {
 // ─── Overloaded slots ─────────────────────────────────────────────────────────
 
 /**
- * A slot of this week stacking two hard sessions on top of each other. The rule
+ * A slot of this week stacking three or more hard sessions on top of each other
+ * (recovery sessions don't count). The rule
  * itself lives in `lib/overload`, shared with the plans tab; this is the week
  * planner's view of it — one day's worth, keyed off the day column it warns on.
  */
@@ -420,9 +442,34 @@ interface SlotOverload extends DayOverload {
     acknowledged: boolean
 }
 
-/** The slots of one day holding more than one hard session, in slot order. */
-function overloadsIn(dayEntries: FitnessPlanEntry[]): DayOverload[] {
-    return findOverloads([...dayEntries].sort((a, b) => a.order - b.order))
+/** Whether a planned item is a recovery session, which never adds to a slot's load. */
+function isRecoveryEntry(entry: FitnessPlanEntry): boolean {
+    return entry.kind === 'conditioning' && entry.session?.category === 'Recovery'
+}
+
+/**
+ * How many hard sessions flag a slot: two in a work day's afternoon, where
+ * there's only so much time around work, and three anywhere else.
+ */
+const WORK_AFTERNOON_LIMIT = 2
+
+function slotLimitFor(isWorkDay: (date: string) => boolean): SlotLimit {
+    return (date, part) =>
+        part === 'afternoon' && isWorkDay(date) ? WORK_AFTERNOON_LIMIT : OVERLOAD_AT
+}
+
+/** Whether an overload was flagged by the work-afternoon rule rather than the usual one. */
+function isWorkAfternoon(overload: DayOverload): boolean {
+    return overload.limit < OVERLOAD_AT
+}
+
+/** The slots holding too many hard sessions, in date then slot order. */
+function overloadsIn(dayEntries: FitnessPlanEntry[], limitFor: SlotLimit): DayOverload[] {
+    return findOverloads(
+        [...dayEntries].sort((a, b) => a.order - b.order),
+        isRecoveryEntry,
+        limitFor
+    )
 }
 
 /**
@@ -442,14 +489,20 @@ function overloadAcknowledged(overload: DayOverload): boolean {
 function findFreeSlotAround(
     entry: FitnessPlanEntry,
     dayEntries: FitnessPlanEntry[],
-    events: Event[]
+    events: Event[],
+    limitFor: SlotLimit
 ): FitnessPlanPart | null {
-    return findFreeSlot(entry, dayEntries, (part) =>
-        events.some(
-            (e) =>
-                !e.ignoreClash &&
-                (eventCoversAllDay(e, entry.date) || eventCoversSlot(e, entry.date, part))
-        )
+    return findFreeSlot(
+        entry,
+        dayEntries,
+        (part) =>
+            events.some(
+                (e) =>
+                    !e.ignoreClash &&
+                    (eventCoversAllDay(e, entry.date) || eventCoversSlot(e, entry.date, part))
+            ),
+        isRecoveryEntry,
+        limitFor
     )
 }
 
@@ -506,6 +559,9 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     const [notes, setNotes] = useState<FitnessPlanNote[]>([])
     // Calendar events across the displayed week, used to flag slot clashes.
     const [events, setEvents] = useState<Event[]>([])
+    // Leave, bank holidays and Christmas across the week, from the calendar.
+    const [statuses, setStatuses] = useState<DayStatus[]>([])
+    const { user } = useAuth()
     // Completed items in the displayed week: kind:libId:date → the id of the log
     // that completed it, so a planned row can show a tick once its matching log
     // exists — and undo it by deleting that log again.
@@ -811,9 +867,11 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
             listEvents(range.start, range.end).catch(() => [] as Event[]),
             listWorkoutLogs().catch(() => []),
             listConditioningLogs().catch(() => []),
+            listStatuses(range.start, range.end).catch(() => [] as DayStatus[]),
         ])
-            .then(([rows, noteRows, eventRows, wLogs, cLogs]) => {
+            .then(([rows, noteRows, eventRows, wLogs, cLogs, statusRows]) => {
                 if (!active) return
+                setStatuses(statusRows)
                 setEntries(rows)
                 setNotes(noteRows)
                 setEvents(eventRows)
@@ -1124,6 +1182,14 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
         ? (notes.find((n) => n.scope === flagTarget.scope && n.date === flagTarget.date) ?? null)
         : null
 
+    const workDays = user?.settings?.workDays
+    const isWorkDay = useMemo(() => {
+        const days = workDays ?? [1, 2, 3, 4, 5]
+        return (date: string) =>
+            days.includes(new Date(`${date}T00:00:00`).getDay()) &&
+            !statuses.some((s) => s.startDate <= date && s.endDate >= date)
+    }, [workDays, statuses])
+
     // What's on the calendar each day, in the morning, afternoon or evening — an
     // all-day event covers all three; "Other" events (no slot) are left out.
     const calendarByDate = useMemo(() => {
@@ -1159,19 +1225,23 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
         return m
     }, [entries, events])
 
-    // Overloaded slots keyed by day: each slot holding two hard sessions.
-    // Days with nothing doubled up are absent from the map. Accepted slots stay
-    // in the map, marked, so they can still be taken back.
+    // How many hard sessions flag each slot — fewer on a work day's afternoon.
+    const limitFor = useMemo(() => slotLimitFor(isWorkDay), [isWorkDay])
+
+    // Overloaded slots keyed by day: each slot holding three or more hard sessions,
+    // or two in a work day's afternoon. Days with nothing doubled up are absent
+    // from the map. Accepted slots stay in the map, marked, so they can still be
+    // taken back.
     const overloadsByDate = useMemo(() => {
         const m = new Map<string, SlotOverload[]>()
-        for (const overload of overloadsIn(entries)) {
+        for (const overload of overloadsIn(entries, limitFor)) {
             const list = m.get(overload.date)
             const slot: SlotOverload = { ...overload, acknowledged: overloadAcknowledged(overload) }
             if (list) list.push(slot)
             else m.set(overload.date, [slot])
         }
         return m
-    }, [entries])
+    }, [entries, limitFor])
 
     const libraryEmpty = workouts.length === 0 && sessions.length === 0
 
@@ -1197,7 +1267,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 id: c._id,
                 name: c.name,
                 meta: [c.duration ? minutesLabel(c.duration) : null, c.category].filter(Boolean).join(' · '),
-                dot: KIND_TONE.conditioning.block,
+                dot: TYPE_TONE[c.category]?.block ?? KIND_TONE.conditioning.block,
                 aside: ago(`conditioning:${c._id}`),
             })),
         ]
@@ -1310,6 +1380,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                     onShowClashes={setClashDate}
                     onShowOverloads={setOverloadDate}
                     onIgnoreClash={(id) => void handleOverrideClash(id, true)}
+                    onAcceptOverload={(ids) => void handleOverrideOverload(ids, true)}
                 />
             )}
 
@@ -1358,6 +1429,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 />
             ) : (
                 <GarminStatesContext.Provider value={garminStates}>
+                <WorkDayContext.Provider value={isWorkDay}>
                 <div className="flex items-start gap-8">
                 <div className="min-w-0 flex-1">
                 {board ? (
@@ -1441,6 +1513,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                     </ModuleAside>
                 )}
                 </div>
+                </WorkDayContext.Provider>
                 </GarminStatesContext.Provider>
             )}
 
@@ -1637,6 +1710,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 overloads={overloadDate ? (overloadsByDate.get(overloadDate) ?? []) : []}
                 dayEntries={overloadDate ? entries.filter((e) => e.date === overloadDate) : []}
                 events={events}
+                limitFor={limitFor}
                 onMove={handleMove}
                 onOverride={handleOverrideOverload}
                 onClose={() => setOverloadDate(null)}
@@ -1826,7 +1900,7 @@ function ClashModal({
                     </p>
                     <ul className="flex flex-col gap-3">
                         {live.map((clash) => {
-                            const tone = KIND_TONE[clash.entry.kind]
+                            const tone = toneOf(clash.entry)
                             const part = partOf(clash.entry)
                             return (
                                 <li
@@ -2000,19 +2074,27 @@ function SlotChoices({
 // ─── Overload modal ───────────────────────────────────────────────────────────
 
 /**
- * Lists a day's overloaded slots: each slot asking for two hard sessions back to
+ * Lists a day's overloaded slots: each slot asking for three or more hard sessions back to
  * back, with a one-press move of either session to the nearest slot of the day
  * that's free to take it.
  *
- * As with a calendar clash, the load can also simply be accepted — some days two
- * hard sessions in a row is the plan — and the warning goes quiet for that slot
+ * As with a calendar clash, the load can also simply be accepted — some days
+ * three hard sessions in a row is the plan — and the warning goes quiet for that slot
  * until it's taken back, which the accepted list below keeps within reach.
  */
+/** Why a slot was flagged, in a few words. */
+function overloadReason(overload: DayOverload): string {
+    return isWorkAfternoon(overload)
+        ? `${overload.entries.length} sessions on a work afternoon`
+        : `${overload.entries.length} hard sessions`
+}
+
 function OverloadModal({
     date,
     overloads,
     dayEntries,
     events,
+    limitFor,
     onMove,
     onOverride,
     onClose,
@@ -2023,6 +2105,8 @@ function OverloadModal({
     dayEntries: FitnessPlanEntry[]
     /** The week's calendar events, so a session is never moved into a busy slot. */
     events: Event[]
+    /** How many hard sessions flag each slot, so a move doesn't just shift the warning. */
+    limitFor: SlotLimit
     onMove: (id: string, part: FitnessPlanPart) => void
     /** Accept a slot's load (or take that back) across every session sharing it. */
     onOverride: (ids: string[], ignoreOverload: boolean) => void
@@ -2066,8 +2150,8 @@ function OverloadModal({
                         <span className="font-semibold text-neutral-700">
                             {shortDayLabel(date)}
                         </span>{' '}
-                        {live.length === 1 ? 'a slot stacks' : 'slots stack'} two hard sessions
-                        together. Move one to another slot to spread the load.
+                        {live.length === 1 ? 'a slot holds' : 'slots hold'} more hard sessions than
+                        it has room for. Move one to another slot to spread the load.
                     </p>
                     <ul className="flex flex-col gap-3">
                         {live.map((overload) => (
@@ -2081,11 +2165,14 @@ function OverloadModal({
                                         aria-hidden="true"
                                     />
                                     {PART_META[overload.part].label}
+                                    <span className="ml-auto normal-case tracking-normal text-violet-600">
+                                        {overloadReason(overload)}
+                                    </span>
                                 </div>
                                 <div className="mt-2 flex flex-col gap-2 border-t border-violet-200/70 pt-2">
                                     {overload.entries.map((entry) => {
-                                        const tone = KIND_TONE[entry.kind]
-                                        const target = findFreeSlotAround(entry, dayEntries, events)
+                                        const tone = toneOf(entry)
+                                        const target = findFreeSlotAround(entry, dayEntries, events, limitFor)
                                         return (
                                             <div
                                                 key={entry._id}
@@ -2133,7 +2220,7 @@ function OverloadModal({
                                                 true
                                             )
                                         }
-                                        title="Keep both sessions in this slot and stop warning about the load"
+                                        title="Keep these sessions in this slot and stop warning about the load"
                                         className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full border border-violet-300 px-3 py-1 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-100"
                                     >
                                         <i
@@ -2197,6 +2284,11 @@ function OverloadModal({
 // ─── Week hero ────────────────────────────────────────────────────────────────
 
 /** The kinds a list of entries holds, in canonical order. */
+/** One dot per colour on the day: strength, then each conditioning Type there. */
+function dotsIn(entries: FitnessPlanEntry[]): string[] {
+    return [...new Set(kindsIn(entries).flatMap((k) => entries.filter((e) => e.kind === k).map((e) => toneOf(e).dot)))]
+}
+
 function kindsIn(entries: FitnessPlanEntry[]): FitnessPlanKind[] {
     const present = new Set(entries.map((e) => e.kind))
     return FITNESS_PLAN_KINDS.filter((k) => present.has(k))
@@ -2303,7 +2395,7 @@ function FitnessWeekHero({
                                 date={date}
                                 active={date === selected}
                                 isToday={date === today}
-                                dots={ready ? kindsIn(dayEntries).map((k) => KIND_TONE[k].dot) : []}
+                                dots={ready ? dotsIn(dayEntries) : []}
                                 allDone={
                                     ready &&
                                     dayEntries.some(isDone) &&
@@ -2689,7 +2781,7 @@ function DayCard({
     clashCount: number
     /** How many of its clashes have been accepted, so they no longer warn. */
     acceptedClashCount: number
-    /** How many of this day's slots stack two hard sessions together, unaccepted. */
+    /** How many of this day's slots stack three or more hard sessions, unaccepted. */
     overloadCount: number
     /** How many of its overloaded slots have been accepted, so they no longer warn. */
     acceptedOverloadCount: number
@@ -2844,6 +2936,7 @@ function DayCard({
 
             <header className="flex flex-col gap-2">
                 <DayTitle date={date} compact={compact} isToday={isToday} actions={actions}>
+                    <WorkChip date={date} />
                     {note && tone && (
                         <button
                             type="button"
@@ -3000,6 +3093,33 @@ function SlotSection({
 /** The week's Garmin states by entry id, for each conditioning row to read. */
 const GarminStatesContext = createContext<Record<string, GarminEntryState>>({})
 
+/**
+ * Whether a day is a work day: one of the work days in settings, with no leave,
+ * bank holiday or Christmas break on the calendar that day.
+ */
+const WorkDayContext = createContext<(date: string) => boolean>(() => false)
+
+/** A small "Work" / "Off" chip beside a day's name. */
+function WorkChip({ date, dark = false }: { date: string; dark?: boolean }) {
+    const working = useContext(WorkDayContext)(date)
+    const tone = working
+        ? dark
+            ? 'bg-white/15 text-white'
+            : 'bg-neutral-100 text-neutral-700'
+        : dark
+          ? 'bg-[#8fa79a] text-neutral-900'
+          : 'bg-[#8fa79a]/30 text-[#2f5240]'
+    return (
+        <span
+            title={working ? 'A work day' : 'Not working'}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}
+        >
+            <i className={`fa-solid ${working ? 'fa-briefcase' : 'fa-umbrella-beach'} text-[9px]`} aria-hidden="true" />
+            {working ? 'Work' : 'Off'}
+        </span>
+    )
+}
+
 /** What a row adds about Garmin — nothing until it's been sent. */
 const GARMIN_ROW_NOTE: Record<GarminState, string | null> = {
     not_sent: null,
@@ -3082,14 +3202,8 @@ function PlannedRow({
     return (
         <PlanRow
             compact={compact}
-            bar={skipped ? 'bg-neutral-300' : group ? GROUP_TONE[group.color].dot : KIND_TONE[entry.kind].dot}
-            tint={
-                skipped || done
-                    ? 'bg-neutral-50'
-                    : group
-                      ? GROUP_TONE[group.color].block
-                      : KIND_TONE[entry.kind].block
-            }
+            bar={skipped ? 'bg-neutral-300' : toneOf(entry).dot}
+            tint={skipped || done ? 'bg-neutral-50' : toneOf(entry).block}
             title={name}
             titleTone={
                 skipped
@@ -3966,6 +4080,7 @@ function ToSort({
     onShowClashes,
     onShowOverloads,
     onIgnoreClash,
+    onAcceptOverload,
 }: {
     clashesByDate: Map<string, Clash[]>
     overloadsByDate: Map<string, SlotOverload[]>
@@ -3973,6 +4088,8 @@ function ToSort({
     onShowOverloads: (date: string) => void
     /** Accept a clash where it stands, silencing it without opening the dialog. */
     onIgnoreClash: (id: string) => void
+    /** Accept a slot's load where it stands, across every session sharing it. */
+    onAcceptOverload: (ids: string[]) => void
 }) {
     const items: { key: string; text: string; onSort: () => void; onIgnore?: () => void }[] = []
     for (const [date, list] of [...clashesByDate].sort(([a], [b]) => a.localeCompare(b)))
@@ -3987,8 +4104,9 @@ function ToSort({
         for (const o of list.filter((o) => !o.acknowledged))
             items.push({
                 key: `o-${date}-${o.part}`,
-                text: `${o.entries.length} hard sessions share ${shortDayLabel(date)} ${PART_META[o.part].label.toLowerCase()}: ${o.entries.map((e) => planItemName(e) ?? KIND_META[e.kind].noun).join(' and ')}.`,
+                text: `${o.entries.length} hard sessions share ${shortDayLabel(date)} ${PART_META[o.part].label.toLowerCase()}${isWorkAfternoon(o) ? ', a work afternoon' : ''}: ${o.entries.map((e) => planItemName(e) ?? KIND_META[e.kind].noun).join(' and ')}.`,
                 onSort: () => onShowOverloads(date),
+                onIgnore: () => onAcceptOverload(o.entries.map((e) => e._id)),
             })
     if (items.length === 0) return null
     return (
@@ -4030,6 +4148,7 @@ function PlanTile({
     flag,
     flagNote,
     dragging,
+    dropBefore = false,
     onOpen,
     onTick,
     onContextMenu,
@@ -4042,6 +4161,8 @@ function PlanTile({
     /** What the flag is about, for the tooltip — the clashing event's name. */
     flagNote?: string
     dragging: boolean
+    /** A drag would land just above this tile — marked by a line, so nothing shifts. */
+    dropBefore?: boolean
     onOpen: () => void
     onTick: () => void
     onContextMenu: (ev: MouseEvent) => void
@@ -4061,10 +4182,17 @@ function PlanTile({
             }}
             onDragEnd={onDragEnd}
             onContextMenu={onContextMenu}
-            className={`relative ${skipped ? 'bg-tint-skipped text-neutral-600' : `${group ? GROUP_TONE[group.color].block : KIND_TONE[entry.kind].block} text-neutral-900`} ${
+            data-plan-tile={entry._id}
+            className={`relative ${skipped ? 'bg-tint-skipped text-neutral-600' : `${toneOf(entry).block} text-neutral-900`} ${
                 dragging ? 'opacity-40' : ''
             }`}
         >
+            {dropBefore && (
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 -top-[4px] z-10 h-0.5 bg-coral-500"
+                />
+            )}
             <button
                 type="button"
                 onClick={onOpen}
@@ -4134,7 +4262,8 @@ function PartsGrid({
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const [dragId, setDragId] = useState<string | null>(null)
-    const [dropAt, setDropAt] = useState<{ date: string; part: FitnessPlanPart } | null>(null)
+    // Where a drag would land: a day + part, and the tile to go above (null = the end).
+    const [dropAt, setDropAt] = useState<{ date: string; part: FitnessPlanPart; refId: string | null } | null>(null)
     const dragging = dragId !== null || libraryDrag !== null
 
     const slotItems = (date: string, part: FitnessPlanPart) =>
@@ -4155,7 +4284,30 @@ function PartsGrid({
         const over = (overloadsByDate.get(entry.date) ?? []).find(
             (o) => !o.acknowledged && o.entries.some((e) => e._id === entry._id)
         )
-        return over ? 'Two hard sessions' : null
+        return over ? (isWorkAfternoon(over) ? 'Work afternoon' : 'Three hard sessions') : null
+    }
+
+    // The slot's new top-to-bottom order if the dragged tile lands at `target`,
+    // or null when that changes nothing (dropped back where it already sits).
+    function landing(target: { date: string; part: FitnessPlanPart; refId: string | null }): string[] | null {
+        if (!dragId) return null
+        const current = slotItems(target.date, target.part).map((e) => e._id)
+        const ids = current.filter((id) => id !== dragId)
+        const at = target.refId === null ? -1 : ids.indexOf(target.refId)
+        ids.splice(at === -1 ? ids.length : at, 0, dragId)
+        return ids.join() === current.join() ? null : ids
+    }
+
+    // The tile the cursor is above, by each tile's midpoint — skipping the one
+    // in flight — or null for the end of the cell.
+    function refIdForY(cell: HTMLElement, clientY: number): string | null {
+        for (const tile of Array.from(cell.querySelectorAll<HTMLElement>('[data-plan-tile]'))) {
+            const id = tile.getAttribute('data-plan-tile')
+            if (id === dragId) continue
+            const rect = tile.getBoundingClientRect()
+            if (clientY < rect.top + rect.height / 2) return id
+        }
+        return null
     }
 
     function drop() {
@@ -4166,9 +4318,8 @@ function PartsGrid({
         if (!target) return
         if (!dragged && libraryDrag) return onDropLibrary(target.date, target.part, libraryDrag)
         if (!dragged) return
-        if (dragged.date === target.date && partOf(dragged) === target.part) return
-        const ids = slotItems(target.date, target.part).map((e) => e._id).filter((id) => id !== dragged._id)
-        onReorder(target.date, target.part, [...ids, dragged._id])
+        const ids = landing(target)
+        if (ids) onReorder(target.date, target.part, ids)
     }
 
     return (
@@ -4208,7 +4359,10 @@ function PartsGrid({
                                         {dayMinutes[i] > 0 ? `${dayMinutes[i]} min` : ''}
                                     </span>
                                 </span>
-                                <span className="mt-0.5 block text-[26px] leading-none tracking-[-0.03em]">{d.getDate()}</span>
+                                <span className="mt-0.5 flex items-center justify-between gap-1">
+                                    <span className="text-[26px] leading-none tracking-[-0.03em]">{d.getDate()}</span>
+                                    <WorkChip date={date} dark={isToday} />
+                                </span>
                                 <Bar
                                     pct={(dayMinutes[i] / maxMinutes) * 100}
                                     color={isToday ? '#ffffff' : '#6f57a0'}
@@ -4244,6 +4398,10 @@ function PartsGrid({
                         {days.map((date) => {
                             const items = slotItems(date, part)
                             const isTarget = dropAt?.date === date && dropAt.part === part
+                            // A moved tile shows where it would land; a no-op shows nothing.
+                            const moves = isTarget && (libraryDrag !== null || landing(dropAt) !== null)
+                            const markBefore = moves ? dropAt.refId : null
+                            const markEnd = moves && dropAt.refId === null
                             return (
                                 <div
                                     role="cell"
@@ -4251,7 +4409,12 @@ function PartsGrid({
                                     onDragOver={(e) => {
                                         if (!dragging) return
                                         e.preventDefault()
-                                        if (!isTarget) setDropAt({ date, part })
+                                        e.dataTransfer.dropEffect = 'move'
+                                        const refId = dragId ? refIdForY(e.currentTarget, e.clientY) : null
+                                        if (!isTarget || dropAt.refId !== refId) setDropAt({ date, part, refId })
+                                    }}
+                                    onDragLeave={(e) => {
+                                        if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null)
                                     }}
                                     onDrop={(e) => {
                                         e.preventDefault()
@@ -4273,6 +4436,7 @@ function PartsGrid({
                                             flag={flagFor(entry)}
                                             flagNote={clashNote(entry)}
                                             dragging={dragId === entry._id}
+                                            dropBefore={markBefore === entry._id}
                                             onOpen={() => onOpen(entry)}
                                             onTick={() => onTick(entry)}
                                             onContextMenu={(ev) => {
@@ -4287,7 +4451,7 @@ function PartsGrid({
                                             }}
                                         />
                                     ))}
-                                    {isTarget ? (
+                                    {markEnd ? (
                                         <GridDropHere />
                                     ) : (
                                         <GridCellAdd

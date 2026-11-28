@@ -28,6 +28,7 @@ import {
     type ApplyPlanOptions,
     type ApplyPlanResult,
 } from '../services/plans'
+import { listSessions } from '../services/conditioning'
 import { formatDateLong, formatDateShort, formatWeekRange, todayKey } from '../lib/calendar'
 import { findOverloads, findFreeSlot, type Overload } from '../lib/overload'
 import { FITNESS_PLAN_KINDS } from '../types'
@@ -141,6 +142,23 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
     // Held as ids rather than plans so the drawer keeps reading the live rows as
     // fixes land. Null keeps it closed.
     const [overloadScope, setOverloadScope] = useState<string[] | null>(null)
+    // Ids of the conditioning sessions typed Recovery — light work that never
+    // adds to a slot's load. A schedule row only names its item, so it's looked up.
+    const [recoveryIds, setRecoveryIds] = useState<Set<string>>(new Set())
+    const isRecovery = useMemo(
+        () => (e: PlanScheduleEntry) => e.kind === 'conditioning' && recoveryIds.has(e.item),
+        [recoveryIds]
+    )
+
+    useEffect(() => {
+        listSessions()
+            .then((sessions) =>
+                setRecoveryIds(
+                    new Set(sessions.filter((s) => s.category === 'Recovery').map((s) => s._id))
+                )
+            )
+            .catch(() => {})
+    }, [])
 
     async function reload() {
         setPlans(await listPlans({ schedule: true }))
@@ -158,11 +176,11 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
     const overloadsByPlan = useMemo(() => {
         const m = new Map<string, Overload<PlanScheduleEntry>[]>()
         for (const plan of plans) {
-            const found = findOverloads(plan.schedule ?? [])
+            const found = findOverloads(plan.schedule ?? [], isRecovery)
             if (found.length > 0) m.set(plan._id, found)
         }
         return m
-    }, [plans])
+    }, [plans, isRecovery])
 
     const totalOverloads = useMemo(
         () => [...overloadsByPlan.values()].reduce((n, list) => n + list.length, 0),
@@ -320,6 +338,7 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
                 open={overloadScope !== null}
                 plans={overloadScope ? plans.filter((p) => overloadScope.includes(p._id)) : []}
                 overloadsByPlan={overloadsByPlan}
+                isRecovery={isRecovery}
                 onMove={handleMoveScheduled}
                 onClose={() => setOverloadScope(null)}
             />
@@ -458,7 +477,7 @@ function PlanCard({
     onDelete,
 }: {
     plan: TrainingPlan
-    /** How many of this plan's slots stack two hard sessions together. */
+    /** How many of this plan's slots stack three or more hard sessions. */
     overloadCount: number
     onShowOverloads: () => void
     onOpen: () => void
@@ -573,7 +592,7 @@ function PlanCard({
 
 /**
  * Every overloaded slot across one plan or the whole library, in one place: each
- * slot that asks for two hard sessions back to back, listed by plan and then by
+ * slot that asks for three or more hard sessions back to back, listed by plan and then by
  * date, with a one-press move of either session to the nearest slot of its day
  * that's free to take it.
  *
@@ -586,6 +605,7 @@ function OverloadDrawer({
     open,
     plans,
     overloadsByPlan,
+    isRecovery,
     onMove,
     onClose,
 }: {
@@ -593,6 +613,7 @@ function OverloadDrawer({
     /** The plans in scope — one when opened from a card, all from the header. */
     plans: TrainingPlan[]
     overloadsByPlan: Map<string, Overload<PlanScheduleEntry>[]>
+    isRecovery: (entry: PlanScheduleEntry) => boolean
     onMove: (
         plan: TrainingPlan,
         entry: PlanScheduleEntry,
@@ -624,14 +645,15 @@ function OverloadDrawer({
                     />
                     <p className="text-sm font-semibold text-neutral-700">Nicely spread out</p>
                     <p className="max-w-sm text-sm text-neutral-500">
-                        No slot doubles up on hard sessions — strength and conditioning each have a
-                        slot to themselves.
+                        No slot stacks three or more hard sessions — recovery sessions don't
+                        count towards the load.
                     </p>
                 </div>
             ) : (
                 <div className="flex flex-col gap-8">
                     <p className="text-sm text-neutral-500">
-                        A slot asking for two hard sessions back to back is flagged here. Moving one
+                        A slot asking for three or more hard sessions back to back is flagged here
+                        (recovery sessions don't count). Moving one
                         rewrites the plan, so the fix holds the next time you apply it — and if the
                         plan is already on the planner, the session moves there too.
                     </p>
@@ -655,6 +677,7 @@ function OverloadDrawer({
                                         key={`${overload.date}|${overload.part}`}
                                         plan={plan}
                                         overload={overload}
+                                        isRecovery={isRecovery}
                                         onMove={onMove}
                                     />
                                 ))}
@@ -671,10 +694,12 @@ function OverloadDrawer({
 function OverloadRow({
     plan,
     overload,
+    isRecovery,
     onMove,
 }: {
     plan: TrainingPlan
     overload: Overload<PlanScheduleEntry>
+    isRecovery: (entry: PlanScheduleEntry) => boolean
     onMove: (
         plan: TrainingPlan,
         entry: PlanScheduleEntry,
@@ -712,7 +737,7 @@ function OverloadRow({
             </div>
             <div className="mt-2 flex flex-col gap-2 border-t border-violet-200/70 pt-2">
                 {overload.entries.map((entry, i) => {
-                    const target = findFreeSlot(entry, dayEntries)
+                    const target = findFreeSlot(entry, dayEntries, undefined, isRecovery)
                     const busy = moving === i
                     return (
                         <div key={`${entry.item}-${i}`} className="flex items-center gap-2 text-sm">

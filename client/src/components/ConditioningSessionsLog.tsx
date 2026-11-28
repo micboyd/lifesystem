@@ -495,7 +495,13 @@ export function ConditioningLogSummary({
                     completedAt={completedAt ?? {}}
                     counts={counts}
                     duration={log.duration}
-                    allDone={!completedAt || Object.keys(completedAt).length === 0}
+                    // A quick "Mark as done", or a watch run matched to it — the run
+                    // covers the whole plan, so every part counts as done.
+                    allDone={
+                        !!log.garminActivity ||
+                        !completedAt ||
+                        Object.keys(completedAt).length === 0
+                    }
                 />
             ) : (
                 <div className="flex flex-col gap-4">

@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import Input from '../Input'
+import Modal from '../Modal'
 import { plural } from './ShoppingList'
 import { MACRO_DOT } from './mealUi'
 import { boxMacros } from '../../lib/sideMacros'
 import { potShare } from '../../lib/mealAim'
 import { lineKey, trayOf, traysFor } from '../../lib/shopping'
+import { basePortions, itemsLabel, scaleIngredients } from '../../lib/recipe'
 import type { SideMarks } from './useSideMarks'
 import type { Meal, ShoppingGroup } from '../../types'
 
@@ -112,6 +114,57 @@ function PotLine({
     )
 }
 
+/** The recipe for this cook: ingredients for every box being made, then the steps. */
+function MethodModal({ meal, boxes, open, onClose }: { meal: Meal; boxes: number; open: boolean; onClose: () => void }) {
+    const base = basePortions(meal)
+    const ingredients = scaleIngredients(meal.ingredients, base, boxes)
+    const method = meal.method ?? []
+    const amount = (i: (typeof ingredients)[number]) =>
+        [i.items ? `×${itemsLabel(i.items)}` : '', i.grams > 0 ? `${fmt(i.grams)} g` : ''].filter(Boolean).join(' · ')
+    return (
+        <Modal open={open} onClose={onClose} title={meal.name} size="lg">
+            <div className="flex flex-col gap-6">
+                <p className="text-[13px] text-neutral-600">Amounts for {plural(boxes, 'box', 'boxes')}.</p>
+                {ingredients.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                        <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">Ingredients</p>
+                        <ul className="divide-y divide-hairline border-y border-hairline">
+                            {ingredients.map((i, n) => (
+                                <li key={n} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                                    <span className="min-w-0 truncate text-neutral-800">{i.name}</span>
+                                    <span className="shrink-0 tabular-nums text-neutral-500">{amount(i)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+                <div className="flex flex-col gap-2">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">Method</p>
+                    {method.length > 0 ? (
+                        <ol className="flex flex-col gap-3">
+                            {method.map((step, n) => (
+                                <li key={n} className="flex gap-3 text-[15px] leading-relaxed text-neutral-800">
+                                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-neutral-100 text-xs font-semibold tabular-nums text-neutral-700">
+                                        {n + 1}
+                                    </span>
+                                    <span className="min-w-0 pt-0.5">{step}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <p className="text-sm text-neutral-500">No method saved for this meal — add one in the Library.</p>
+                    )}
+                    {method.length > 0 && boxes !== base && (
+                        <p className="text-xs text-neutral-500">
+                            Any amounts written in the steps are for {plural(base, 'portion')}.
+                        </p>
+                    )}
+                </div>
+            </div>
+        </Modal>
+    )
+}
+
 function PortionCard({
     group,
     meal,
@@ -123,6 +176,7 @@ function PortionCard({
 }) {
     const [saved, setSaved] = useState(() => readSaved(group.id))
     const [adding, setAdding] = useState<string | null>(null)
+    const [showMethod, setShowMethod] = useState(false)
     const update = (patch: Partial<Saved>) => {
         const next = { ...saved, ...patch }
         setSaved(next)
@@ -179,8 +233,21 @@ function PortionCard({
     return (
         <li className="flex flex-col border-t border-neutral-900">
             <div className="pt-5">
-                <p className="text-[17px] font-medium text-neutral-900">{meal.name}</p>
-                <p className="mt-0.5 text-[13px] text-neutral-600">{plural(boxes, 'box', 'boxes')}</p>
+                <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="text-[17px] font-medium text-neutral-900">{meal.name}</p>
+                        <p className="mt-0.5 text-[13px] text-neutral-600">{plural(boxes, 'box', 'boxes')}</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowMethod(true)}
+                        className="flex min-h-11 shrink-0 items-center gap-2 text-sm font-medium text-neutral-600 hover:text-neutral-900"
+                    >
+                        <i className="fa-solid fa-book-open text-xs" aria-hidden="true" />
+                        Method
+                    </button>
+                </div>
+                <MethodModal meal={meal} boxes={boxes} open={showMethod} onClose={() => setShowMethod(false)} />
                 <div className={`${POT_GRID} mt-4 pb-2 text-[12px] text-neutral-500`} aria-hidden="true">
                     <span>Pot</span>
                     <span className="text-right">Cooked weight</span>

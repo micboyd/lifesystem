@@ -464,9 +464,12 @@ export function ConditioningSummary({
         times
     )
     const partsDone = allDone ? parts.length : times.filter((t) => t !== null).length
+    // A done part did all its reps, even when they weren't tapped one by one.
+    const repsDone = (i: number, rounds: number) =>
+        allDone || times[i] !== null ? rounds : Math.min(counts[i] ?? 0, rounds)
     const counted = parts.filter(({ item }) => item.rounds)
     const roundsDone = parts.reduce(
-        (n, { item }, i) => n + (item.rounds ? Math.min(counts[i] ?? 0, item.rounds) : 0),
+        (n, { item }, i) => n + (item.rounds ? repsDone(i, item.rounds) : 0),
         0
     )
     const roundsTarget = counted.reduce((n, { item }) => n + (item.rounds ?? 0), 0)
@@ -476,7 +479,7 @@ export function ConditioningSummary({
         const delta = pace.delta[i]
         const chips = [
             ...(item.rounds
-                ? [`${counts[i] ?? 0}/${item.rounds} ${item.roundLabel || 'rounds'}`]
+                ? [`${repsDone(i, item.rounds)}/${item.rounds} ${item.roundLabel || 'rounds'}`]
                 : []),
             ...(t !== null ? [timeOfDay(t)] : []),
             ...(t !== null && delta != null ? [driftLabel(delta)] : []),
@@ -487,7 +490,7 @@ export function ConditioningSummary({
             phase,
             progress: t !== null || allDone ? 'all' : counts[i] ? 'some' : 'none',
             sets: chips,
-            detail: allDone ? 'Done' : 'Not completed',
+            detail: allDone || t !== null ? 'Done' : 'Not completed',
             onClick: onPartClick,
         }
     })
