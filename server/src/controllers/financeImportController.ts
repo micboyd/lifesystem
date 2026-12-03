@@ -81,6 +81,7 @@ export async function importFinancePlan(req: AuthRequest, res: Response) {
                     recurringAmount: op.recurringAmount,
                     budgeted: op.budgeted,
                     budgetType: op.budgetType,
+                    trackedFrom: op.trackedFrom,
                     weeklyAmount: op.weeklyAmount,
                 })
                 break

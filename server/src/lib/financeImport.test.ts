@@ -129,6 +129,24 @@ describe('planFinanceImport', () => {
         expect(op && 'set' in op && op.set.weeklyAmount).toBe(92.31)
     })
 
+    it('stamps the month tracking starts, so no carry rolls in from before it', () => {
+        const importRow = (row: object, existing: ExistingRow[] = [], from = state) =>
+            planFinanceImport(
+                { month: '2026-12', groups: [{ name: 'Bills', type: 'expense', rows: [row] }] },
+                { ...from, rows: [...from.rows, ...existing] }
+            ).ops.find((o) => o.kind === 'createRow' || o.kind === 'updateRow')
+        const empty = { groups: [], rows: [], pots: [], entries: [] }
+        const tracked: ExistingRow = { _id: 'r6', group: 'gb', name: 'Groceries', order: 3, recurringAmount: 320, budgeted: true, budgetType: 'weekly' }
+
+        // New budgets, including on an empty sheet where the row itself has no start month.
+        expect(importRow({ name: 'Groceries', amount: 400, budget: 'weekly' }, [], empty)).toMatchObject({ startMonth: null, trackedFrom: '2026-12' })
+        expect(importRow({ name: 'Vodafone', amount: 40 })).toMatchObject({ trackedFrom: null })
+        // Existing rows: switched on, switched off, and already tracked (stamp left alone).
+        expect(importRow({ name: 'Rent', amount: 650, budget: 'daily' })).toMatchObject({ set: { trackedFrom: '2026-12' } })
+        expect(importRow({ name: 'Groceries', amount: 320, budget: false }, [tracked])).toMatchObject({ set: { trackedFrom: null } })
+        expect(importRow({ name: 'Groceries', amount: 400, budget: 'weekly' }, [tracked])).not.toHaveProperty('set.trackedFrom')
+    })
+
     it('puts weekly changes on the week holding the 1st', () => {
         expect(firstWeekOf('2026-12')).toBe('2026-11-30')
     })

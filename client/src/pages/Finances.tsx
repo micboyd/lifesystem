@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Spinner from '../components/Spinner'
 import Button from '../components/Button'
@@ -119,6 +119,10 @@ export default function Finances() {
     const [rows, setRows] = useState<FinanceRow[]>([])
     const [pots, setPots] = useState<FinancePot[]>([])
     const [entries, setEntries] = useState<FinanceEntry[]>([])
+    // Inline amount saves go one at a time, so quick edits land in the order they were made.
+    const entrySaves = useRef<Promise<unknown>>(Promise.resolve())
+    // Rows with a save under way: the latest edit, and what the server last held.
+    const pendingEntries = useRef(new Map<string, { edit: number; saved: FinanceEntry | null }>())
     const [savingsTargets, setSavingsTargets] = useState<SavingsTarget[]>([])
     const [loading, setLoading] = useState(true)
     const [paidRows, setPaidRows] = useState<Set<string>>(new Set())
@@ -205,7 +209,7 @@ export default function Finances() {
     // ── Derived totals ────────────────────────────────────────────────────────
 
     function entryAmount(rowId: string): number | undefined {
-        return entries.find((e) => e.row === rowId)?.amount
+        return entries.find((e) => e.row === rowId && e.month === month)?.amount
     }
 
     function effectiveAmount(row: FinanceRow): number {
@@ -504,14 +508,32 @@ export default function Finances() {
     }
 
     async function handleSetEntry(rowId: string, amount: number | null) {
-        try {
-            const result = await setEntry(rowId, month, amount)
+        const put = (entry: FinanceEntry | null) =>
             setEntries((prev) => {
-                const without = prev.filter((e) => e.row !== rowId)
-                return result ? [...without, result] : without
+                const without = prev.filter((e) => e.row !== rowId || e.month !== month)
+                return entry ? [...without, entry] : without
             })
+        const key = `${rowId}:${month}`
+        const pending = pendingEntries.current.get(key) ?? {
+            edit: 0,
+            saved: entries.find((e) => e.row === rowId && e.month === month) ?? null,
+        }
+        pendingEntries.current.set(key, pending)
+        const edit = ++pending.edit
+        // Show it straight away; waiting for the server made the old amount flash back.
+        put(amount === null ? null : { _id: `saving-${rowId}`, row: rowId, month, amount })
+
+        const request = entrySaves.current.then(() => setEntry(rowId, month, amount))
+        entrySaves.current = request.catch(() => {})
+        try {
+            pending.saved = await request
         } catch {
             toast.error('Couldn’t save that amount.')
+        }
+        // Settle on what the server holds, unless a newer edit is already on screen.
+        if (edit === pending.edit) {
+            pendingEntries.current.delete(key)
+            put(pending.saved)
         }
     }
 

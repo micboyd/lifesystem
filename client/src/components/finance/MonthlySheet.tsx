@@ -55,7 +55,8 @@ export function AmountCell({
         if (trimmed === '') onSave(null)
         else {
             const n = parseFloat(trimmed)
-            if (!Number.isNaN(n)) onSave(n)
+            // Opening it and leaving it as it was isn't a change.
+            if (!Number.isNaN(n) && n !== (value ?? placeholder)) onSave(n)
         }
         setEditing(false)
     }

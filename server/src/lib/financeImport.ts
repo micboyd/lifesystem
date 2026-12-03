@@ -92,6 +92,7 @@ export type ImportOp =
           recurringAmount: number
           budgeted: boolean
           budgetType: BudgetType | null
+          trackedFrom: string | null
           weeklyAmount: number | null
       }
     | { kind: 'updateRow'; id: string; set: Record<string, unknown> }
@@ -481,7 +482,7 @@ export function planFinanceImport(
                     ops.push({
                         kind: 'createRow', group: ref, pot: potRef, name: dr.name, order: maxRowOrder,
                         recurring: false, month, startMonth: null, recurringAmount: monthly,
-                        budgeted: false, budgetType: null, weeklyAmount: null,
+                        budgeted: false, budgetType: null, trackedFrom: null, weeklyAmount: null,
                     })
                     newRows.push({ _id: `new:${newRows.length}`, groupKey, group: groupKey, name: dr.name, order: maxRowOrder, recurring: false, month, recurringAmount: monthly, pot: potKey })
                     changes.push({ group: name, row: dr.name, action: 'one-off', to: monthly, note: `${month} only` })
@@ -495,7 +496,8 @@ export function planFinanceImport(
                 ops.push({
                     kind: 'createRow', group: ref, pot: potRef, name: dr.name, order: maxRowOrder,
                     recurring: true, month: null, startMonth: existing ? month : null, recurringAmount: monthly,
-                    budgeted: !!budgetType, budgetType, weeklyAmount: isWeekly ? dr.weekly : null,
+                    budgeted: !!budgetType, budgetType, trackedFrom: budgetType ? month : null,
+                    weeklyAmount: isWeekly ? dr.weekly : null,
                 })
                 newRows.push({ _id: `new:${newRows.length}`, groupKey, group: groupKey, name: dr.name, order: maxRowOrder, recurring: true, startMonth: month, recurringAmount: monthly, pot: potKey })
                 changes.push({ group: name, row: dr.name, action: 'add', to: monthly, ...(isWeekly && { weekly: dr.weekly! }) })
@@ -539,6 +541,10 @@ export function planFinanceImport(
                 if (!!row.budgeted !== !!bt) set.budgeted = !!bt
                 if (bt !== 'weekly' && row.weeklyAmount != null) set.weeklyAmount = null
             }
+            // Switching tracking on stamps the month it starts, so no carry rolls in
+            // from before it; switching it off clears the stamp.
+            if (set.budgetType === null) set.trackedFrom = null
+            else if (set.budgetType && row.budgetType == null) set.trackedFrom = month
             if (dr.pot && (row.pot ?? null) !== (potRef && 'id' in potRef ? potRef.id : potKey)) set.pot = potRef
 
             const entry = entries.find((e) => e.row === row._id)
