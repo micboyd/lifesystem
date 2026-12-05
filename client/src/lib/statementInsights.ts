@@ -43,13 +43,6 @@ export const KIND_LABEL: Record<SpendKind, string> = {
     other: 'Transfers & other',
 }
 
-export interface KindTotal {
-    kind: SpendKind
-    total: number
-    /** Last month up to the same day. */
-    prevTotal: number
-}
-
 /** One run of copy: plain text and money figures. */
 export type Copy = (string | { money: number })[]
 
@@ -76,17 +69,6 @@ export interface Insight {
 const round2 = (n: number) => Math.round(n * 100) / 100
 const money = (n: number) => ({ money: round2(n) })
 const merchantKey = (t: StarlingSpendItem) => (t.merchant ?? 'Unknown').trim().toLowerCase()
-
-export function kindTotals(s: MonthStatement): KindTotal[] {
-    const by = new Map<SpendKind, KindTotal>()
-    for (const kind of ['essential', 'lifestyle', 'other'] as const) by.set(kind, { kind, total: 0, prevTotal: 0 })
-    for (const c of s.categories) {
-        const k = by.get(spendKind(c.key === 'NONE' ? null : c.key))!
-        k.total = round2(k.total + c.total)
-        k.prevTotal = round2(k.prevTotal + c.prevTotal)
-    }
-    return [...by.values()]
-}
 
 // What makes the cut. The aim is a few big levers, not a list of everything:
 // a card has to be worth a real slice of the month, unless it's plain waste

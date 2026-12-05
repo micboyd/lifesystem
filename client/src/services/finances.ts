@@ -491,11 +491,17 @@ export async function deleteSubItem(id: string): Promise<void> {
     await api.delete(`/finances/sub-items/${id}`)
 }
 
-/** Money out and money in for [from, to], from the same Starling reads as listStarlingSpend. */
-export async function listStarlingFlow(from: string, to: string): Promise<{ out: StarlingSpendItem[]; in: StarlingSpendItem[] }> {
-    const res = await api.get<ApiResponse<StarlingSpendItem[]>>('/finances/starling/spend', { params: { from, to, in: '1' } })
+/**
+ * Money out and money in for [from, to], from the same Starling reads as listStarlingSpend.
+ * `balance` is the total across the whole account, read at the same moment (null for past ranges).
+ */
+export async function listStarlingFlow(
+    from: string,
+    to: string
+): Promise<{ out: StarlingSpendItem[]; in: StarlingSpendItem[]; balance: number | null }> {
+    const res = await api.get<ApiResponse<StarlingSpendItem[]> & { balance?: number | null }>('/finances/starling/spend', { params: { from, to, in: '1' } })
     const all = res.data.data
-    return { out: all.filter((t) => t.direction !== 'IN'), in: all.filter((t) => t.direction === 'IN') }
+    return { out: all.filter((t) => t.direction !== 'IN'), in: all.filter((t) => t.direction === 'IN'), balance: res.data.balance ?? null }
 }
 
 /** What's in the account right now. */

@@ -88,7 +88,10 @@ export interface MonthStatement {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-// Payments that don't happen "per day": bills, rent and transfers to people,
+/** How the bank takes a regular bill. */
+export const BILL_SOURCES = new Set(['DIRECT_DEBIT', 'STANDING_ORDER'])
+
+// Payments that don't happen "per day": direct debits and standing orders, bills, rent and transfers to people,
 // savings, anything uncategorised, and any single payment this big.
 const LUMPY_CATEGORIES = new Set(['BILLS_AND_SERVICES', 'PAYMENTS', 'SAVING'])
 const LUMP_MIN = 150
@@ -97,7 +100,7 @@ const FORECAST_SETTLE_DAYS = 10
 
 /** A bill, a transfer or a one-off: real spend, but not something to run forward day by day. */
 export function isLumpy(t: StarlingSpendItem): boolean {
-    return !t.category || LUMPY_CATEGORIES.has(t.category) || t.amount >= LUMP_MIN
+    return !t.category || BILL_SOURCES.has(t.source ?? '') || LUMPY_CATEGORIES.has(t.category) || t.amount >= LUMP_MIN
 }
 
 export function daysIn(month: string): number {

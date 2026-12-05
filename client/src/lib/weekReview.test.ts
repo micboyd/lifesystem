@@ -44,4 +44,20 @@ describe('buildWeekReview', () => {
         const w = buildWeekReview(items, '2026-10-26', 20)
         expect([w.start, w.done, w.days]).toEqual(['2026-10-19', true, 7])
     })
+
+    it('starts the first week on the 1st, not the Monday before', () => {
+        const w = buildWeekReview([tx('2026-11-30', 90), tx('2026-12-01', 10), tx('2026-12-03', 5)], '2026-12-03', 20)
+        expect([w.start, w.end, w.days, w.length]).toEqual(['2026-12-01', '2026-12-06', 3, 6])
+        expect([w.spent, w.budget, w.lastWeek]).toEqual([15, 120, 0])
+    })
+
+    it('ends the last week with the month', () => {
+        const w = buildWeekReview([], '2026-12-30', 20)
+        expect([w.start, w.end, w.length, w.budget]).toEqual(['2026-12-28', '2026-12-31', 4, 80])
+    })
+
+    it('starts fresh when the 1st is a Monday', () => {
+        const w = buildWeekReview([tx('2027-01-31', 90)], '2027-02-01', 20)
+        expect([w.start, w.done, w.days, w.spent]).toEqual(['2027-02-01', false, 1, 0])
+    })
 })

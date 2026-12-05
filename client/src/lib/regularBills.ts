@@ -1,5 +1,5 @@
 import type { StarlingSpendItem } from '../types'
-import { shiftMonth } from './monthStatement'
+import { BILL_SOURCES, shiftMonth } from './monthStatement'
 
 /**
  * Regular bills: the direct debits and standing orders the bank shows going out,
@@ -8,8 +8,6 @@ import { shiftMonth } from './monthStatement'
  *
  * Pure.
  */
-
-export const BILL_SOURCES = new Set(['DIRECT_DEBIT', 'STANDING_ORDER'])
 
 export interface RegularBill {
     name: string

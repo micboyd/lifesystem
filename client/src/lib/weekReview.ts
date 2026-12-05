@@ -9,18 +9,23 @@ import { spendKind, type Copy } from './statementInsights'
  * about it. On Sunday the week is complete; on Monday it's the week just gone
  * that's reviewed. The rest of the week it's the week in progress.
  *
+ * Weeks never cross into another month: the first starts on the 1st and the last
+ * ends on the month's last day, with the budget cut to match.
+ *
  * Pure.
  */
 
 export interface WeekReview {
-    /** Monday, YYYY-MM-DD. */
+    /** Monday, or the 1st when the month starts midweek. YYYY-MM-DD. */
     start: string
-    /** Sunday, YYYY-MM-DD. */
+    /** Sunday, or the month's last day. YYYY-MM-DD. */
     end: string
     /** The week is over (a review) rather than in progress. */
     done: boolean
-    /** Days counted so far (7 once it's over). */
+    /** Days counted so far (all of them once it's over). */
     days: number
+    /** Days in this week: 7, or fewer where the month starts or ends midweek. */
+    length: number
     /** Day-to-day spend this week. */
     spent: number
     /** Bills and big one-offs this week, shown separately. */
@@ -28,7 +33,7 @@ export interface WeekReview {
     budget: number
     /** Budget left for the rest of the week (negative = over). */
     left: number
-    /** Same days of the week before, for a like-for-like comparison. */
+    /** Same days of the week before, like for like (0 unless it was all this month). */
     lastWeek: number
     topPlaces: { label: string; total: number; count: number }[]
     topCategory: { label: string; total: number } | null
@@ -64,23 +69,36 @@ export function mondayOf(date: string): string {
 export function buildWeekReview(items: StarlingSpendItem[], today: string, perDay: number): WeekReview {
     // Monday: review last week. Otherwise: this week so far.
     const thisMonday = mondayOf(today)
-    const reviewing = today === thisMonday
-    const start = reviewing ? addDays(thisMonday, -7) : thisMonday
-    const end = addDays(start, 6)
+    const monthStart = `${today.slice(0, 7)}-01`
+    const [y, m] = today.split('-').map(Number)
+    const monthEnd = iso(new Date(y, m, 0))
+    // On the 1st there's no week behind you to review: it's a fresh start.
+    const reviewing = today === thisMonday && today !== monthStart
+    const monday = reviewing ? addDays(thisMonday, -7) : thisMonday
+    const sunday = addDays(monday, 6)
+    const start = monday < monthStart ? monthStart : monday
+    const end = sunday > monthEnd ? monthEnd : sunday
     const upTo = reviewing ? end : today
-    const days = Math.round((Date.parse(upTo) - Date.parse(start)) / 86_400_000) + 1
+    const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000) + 1
+    const days = daysBetween(start, upTo)
+    const length = daysBetween(start, end)
 
     const week = items.filter((t) => t.date >= start && t.date <= upTo)
     const dayToDay = week.filter((t) => !isLumpy(t))
     const spent = round2(dayToDay.reduce((s, t) => s + t.amount, 0))
     const bills = round2(week.filter(isLumpy).reduce((s, t) => s + t.amount, 0))
-    const budget = round2(perDay * 7)
+    const budget = round2(perDay * length)
 
     const prevStart = addDays(start, -7)
     const prevUpTo = addDays(upTo, -7)
-    const lastWeek = round2(
-        items.filter((t) => t.date >= prevStart && t.date <= prevUpTo && !isLumpy(t)).reduce((s, t) => s + t.amount, 0)
-    )
+    const lastWeek =
+        prevStart < monthStart
+            ? 0
+            : round2(
+                  items
+                      .filter((t) => t.date >= prevStart && t.date <= prevUpTo && !isLumpy(t))
+                      .reduce((s, t) => s + t.amount, 0)
+              )
 
     const places = new Map<string, { label: string; total: number; count: number }>()
     for (const t of dayToDay) {
@@ -98,7 +116,7 @@ export function buildWeekReview(items: StarlingSpendItem[], today: string, perDa
     const [topKey, topTotal] = [...cats.entries()].sort((a, b) => b[1] - a[1])[0] ?? []
     const doh = buildDoh(week)
     const left = round2(budget - spent)
-    const daysToGo = 7 - days
+    const daysToGo = length - days
 
     const money = (n: number) => ({ money: round2(n) })
     let tip: Copy
@@ -114,6 +132,7 @@ export function buildWeekReview(items: StarlingSpendItem[], today: string, perDa
         // Sunday's week is complete too: that's the end-of-week check-in.
         done: reviewing || upTo === end,
         days,
+        length,
         spent,
         bills,
         budget,

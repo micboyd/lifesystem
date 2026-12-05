@@ -34,15 +34,10 @@ import {
 } from '../lib/monthStatement'
 import {
     buildInsights,
-    kindTotals,
-    spendKind,
     totalSaving,
-    KIND_LABEL,
     type Copy,
     type Insight,
     type InsightTone,
-    type KindTotal,
-    type SpendKind,
 } from '../lib/statementInsights'
 import { buildDoh, type Doh } from '../lib/statementDoh'
 import { refineCategory, tagAll, tagText, TAGS, type Tag } from '../lib/spendTags'
@@ -63,6 +58,8 @@ import {
 } from '../lib/spendEvents'
 import { goalProgress, type GoalProgress } from '../lib/goalProgress'
 import { buildWeekReview, type WeekReview } from '../lib/weekReview'
+import { GROUP_LABEL, spendGroup, splitSpend, type GroupTotal, type SpendGroup } from '../lib/spendSplit'
+import { monthBalance, type MonthBalance } from '../lib/monthBalance'
 import {
     buildReviewReport,
     loadReview,
@@ -81,7 +78,7 @@ import {
 
 /** Re-pull while the tab is open. The server caches Starling for 5 minutes anyway. */
 const REFRESH_MS = 5 * 60_000
-type StatementData = { month: string; items: StarlingSpendItem[]; incoming: StarlingSpendItem[]; events: Event[] }
+type StatementData = { month: string; items: StarlingSpendItem[]; incoming: StarlingSpendItem[]; events: Event[]; balance: number | null }
 type LoadResult =
     | { ok: true; now: string; data: StatementData }
     | { ok: false; notConfigured?: boolean; message?: string }
@@ -118,10 +115,9 @@ const CATEGORY_ICONS: Record<string, string> = {
 
 const categoryIcon = (key: string | null) => CATEGORY_ICONS[key ?? ''] ?? 'fa-receipt'
 
-// Needs, treats, other: one colour each, lighter shades so they read on the dark hero.
-const KIND_DOT: Record<SpendKind, string> = {
-    essential: 'bg-brand-300',
-    lifestyle: 'bg-coral-400',
+const GROUP_DOT: Record<SpendGroup, string> = {
+    everyday: 'bg-coral-400',
+    bills: 'bg-brand-300',
     other: 'bg-neutral-500',
 }
 
@@ -246,7 +242,7 @@ function PaceChart({ s }: { s: MonthStatement }) {
             preserveAspectRatio="none"
             className="h-28 w-full overflow-visible"
             role="img"
-            aria-label="Running total this month against last month"
+            aria-label="Running total of everyday spending, this month against last month"
         >
             <path
                 d={path(s.prevCumulative)}
@@ -300,33 +296,36 @@ function MonthArrow({ dir, onClick, disabled = false }: { dir: 'prev' | 'next'; 
     )
 }
 
-/** Needs / treats / other as one bar, with the figures beside it in plain numbers. */
-function KindSplit({ kinds, total }: { kinds: KindTotal[]; total: number }) {
-    const shown = kinds.filter((k) => k.total > 0)
+/** Everyday, bills and the rest as one bar, each total opening its payments. */
+function SpendSplit({ split, total, onOpen }: { split: GroupTotal[]; total: number; onOpen: (title: string, items: StarlingSpendItem[]) => void }) {
     return (
         <div>
             <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-muted">
-                {shown.map((k) => (
-                    <div key={k.kind} className={`h-full ${KIND_DOT[k.kind]}`} style={{ width: `${(k.total / total) * 100}%` }} />
-                ))}
+                {split
+                    .filter((g) => g.total > 0)
+                    .map((g) => (
+                        <div key={g.group} className={`h-full ${GROUP_DOT[g.group]}`} style={{ width: `${(g.total / total) * 100}%` }} />
+                    ))}
             </div>
-            <ul className="mt-3 grid gap-1.5">
-                {kinds.map((k) => {
-                    const diff = k.total - k.prevTotal
-                    return (
-                        <li key={k.kind} className="flex items-baseline gap-2 text-[13px]">
-                            <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${KIND_DOT[k.kind]}`} aria-hidden="true" />
-                            <span className="min-w-0 flex-1 truncate text-neutral-600">{KIND_LABEL[k.kind]}</span>
-                            {Math.abs(diff) >= 1 && (
-                                <span className="text-xs text-neutral-500">
-                                    {diff > 0 ? '+' : '−'}
-                                    <M v={Math.abs(diff)} d={0} />
-                                </span>
-                            )}
-                            <M v={k.total} className="w-20 text-right font-medium text-neutral-950" />
-                        </li>
-                    )
-                })}
+            <ul className="mt-2">
+                {split.map((g) => (
+                    <li key={g.group}>
+                        <button
+                            type="button"
+                            disabled={g.items.length === 0}
+                            onClick={() => onOpen(GROUP_LABEL[g.group], g.items)}
+                            className="flex min-h-10 w-full items-center gap-2 text-left text-[14px] enabled:hover:underline enabled:hover:underline-offset-4"
+                        >
+                            <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${GROUP_DOT[g.group]}`} aria-hidden="true" />
+                            <span className="min-w-0 flex-1 truncate text-neutral-600">{GROUP_LABEL[g.group]}</span>
+                            <M v={g.total} className="shrink-0 font-medium text-neutral-950" />
+                        </button>
+                    </li>
+                ))}
+                <li className="flex min-h-10 items-center justify-between gap-3 border-t border-hairline text-[14px]">
+                    <span className="text-neutral-600">Everything</span>
+                    <M v={total} className="font-semibold text-neutral-950" />
+                </li>
             </ul>
         </div>
     )
@@ -362,16 +361,45 @@ function MonthHeader({ nav, status }: { nav: MonthNav; status: ReactNode }) {
     )
 }
 
+/** The month as one sum, from what was in the account on the 1st to what's there now. */
+function BalanceStrip({ b, monthName }: { b: MonthBalance; monthName: string }) {
+    return (
+        <div className="mb-6 grid grid-cols-2 gap-x-4 gap-y-5 border-b border-hairline pb-5 sm:grid-cols-4">
+            <HeroFigure label={`On 1 ${monthName}`} sub="Everything in your account">
+                <M v={b.opening} />
+            </HeroFigure>
+            <HeroFigure label="Money in" sub="Since the 1st">
+                <M v={b.moneyIn} />
+            </HeroFigure>
+            <HeroFigure label="Money out" sub="Since the 1st">
+                <M v={b.moneyOut} />
+            </HeroFigure>
+            <HeroFigure label="Now" sub="Everything in your account">
+                <M v={b.now} />
+            </HeroFigure>
+        </div>
+    )
+}
+
 function Hero({
     s,
-    kinds,
+    everyday,
+    split,
+    bills,
+    balance,
     monthLabel,
+    onOpen,
 }: {
     s: MonthStatement | null
-    kinds: KindTotal[]
+    /** The same month with only everyday spending in it. */
+    everyday: MonthStatement | null
+    split: GroupTotal[]
+    bills: RegularBills | null
+    balance: MonthBalance | null
     monthLabel: string
+    onOpen: (title: string, items: StarlingSpendItem[]) => void
 }) {
-    const vs = s ? compare(s.total, s.prev.toSameDay) : null
+    const vs = everyday ? compare(everyday.total, everyday.prev.toSameDay) : null
     const pill =
         vs?.tone === 'good'
             ? 'bg-emerald-400/15 text-emerald-300'
@@ -382,14 +410,15 @@ function Hero({
 
     return (
         <section className="mb-6 border-b border-hairline pb-6 sm:pb-8">
-            {s && vs && (
+            {s && everyday && vs && (
                 <>
+                    {balance && <BalanceStrip b={balance} monthName={monthLabel.split(' ')[0]} />}
                     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_1.2fr]">
                         <div className="flex min-w-0 flex-col gap-5">
                             <div>
-                                <p className={HERO_OVERLINE}>{s.isCurrent ? 'Spent so far' : 'Spent in total'}</p>
+                                <p className={HERO_OVERLINE}>{s.isCurrent ? 'Everyday spending so far' : 'Everyday spending'}</p>
                                 <p className="mt-2 text-[44px] font-medium leading-none tracking-[-0.04em] text-neutral-950 sm:text-[52px]">
-                                    <M v={s.total} d={0} />
+                                    <M v={everyday.total} d={0} />
                                 </p>
                                 <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${pill}`}>
                                     <span>
@@ -398,10 +427,10 @@ function Hero({
                                     </span>
                                 </span>
                             </div>
-                            {s.total > 0 && <KindSplit kinds={kinds} total={s.total} />}
+                            {s.total > 0 && <SpendSplit split={split} total={s.total} onOpen={onOpen} />}
                         </div>
                         <div className="min-w-0">
-                            <PaceChart s={s} />
+                            <PaceChart s={everyday} />
                             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-neutral-500">
                                 <span className="inline-flex items-center gap-2">
                                     <span className="h-0.5 w-4 rounded bg-neutral-900" aria-hidden="true" />
@@ -410,10 +439,10 @@ function Hero({
                                 <span className="inline-flex items-center gap-2">
                                     <span className="h-0 w-4 border-t border-dashed border-neutral-500" aria-hidden="true" />
                                     <span>
-                                        {prevName} (<M v={s.prev.fullTotal} d={0} /> in total)
+                                        {prevName} (<M v={everyday.prev.fullTotal} d={0} /> in total)
                                     </span>
                                 </span>
-                                {s.projected !== null && (
+                                {everyday.projected !== null && (
                                     <span className="inline-flex items-center gap-2">
                                         <span className="h-0 w-4 border-t border-dotted border-neutral-400" aria-hidden="true" />
                                         At this pace
@@ -423,17 +452,22 @@ function Hero({
                         </div>
                     </div>
 
-                    <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-hairline pt-5">
-                        <HeroFigure label="Per day" sub={`Over ${plural(s.dayOfMonth, 'day')}`}>
-                            <M v={s.dailyAverage} />
+                    <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-hairline pt-5 sm:grid-cols-3">
+                        <HeroFigure label="Everyday, per day" sub={`Over ${plural(s.dayOfMonth, 'day')}, no bills`}>
+                            <M v={everyday.dailyAverage} />
                         </HeroFigure>
-                        {s.projected !== null ? (
-                            <HeroFigure label="On track for" sub={<>{prevName} was <M v={s.prev.fullTotal} d={0} /></>}>
-                                <M v={s.projected} d={0} />
+                        {everyday.projected !== null ? (
+                            <HeroFigure label="Everyday, by month end" sub={<>{prevName} was <M v={everyday.prev.fullTotal} d={0} /></>}>
+                                <M v={everyday.projected} d={0} />
                             </HeroFigure>
                         ) : (
-                            <HeroFigure label={`${prevName} total`}>
-                                <M v={s.prev.fullTotal} d={0} />
+                            <HeroFigure label={`Everyday in ${prevName}`}>
+                                <M v={everyday.prev.fullTotal} d={0} />
+                            </HeroFigure>
+                        )}
+                        {bills && bills.bills.length > 0 && (
+                            <HeroFigure label="Regular bills to come" sub={<><M v={bills.paid} d={0} /> paid so far</>}>
+                                <M v={bills.total - bills.paid} d={0} />
                             </HeroFigure>
                         )}
                     </div>
@@ -1065,7 +1099,7 @@ function Breakdown({ s, onOpen }: { s: MonthStatement; onOpen: (title: string, i
     return (
         <Card hover={false}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-neutral-900">Where it went</h2>
+                <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-neutral-900">Where everyday money went</h2>
                 <PillToggle
                     label="Group by"
                     value={view}
@@ -1079,7 +1113,7 @@ function Breakdown({ s, onOpen }: { s: MonthStatement; onOpen: (title: string, i
                     ]}
                 />
             </div>
-            <p className="mb-2 text-[13px] text-neutral-500">Change is against last month by the same day.</p>
+            <p className="mb-2 text-[13px] text-neutral-500">Bills aren’t counted here. Change is against last month by the same day.</p>
             <div className="-mx-2">
                 {shown.map((g) => (
                     <GroupRow key={g.key} g={g} view={view} onOpen={() => onOpen(g.label, g.items, g.prevTotal)} />
@@ -1189,7 +1223,7 @@ function VerdictToggle({
     )
 }
 
-type KindFilter = 'all' | SpendKind
+type KindFilter = 'all' | SpendGroup
 
 const PAGE_SIZE = 20
 
@@ -1226,7 +1260,7 @@ function Transactions({
     const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)
     const items = s.categories
         .flatMap((c) => c.items)
-        .filter((t) => kind === 'all' || spendKind(t.category) === kind)
+        .filter((t) => kind === 'all' || spendGroup(t) === kind)
         .filter((t) => !tag || (tagsOf.get(t.id) ?? []).includes(tag))
         .filter(
             (t) =>
@@ -1336,8 +1370,8 @@ function Transactions({
                                     }}
                                     options={[
                                         { value: 'all', label: 'All' },
-                                        { value: 'essential', label: 'Essentials' },
-                                        { value: 'lifestyle', label: 'Lifestyle' },
+                                        { value: 'everyday', label: 'Everyday' },
+                                        { value: 'bills', label: 'Bills' },
                                         { value: 'other', label: 'Other' },
                                     ]}
                                 />
@@ -1843,7 +1877,7 @@ function WeekCard({ week, onOpen }: { week: WeekReview; onOpen: (title: string, 
                     <p className={OVERLINE}>{week.done ? 'Your week in review' : 'This week'}</p>
                     <p className="mt-0.5 text-[13px] text-neutral-500">
                         {shortRange(week.start, week.end)}
-                        {week.done ? '' : ` · day ${week.days} of 7`}
+                        {week.done ? '' : ` · day ${week.days} of ${week.length}`}
                     </p>
                 </div>
                 <button
@@ -2184,7 +2218,7 @@ export default function Statement() {
                 // The calendar is a bonus: the statement still works without it.
                 listEvents(`${prevMonth}-01`, monthEnd).catch(() => [] as Event[]),
             ])
-            return { ok: true, now, data: { month: m, items: flow.out, incoming: flow.in, events } }
+            return { ok: true, now, data: { month: m, items: flow.out, incoming: flow.in, events, balance: flow.balance } }
         } catch (err: unknown) {
             const e = err as { response?: { status?: number; data?: { message?: string } } }
             if (e?.response?.status === 501) return { ok: false, notConfigured: true }
@@ -2213,7 +2247,7 @@ export default function Statement() {
             // Serve every month from the mock; no Starling calls.
             import('../dev/statementMock').then((m) => {
                 if (!active) return
-                setData({ month, items: m.items, incoming: m.incoming, events: m.events })
+                setData({ month, items: m.items, incoming: m.incoming, events: m.events, balance: month === currentMonth ? m.balance.total : null })
                 setUpdatedAt(new Date())
             })
         } else {
@@ -2222,7 +2256,7 @@ export default function Statement() {
         return () => {
             active = false
         }
-    }, [month, fetchMonth, apply, mock])
+    }, [month, currentMonth, fetchMonth, apply, mock])
 
     // Live: refresh on an interval and whenever the tab comes back into view.
     // Past months don't change, so only the current one is kept fresh.
@@ -2281,11 +2315,17 @@ export default function Statement() {
             .filter((g) => g.total > 0)
             .sort((a, b) => b.total - a.total)
         const planned = spent.reduce((a, g) => a + g.total, 0)
+        const onPlans = new Set(spent.flatMap((g) => g.items.map((t) => t.id)))
+        // The same month with bills, transfers and big one-offs left out.
+        const everydayItems = items.filter((t) => spendGroup(t) === 'everyday')
+        const everydayOnly = buildMonthStatement(month, everydayItems, everydayItems, today)
         // Last month's lessons show all month; the rest of the month ahead only early on.
         const lessons = s.isCurrent ? buildMonthAhead(s, items, olderMonth) : null
         return {
             s,
-            kinds: kindTotals(s),
+            balance: s.isCurrent && data.balance !== null ? monthBalance(month, s.asOf, data.items, data.incoming, data.balance) : null,
+            everydayOnly,
+            split: splitSpend(items.filter(inMonth)),
             doh: buildDoh(s.categories.flatMap((c) => c.items)),
             tags,
             insights: buildInsights(s, items, prevName, olderMonth),
@@ -2294,7 +2334,8 @@ export default function Statement() {
             ahead: lessons && (s.dayOfMonth <= AHEAD_DAYS || s.count === 0) ? lessons : null,
             spent,
             planned,
-            everyday: s.total - planned,
+            // Everyday spending that wasn't part of a plan.
+            everyday: everydayOnly.categories.flatMap((c) => c.items).reduce((a, t) => (onPlans.has(t.id) ? a : a + t.amount), 0),
             upcoming: s.isCurrent ? upcomingPlans(data.events, matched, today, `${month}-${String(s.daysInMonth).padStart(2, '0')}`) : [],
             byItem: matched.byItem,
             off: matched.off,
@@ -2404,7 +2445,15 @@ export default function Statement() {
                     />
                     <Tabs tabs={tabs} value={tab} onChange={pickTab} className="mb-6" />
                     {tab === 'Analysis' && s && (
-                        <Hero s={s} kinds={view?.kinds ?? []} monthLabel={formatMonthKey(month)} />
+                        <Hero
+                            s={s}
+                            everyday={view?.everydayOnly ?? null}
+                            split={view?.split ?? []}
+                            bills={view?.bills ?? null}
+                            balance={view?.balance ?? null}
+                            monthLabel={formatMonthKey(month)}
+                            onOpen={open}
+                        />
                     )}
 
                     {error && !view ? (
@@ -2485,7 +2534,7 @@ export default function Statement() {
                             <DohSection doh={view.doh} onOpen={open} />
                             <Insights insights={view.insights} onOpen={open} />
                             <div className="mb-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-                                <Breakdown s={s} onOpen={open} />
+                                <Breakdown s={view.everydayOnly} onOpen={open} />
                                 <Plans
                                     spent={view.spent}
                                     upcoming={view.upcoming}

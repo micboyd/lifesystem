@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildMonthStatement } from './monthStatement'
-import { buildInsights, kindTotals, spendKind, totalSaving, type Copy } from './statementInsights'
+import { buildInsights, spendKind, totalSaving, type Copy } from './statementInsights'
 import type { StarlingSpendItem } from '../types'
 
 let n = 0
@@ -126,21 +126,5 @@ describe('buildInsights: where the month is heading', () => {
         expect(plain(pace.title)).toMatch(/^Heading for about £\d/)
         expect(text).toMatch(/spent so far, plus about £[\d.]+ of day-to-day spend\./)
         expect(text).toContain('The biggest jump is Shopping, up £280.')
-    })
-})
-
-describe('kindTotals', () => {
-    it('splits the month into essentials, lifestyle and other', () => {
-        const s = buildMonthStatement(
-            '2026-10',
-            [tx('2026-10-01', 50), tx('2026-10-02', 20, { category: 'EATING_OUT' }), tx('2026-10-03', 100, { category: 'PAYMENTS' })],
-            [],
-            '2026-10-05'
-        )
-        expect(kindTotals(s).map((k) => [k.kind, k.total])).toEqual([
-            ['essential', 50],
-            ['lifestyle', 20],
-            ['other', 100],
-        ])
     })
 })

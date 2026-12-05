@@ -264,7 +264,14 @@ const PAST_SPEND_CACHE_MS = 6 * 60 * 60_000
 const SPEND_FEED_CONCURRENCY = 3
 /** Rate-limit retries stop waiting this long into a request, well inside Heroku's 30s cut-off. */
 const SPEND_RETRY_BUDGET_MS = 20_000
-const spendCache = new Map<string, { at: number; data: FlowItem[] }>()
+/** `balance` is read alongside the payments, so the two always agree. Undefined = never asked for. */
+const spendCache = new Map<string, { at: number; data: FlowItem[]; balance?: number | null }>()
+
+/** Reads under way, so two parts of a page asking at once share one. */
+const spendInFlight = new Map<string, Promise<{ data: FlowItem[]; balance?: number | null }>>()
+
+/** On the feed, but the money hasn't moved (yet), so it's neither spend nor off the balance. */
+const NOT_MOVED_STATUSES = new Set(['UPCOMING', 'UPCOMING_CANCELLED', 'RETRYING', 'ACCOUNT_CHECK'])
 
 /** One payment in or out, as the Statement reads it. */
 export interface FlowItem {
@@ -309,7 +316,7 @@ export async function fetchFlow(from: string, to: string, deadline: number): Pro
         .flatMap((items, i) =>
             items
                 // CATEGORY = the other side is one of your own spaces.
-                .filter((it) => !isNonSpending(it) && it.counterPartyType !== 'CATEGORY')
+                .filter((it) => !isNonSpending(it) && !NOT_MOVED_STATUSES.has(it.status) && it.counterPartyType !== 'CATEGORY')
                 .map(
                     (it): FlowItem => ({
                         id: it.feedItemUid,
@@ -332,7 +339,9 @@ export async function fetchFlow(from: string, to: string, deadline: number): Pro
  * GET /finances/starling/spend?from=YYYY-MM-DD&to=YYYY-MM-DD[&in=1] — every
  * genuine money-out transaction across the main account and every space,
  * bucketed by local date. With `in=1`, money coming in is included too (each
- * item carries `direction`), read from the same feeds at no extra cost.
+ * item carries `direction`), read from the same feeds at no extra cost, and a
+ * range reaching today also gets `balance`: the total across every space right
+ * now, which the Statement works back from to the 1st of the month.
  * Independent of budgets and syncs.
  */
 export async function getStarlingSpend(req: AuthRequest, res: Response) {
@@ -362,21 +371,44 @@ export async function getStarlingSpend(req: AuthRequest, res: Response) {
     const key = `${req.userId}|${from}|${to}`
     const hit = spendCache.get(key)
     const finished = to < localDate(new Date().toISOString())
-    if (hit && Date.now() - hit.at < (finished ? PAST_SPEND_CACHE_MS : SPEND_CACHE_MS)) {
-        res.json({ message: 'OK', data: pick(hit.data) })
+    const wantsBalance = withIn && !finished
+    if (
+        hit &&
+        Date.now() - hit.at < (finished ? PAST_SPEND_CACHE_MS : SPEND_CACHE_MS) &&
+        (!wantsBalance || hit.balance !== undefined)
+    ) {
+        res.json({ message: 'OK', data: pick(hit.data), balance: wantsBalance ? hit.balance : null })
         return
     }
 
     let data: FlowItem[]
+    let balance: number | null | undefined
+    const flightKey = `${key}|${wantsBalance}`
     try {
-        data = await fetchFlow(from, to, Date.now() + SPEND_RETRY_BUDGET_MS)
+        let flight = spendInFlight.get(flightKey)
+        if (!flight) {
+            flight = Promise.all([
+                fetchFlow(from, to, Date.now() + SPEND_RETRY_BUDGET_MS),
+                // The payments still matter without it.
+                wantsBalance
+                    ? getAccountBalance().then(
+                          (b) => b.total,
+                          () => null
+                      )
+                    : undefined,
+            ])
+                .then(([data, balance]) => ({ data, balance }))
+                .finally(() => spendInFlight.delete(flightKey))
+            spendInFlight.set(flightKey, flight)
+        }
+        ;({ data, balance } = await flight)
     } catch (err) {
         if (handleStarlingError(res, err)) return
         throw err
     }
 
-    spendCache.set(key, { at: Date.now(), data })
-    res.json({ message: 'OK', data: pick(data) })
+    spendCache.set(key, { at: Date.now(), data, balance })
+    res.json({ message: 'OK', data: pick(data), balance: balance ?? null })
 }
 
 // ── Balance ───────────────────────────────────────────────────────────────────
