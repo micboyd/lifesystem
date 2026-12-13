@@ -1,23 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { BarButton, NextBlock, PageHero, SectionTitle } from '../components/Blok'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import Container from '../components/Container'
-import { Card, CardHeader, CardTitle, CardBody } from '../components/Card'
 import Input from '../components/Input'
 import Button from '../components/Button'
 import Select from '../components/Select'
-import Spinner from '../components/Spinner'
+import Drawer from '../components/Drawer'
+import ConfirmModal from '../components/ConfirmModal'
+import Library, { type LibraryCategory } from '../components/Library'
+import { useToast } from '../context/ToastContext'
 import type { Birthday } from '../types'
-import {
-    listBirthdays,
-    createBirthday,
-    updateBirthday,
-    deleteBirthday,
-} from '../services/birthdays'
+import { listBirthdays, createBirthday, updateBirthday, deleteBirthday } from '../services/birthdays'
+import { bulkDeleteBirthdays } from '../services/bulkDelete'
 
 const MONTHS = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
 ]
+
+const MONTH_OPTIONS = MONTHS.map((m, i) => ({ label: m, value: String(i + 1).padStart(2, '0') }))
+
+/** The birthday colour on library rows. */
+const BIRTHDAY_TINT = '#B58C93'
 
 function daysInMonth(month: number): number {
     // Use a leap year so Feb has 29 days
@@ -26,282 +29,250 @@ function daysInMonth(month: number): number {
 
 function formatDate(mmdd: string): string {
     const [mm, dd] = mmdd.split('-').map(Number)
-    return `${MONTHS[mm - 1]} ${dd}`
+    return `${dd} ${MONTHS[mm - 1]}`
 }
 
-function nextOccurrence(mmdd: string): string {
-    const now = new Date()
-    const year = now.getFullYear()
+/** Days from today to the next time this birthday comes round (0 = today). */
+function daysAway(mmdd: string, now = new Date()): number {
+    const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
     const [mm, dd] = mmdd.split('-').map(Number)
-    const thisYear = new Date(year, mm - 1, dd)
-    const target = thisYear < now ? new Date(year + 1, mm - 1, dd) : thisYear
-    const diff = Math.ceil((target.getTime() - now.getTime()) / 86_400_000)
-    if (diff === 0) return 'Today!'
-    if (diff === 1) return 'Tomorrow'
-    if (diff < 30) return `${diff} days`
-    const months = Math.round(diff / 30)
+    let d = new Date(now.getFullYear(), mm - 1, dd)
+    if (d.getTime() < t0) d = new Date(now.getFullYear() + 1, mm - 1, dd)
+    return Math.round((d.getTime() - t0) / 86_400_000)
+}
+
+function awayLabel(days: number): string {
+    if (days === 0) return 'Today'
+    if (days === 1) return 'Tomorrow'
+    if (days < 30) return `${days} days`
+    const months = Math.round(days / 30)
     return `${months} month${months !== 1 ? 's' : ''}`
 }
 
-interface EditState {
-    id: string
-    name: string
-    month: string
-    day: string
-}
+/** Birthdays by month. */
+const BIRTHDAY_CATEGORIES: LibraryCategory<Birthday>[] = MONTHS.map((m, i) => ({
+    value: String(i + 1).padStart(2, '0'),
+    label: m.slice(0, 3),
+    match: (b: Birthday) => b.date.slice(0, 2) === String(i + 1).padStart(2, '0'),
+}))
+
+/** Library order: the next one coming up first. */
+const soonestFirst = (list: Birthday[]) => [...list].sort((a, b) => daysAway(a.date) - daysAway(b.date))
+
+type Drawered = { mode: 'create' } | { mode: 'edit'; birthday: Birthday } | null
 
 export default function Birthdays() {
+    const toast = useToast()
     const [birthdays, setBirthdays] = useState<Birthday[]>([])
     const [loading, setLoading] = useState(true)
-    const [name, setName] = useState('')
-    const [month, setMonth] = useState('01')
-    const [day, setDay] = useState('01')
-    const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [editState, setEditState] = useState<EditState | null>(null)
-    const [deletingId, setDeletingId] = useState<string | null>(null)
+    const [drawer, setDrawer] = useState<Drawered>(null)
 
     useEffect(() => {
         listBirthdays()
             .then(setBirthdays)
+            .catch(() => toast.show('Could not load your birthdays.'))
             .finally(() => setLoading(false))
-    }, [])
+    }, [toast])
 
-    const monthNum = parseInt(month, 10)
-    const maxDay = daysInMonth(monthNum)
+    const next = useMemo(() => soonestFirst(birthdays)[0] ?? null, [birthdays])
+    const thisMonth = useMemo(() => {
+        const mm = String(new Date().getMonth() + 1).padStart(2, '0')
+        return birthdays.filter((b) => b.date.slice(0, 2) === mm).length
+    }, [birthdays])
 
-    async function handleAdd(e: FormEvent) {
-        e.preventDefault()
-        setError(null)
-        if (!name.trim()) { setError('Name is required'); return }
-        const dayNum = Math.min(parseInt(day, 10), maxDay)
-        const dateStr = `${month}-${String(dayNum).padStart(2, '0')}`
-        setSaving(true)
-        try {
-            const created = await createBirthday(name.trim(), dateStr)
-            setBirthdays((prev) => [...prev, created].sort((a, b) => a.date.localeCompare(b.date)))
-            setName('')
-            setMonth('01')
-            setDay('01')
-        } catch {
-            setError('Could not add birthday.')
-        } finally {
-            setSaving(false)
-        }
+    function upsert(b: Birthday) {
+        setBirthdays((prev) => (prev.some((p) => p._id === b._id) ? prev.map((p) => (p._id === b._id ? b : p)) : [...prev, b]))
     }
 
-    async function handleUpdate(e: FormEvent) {
-        e.preventDefault()
-        if (!editState) return
-        setError(null)
-        const monthNum2 = parseInt(editState.month, 10)
-        const maxDay2 = daysInMonth(monthNum2)
-        const dayNum = Math.min(parseInt(editState.day, 10), maxDay2)
-        const dateStr = `${editState.month}-${String(dayNum).padStart(2, '0')}`
-        setSaving(true)
-        try {
-            const updated = await updateBirthday(editState.id, editState.name, dateStr)
-            setBirthdays((prev) =>
-                prev.map((b) => (b._id === updated._id ? updated : b)).sort((a, b) =>
-                    a.date.localeCompare(b.date)
-                )
-            )
-            setEditState(null)
-        } catch {
-            setError('Could not update birthday.')
-        } finally {
-            setSaving(false)
-        }
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteBirthdays(ids)
+        const gone = new Set(ids)
+        setBirthdays((prev) => prev.filter((b) => !gone.has(b._id)))
     }
 
-    async function handleDelete(id: string) {
-        setDeletingId(id)
-        try {
-            await deleteBirthday(id)
-            setBirthdays((prev) => prev.filter((b) => b._id !== id))
-        } finally {
-            setDeletingId(null)
-        }
-    }
-
-    function startEdit(b: Birthday) {
-        const [mm, dd] = b.date.split('-')
-        setEditState({ id: b._id, name: b.name, month: mm, day: String(parseInt(dd, 10)) })
-    }
+    const nextDays = next ? daysAway(next.date) : 0
+    const nextDate = next
+        ? (() => {
+              const d = new Date()
+              d.setDate(d.getDate() + nextDays)
+              return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+          })()
+        : ''
 
     return (
         <Container as="main" className="py-10">
-            <header className="mb-8 flex flex-wrap items-center gap-3">
-                <Link
-                    to="/profile"
-                    className="grid h-9 w-9 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
-                >
-                    <i className="fa-solid fa-arrow-left text-sm" aria-hidden="true" />
-                </Link>
-                <div>
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Birthdays</h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        Birthdays appear as all-day events on the calendar
-                    </p>
+            <PageHero
+                phone
+                eyebrow={`${birthdays.length} ${birthdays.length === 1 ? 'person' : 'people'} · ${thisMonth} this month`}
+                title="Birthdays"
+            />
+            {next && (
+                <div className="mt-6 sm:mt-8">
+                    <NextBlock
+                        label={nextDays === 0 ? 'Today' : nextDays === 1 ? 'Tomorrow' : `In ${nextDays} days`}
+                        meta={nextDate}
+                        title={next.name}
+                        body={nextDays > 3 ? 'Time to sort a card or a present.' : 'Coming up very soon.'}
+                    />
                 </div>
-            </header>
+            )}
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.4fr]">
-                {/* Add form */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Add birthday</CardTitle>
-                    </CardHeader>
-                    <CardBody>
-                        <form onSubmit={handleAdd} className="flex flex-col gap-4">
-                            {error && (
-                                <p className="rounded-xl bg-danger-bg px-4 py-3.5 text-[13px] text-red-700">
-                                    {error}
-                                </p>
-                            )}
-                            <Input
-                                label="Name"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder="e.g. Mum"
-                                icon="fa-solid fa-user"
-                            />
-                            <div className="grid grid-cols-2 gap-3">
-                                <Select
-                                    label="Month"
-                                    value={month}
-                                    onChange={setMonth}
-                                    options={MONTHS.map((m, i) => ({
-                                        label: m,
-                                        value: String(i + 1).padStart(2, '0'),
-                                    }))}
-                                />
-                                <Select
-                                    label="Day"
-                                    value={day}
-                                    onChange={setDay}
-                                    options={Array.from({ length: maxDay }, (_, i) => ({
-                                        label: String(i + 1),
-                                        value: String(i + 1),
-                                    }))}
-                                />
-                            </div>
-                            <Button type="submit" disabled={saving || !name.trim()}>
-                                {saving ? 'Adding…' : 'Add birthday'}
-                            </Button>
-                        </form>
-                    </CardBody>
-                </Card>
+            <section aria-labelledby="birthdays-all" className="mt-10 sm:mt-12">
+                <div className="mb-3.5">
+                    <SectionTitle id="birthdays-all">Everyone</SectionTitle>
+                </div>
+                <Library
+                    id="birthdays"
+                    action={
+                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                            New birthday
+                        </BarButton>
+                    }
+                    noun="birthday"
+                    items={birthdays}
+                    loading={loading}
+                    order={soonestFirst}
+                    nameHead="Name"
+                    categories={BIRTHDAY_CATEGORIES}
+                    categoryLabel="Month"
+                    color={() => BIRTHDAY_TINT}
+                    meta={(b) => formatDate(b.date)}
+                    columns={[
+                        { head: 'Comes round', width: '120px', align: 'right', phone: true, render: (b) => awayLabel(daysAway(b.date)) },
+                    ]}
+                    onOpen={(birthday) => setDrawer({ mode: 'edit', birthday })}
+                    openLabel="Edit"
+                    onDelete={handleBulkDelete}
+                    empty={{
+                        title: 'No birthdays yet',
+                        body: 'Add the people you want reminding about. They show on the calendar too.',
+                        actions: (
+                            <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                New birthday
+                            </BarButton>
+                        ),
+                    }}
+                />
+            </section>
 
-                {/* List */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Birthdays</CardTitle>
-                    </CardHeader>
-                    <CardBody>
-                        {loading ? (
-                            <div className="grid place-items-center py-8">
-                                <Spinner />
-                            </div>
-                        ) : birthdays.length === 0 ? (
-                            <p className="py-4 text-sm text-neutral-500">
-                                No birthdays added yet. Add one on the left.
-                            </p>
-                        ) : (
-                            <ul className="divide-y divide-neutral-100">
-                                {birthdays.map((b) =>
-                                    editState?.id === b._id ? (
-                                        <li key={b._id} className="py-3">
-                                            <form onSubmit={handleUpdate} className="flex flex-col gap-3">
-                                                <Input
-                                                    value={editState.name}
-                                                    onChange={(e) =>
-                                                        setEditState((s) =>
-                                                            s ? { ...s, name: e.target.value } : s
-                                                        )
-                                                    }
-                                                    icon="fa-solid fa-user"
-                                                />
-                                                <div className="grid grid-cols-2 gap-2">
-                                                    <Select
-                                                        value={editState.month}
-                                                        onChange={(v) =>
-                                                            setEditState((s) => s ? { ...s, month: v } : s)
-                                                        }
-                                                        options={MONTHS.map((m, i) => ({
-                                                            label: m,
-                                                            value: String(i + 1).padStart(2, '0'),
-                                                        }))}
-                                                    />
-                                                    <Select
-                                                        value={editState.day}
-                                                        onChange={(v) =>
-                                                            setEditState((s) => s ? { ...s, day: v } : s)
-                                                        }
-                                                        options={Array.from(
-                                                            { length: daysInMonth(parseInt(editState.month, 10)) },
-                                                            (_, i) => ({
-                                                                label: String(i + 1),
-                                                                value: String(i + 1),
-                                                            })
-                                                        )}
-                                                    />
-                                                </div>
-                                                <div className="flex gap-2">
-                                                    <Button type="submit" disabled={saving}>
-                                                        Save
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="secondary"
-                                                        onClick={() => setEditState(null)}
-                                                    >
-                                                        Cancel
-                                                    </Button>
-                                                </div>
-                                            </form>
-                                        </li>
-                                    ) : (
-                                        <li
-                                            key={b._id}
-                                            className="flex items-center gap-3 py-3"
-                                        >
-                                            <i className="fa-solid fa-cake-candles text-neutral-500" aria-hidden="true" />
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-semibold text-neutral-900">
-                                                    {b.name}
-                                                </p>
-                                                <p className="text-xs text-neutral-500">
-                                                    {formatDate(b.date)}
-                                                    <span className="mx-1.5 text-neutral-200">·</span>
-                                                    <span className="text-neutral-500">
-                                                        {nextOccurrence(b.date)}
-                                                    </span>
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => startEdit(b)}
-                                                className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                                            >
-                                                <i className="fa-solid fa-pen text-xs" aria-hidden="true" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(b._id)}
-                                                disabled={deletingId === b._id}
-                                                className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-red-50 hover:text-red-500"
-                                            >
-                                                <i className="fa-solid fa-trash-can text-xs" aria-hidden="true" />
-                                            </button>
-                                        </li>
-                                    )
-                                )}
-                            </ul>
-                        )}
-                    </CardBody>
-                </Card>
-            </div>
+            <BirthdayDrawer
+                form={drawer}
+                onClose={() => setDrawer(null)}
+                onSaved={(b) => {
+                    upsert(b)
+                    setDrawer(null)
+                }}
+                onDeleted={(id) => {
+                    setBirthdays((prev) => prev.filter((b) => b._id !== id))
+                    setDrawer(null)
+                }}
+            />
         </Container>
+    )
+}
+
+/** Add or edit one birthday: a name, a month and a day. */
+function BirthdayDrawer({
+    form,
+    onClose,
+    onSaved,
+    onDeleted,
+}: {
+    form: Drawered
+    onClose: () => void
+    onSaved: (b: Birthday) => void
+    onDeleted: (id: string) => void
+}) {
+    const toast = useToast()
+    // Keep the last form while the drawer animates closed.
+    const [view, setView] = useState<Drawered>(form)
+    useEffect(() => {
+        if (form) setView(form)
+    }, [form])
+    const editing = view?.mode === 'edit' ? view.birthday : null
+
+    const [name, setName] = useState('')
+    const [month, setMonth] = useState('01')
+    const [day, setDay] = useState('1')
+    const [saving, setSaving] = useState(false)
+    const [confirming, setConfirming] = useState(false)
+
+    useEffect(() => {
+        const [mm, dd] = (editing?.date ?? '01-01').split('-')
+        setName(editing?.name ?? '')
+        setMonth(mm)
+        setDay(String(parseInt(dd, 10)))
+        setSaving(false)
+    }, [view, editing])
+
+    const maxDay = daysInMonth(parseInt(month, 10))
+
+    async function submit(e?: FormEvent) {
+        e?.preventDefault()
+        if (!name.trim()) return
+        const date = `${month}-${String(Math.min(parseInt(day, 10), maxDay)).padStart(2, '0')}`
+        setSaving(true)
+        try {
+            onSaved(editing ? await updateBirthday(editing._id, name.trim(), date) : await createBirthday(name.trim(), date))
+        } catch {
+            toast.show('Could not save that birthday.')
+            setSaving(false)
+        }
+    }
+
+    async function remove() {
+        if (!editing) return
+        try {
+            await deleteBirthday(editing._id)
+            onDeleted(editing._id)
+        } catch {
+            toast.show('Could not delete that birthday.')
+        }
+    }
+
+    return (
+        <Drawer
+            open={!!form}
+            onClose={onClose}
+            title={editing ? 'Edit birthday' : 'New birthday'}
+            footer={
+                <div className="flex w-full items-center gap-2">
+                    {editing && (
+                        <Button variant="ghost" className="mr-auto" onClick={() => setConfirming(true)}>
+                            Delete
+                        </Button>
+                    )}
+                    <Button variant="ghost" className={editing ? '' : 'ml-auto'} onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button onClick={() => void submit()} disabled={saving || !name.trim()}>
+                        {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                </div>
+            }
+        >
+            <form onSubmit={submit} className="flex flex-col gap-5">
+                <Input label="Name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mum" />
+                <div className="grid grid-cols-2 gap-3">
+                    <Select label="Month" value={month} onChange={setMonth} options={MONTH_OPTIONS} />
+                    <Select
+                        label="Day"
+                        value={String(Math.min(parseInt(day, 10), maxDay))}
+                        onChange={setDay}
+                        options={Array.from({ length: maxDay }, (_, i) => ({ label: String(i + 1), value: String(i + 1) }))}
+                    />
+                </div>
+                <button type="submit" className="hidden" aria-hidden="true" />
+            </form>
+            <ConfirmModal
+                open={confirming}
+                title={`Delete ${editing?.name ?? 'this birthday'}?`}
+                message="This can’t be undone."
+                confirmLabel="Delete"
+                danger
+                onConfirm={() => void remove()}
+                onClose={() => setConfirming(false)}
+            />
+        </Drawer>
     )
 }

@@ -13,7 +13,7 @@ export default function WeekList({
     onSelect: (index: number) => void
 }) {
     return (
-        <ul className="divide-y divide-neutral-100">
+        <ul className="divide-y divide-[#ededed]">
             {forecast.daily.map((d, i) => {
                 const code = dayCondition(d, forecast.hourlyByDate[d.date] ?? [])
                 const p = d.precipitationProbability
@@ -39,8 +39,8 @@ export default function WeekList({
 
                             <span
                                 className={`w-14 shrink-0 text-right text-[13px] tabular-nums ${
-                                    p >= 40 ? 'font-semibold text-sky-600' : 'text-neutral-500'
-                                }`}
+ p >= 40 ? 'font-semibold text-sky-600' : 'text-neutral-500'
+ }`}
                             >
                                 <i className="fa-solid fa-droplet mr-1 text-[10px]" aria-hidden="true" />
                                 {p}%

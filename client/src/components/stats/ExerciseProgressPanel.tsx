@@ -269,7 +269,7 @@ function Best({
     note?: string
 }) {
     return (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-neutral-100 pb-2 last:border-0 last:pb-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pb-2 last:border-0 last:pb-0">
             <span className="text-[13px] text-neutral-500">
                 {label}
             </span>

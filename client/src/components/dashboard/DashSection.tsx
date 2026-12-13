@@ -32,7 +32,7 @@ export type AreaTone = keyof typeof AREA_TONES
  * - Figures: `.nums` — aligned digits in the body font, so the page reads in one face.
  */
 export const DASH = {
-    list: 'divide-y divide-hairline border-y border-hairline',
+    list: 'divide-y divide-[#ededed] border-y border-hairline',
     row: 'flex min-h-[52px] items-center gap-3 py-3.5',
     /** A row whose text can wrap onto several lines: icon pinned to the first line. */
     rowWrap: 'flex items-start gap-3 py-3.5',

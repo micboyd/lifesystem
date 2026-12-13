@@ -185,8 +185,8 @@ export default function QuickLog({ variant = 'bar' }: { variant?: 'bar' | 'phone
                                 </p>
                                 <p
                                     className={`mt-1 text-3xl font-bold tabular-nums tracking-tight ${
-                                        safeToday >= 0 ? 'text-white' : 'text-red-400'
-                                    }`}
+ safeToday >= 0 ? 'text-white' : 'text-red-400'
+ }`}
                                 >
                                     {formatMoney(safeToday)}
                                 </p>

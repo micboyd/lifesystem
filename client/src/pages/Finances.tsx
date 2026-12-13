@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Spinner from '../components/Spinner'
+import { ArrowButton, BarButton, FigureStrip, NextAction, NextBlock, PageHero } from '../components/Blok'
 import Button from '../components/Button'
 import { Card } from '../components/Card'
 import ConfirmModal from '../components/ConfirmModal'
@@ -68,38 +69,7 @@ function formatMonth(ym: string): string {
     return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 }
 
-// The hero sits on ink, so its labels use the lighter stone.
-const HERO_OVERLINE = 'text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500'
 
-function MonthArrow({ dir, onClick, disabled = false }: { dir: 'prev' | 'next'; onClick: () => void; disabled?: boolean }) {
-    const label = dir === 'prev' ? 'Previous month' : 'Next month'
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            title={label}
-            onClick={onClick}
-            disabled={disabled}
-            className="grid h-11 w-11 shrink-0 place-items-center border border-neutral-300 text-neutral-900 transition-colors hover:border-neutral-900 disabled:pointer-events-none disabled:opacity-40 lg:h-10 lg:w-10"
-        >
-            <i className={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'} text-xs`} aria-hidden="true" />
-        </button>
-    )
-}
-
-function Figure({ label, dot, value }: { label: string; dot: string; value: number }) {
-    return (
-        <div className="min-w-0">
-            <p className={`flex items-center gap-1.5 ${HERO_OVERLINE}`}>
-                <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
-                {label}
-            </p>
-            <p className="mt-1.5 truncate text-xl font-medium tabular-nums tracking-[-0.03em] text-neutral-950 sm:text-2xl">
-                {formatMoney(value, 0)}
-            </p>
-        </div>
-    )
-}
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -565,7 +535,7 @@ export default function Finances() {
     function renderRows(list: FinanceRow[], group: FinanceGroup) {
         const isSavings = group.type === 'savings'
         return (
-            <ul className="divide-y divide-neutral-100">
+            <ul className="divide-y divide-[#ededed]">
                 {list.map((row) => (
                     <SheetRow
                         key={row._id}
@@ -586,103 +556,90 @@ export default function Finances() {
     return (
         <>
             {/* Hero — the month and where it lands, before any detail */}
-            <section className="mb-6 border-b border-hairline pb-6 sm:pb-8">
-                <div className="flex items-center gap-3">
-                    <div className="flex shrink-0 items-center gap-1.5">
-                        <MonthArrow
-                            dir="prev"
-                            onClick={() => setMonth((m) => addMonths(m, -1))}
-                            disabled={!!(financeStartMonth && month <= financeStartMonth)}
-                        />
-                        <MonthArrow dir="next" onClick={() => setMonth((m) => addMonths(m, 1))} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <h1 className="truncate text-[17px] font-semibold tracking-tight text-neutral-950 min-[360px]:text-xl sm:text-[22px]">
-                            {monthLabel}
-                        </h1>
-                        <p className="truncate text-[13px] text-neutral-500">
-                            {isCurrent ? 'This month' : (
-                                <button
-                                    type="button"
-                                    onClick={() => setMonth(currentMonth())}
-                                    className="font-medium text-neutral-950 underline underline-offset-4"
-                                >
-                                    Back to this month
-                                </button>
-                            )}
-                        </p>
-                    </div>
-                    {groups.length + savingsTargets.length > 0 && (
-                        <Button
-                            variant="danger"
-                            icon="fa-solid fa-eraser"
-                            onClick={() => setClearAllOpen(true)}
-                            aria-label="Clear all finances"
-                        >
-                            <span className="hidden sm:inline">Clear all</span>
-                        </Button>
-                    )}
-                    <Button
-                        variant="secondary"
-                        icon="fa-solid fa-file-import"
-                        onClick={() => navigate('/finances/import')}
-                        aria-label="Import plan"
-                    >
-                        <span className="hidden sm:inline">Import</span>
-                    </Button>
-                    <Button icon="fa-solid fa-plus" onClick={() => setNewGroupOpen(true)} aria-label="New group">
-                        <span className="hidden sm:inline">New group</span>
-                    </Button>
+            <section className="mb-10">
+                <PageHero
+                    eyebrow={isCurrent ? 'This month' : 'Planned month'}
+                    title={monthLabel}
+                    meta={!isCurrent ? undefined : monthGroups.length ? `${net >= 0 ? '+' : ''}${formatMoney(net, 0)} left` : undefined}
+                    actions={
+                        <>
+                            <ArrowButton
+                                dir="prev"
+                                label="Previous month"
+                                onClick={() => {
+                                    if (!(financeStartMonth && month <= financeStartMonth)) setMonth((m) => addMonths(m, -1))
+                                }}
+                            />
+                            <ArrowButton dir="next" label="Next month" onClick={() => setMonth((m) => addMonths(m, 1))} />
+                            {!isCurrent && <BarButton onClick={() => setMonth(currentMonth())}>This month</BarButton>}
+                            <BarButton onClick={() => navigate('/finances/import')}>Import</BarButton>
+                            <BarButton solid onClick={() => setNewGroupOpen(true)}>
+                                New group
+                            </BarButton>
+                        </>
+                    }
+                />
+                <div className="mt-4 flex flex-wrap gap-2 sm:hidden">
+                    <ArrowButton
+                        dir="prev"
+                        label="Previous month"
+                        onClick={() => {
+                            if (!(financeStartMonth && month <= financeStartMonth)) setMonth((m) => addMonths(m, -1))
+                        }}
+                    />
+                    <ArrowButton dir="next" label="Next month" onClick={() => setMonth((m) => addMonths(m, 1))} />
+                    {!isCurrent && <BarButton onClick={() => setMonth(currentMonth())}>This month</BarButton>}
+                    <BarButton solid onClick={() => setNewGroupOpen(true)}>
+                        New group
+                    </BarButton>
                 </div>
 
                 {monthGroups.length > 0 && (
-                    <div className="mt-7 grid grid-cols-3 gap-x-4 gap-y-6 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:items-end">
-                        <div className="col-span-3 lg:col-span-1">
-                            <p className={HERO_OVERLINE}>Left over</p>
-                            <p className="mt-2 text-[40px] font-medium leading-none tracking-[-0.04em] tabular-nums text-neutral-950">
-                                {net > 0 ? '+' : ''}
-                                {formatMoney(net, 0)}
-                            </p>
-                            <p className="mt-2 text-[13px] text-neutral-500">
-                                {net < 0 ? (
-                                    <span className="inline-flex rounded-full bg-coral-50 px-2 py-0.5 text-xs font-medium text-coral-700">
-                                        More going out than coming in
-                                    </span>
-                                ) : (
-                                    'After expenses and savings'
-                                )}
-                            </p>
-                        </div>
-                        <Figure label="In" dot="bg-emerald-400" value={totalIncome} />
-                        <Figure label="Out" dot="bg-coral-400" value={totalExpense} />
-                        <Figure label="Saved" dot="bg-brand-400" value={totalSavings} />
-                    </div>
-                )}
-
-                {totalOwed > 0 && (
-                    <div className="mt-6 border-t border-hairline pt-4">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                            <p className="text-[15px] text-neutral-800">
-                                {leftToPay > 0 ? (
-                                    <>
-                                        <span className="font-medium tabular-nums text-neutral-950">{formatMoney(leftToPay)}</span> left to pay
-                                    </>
-                                ) : (
-                                    'Everything’s paid'
-                                )}
-                            </p>
-                            <p className="text-[13px] text-neutral-500">
-                                <span className="tabular-nums">{formatMoney(totalPaid, 0)}</span> of{' '}
-                                <span className="tabular-nums">{formatMoney(totalOwed, 0)}</span> paid
-                            </p>
-                        </div>
-                        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-hairline">
-                            <div
-                                className="h-full rounded-full bg-neutral-900 transition-all duration-300"
-                                style={{ width: `${paidPct}%` }}
+                    <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                        <NextBlock
+                            label="Left over"
+                            meta={isCurrent ? 'This month' : monthLabel}
+                            title={`${net > 0 ? '+' : net < 0 ? '−' : ''}${formatMoney(Math.abs(net), 0)}`}
+                            body={net < 0 ? 'More going out than coming in. Trim a line below or move money from savings.' : 'After every bill, budget and saving this month.'}
+                            actions={
+                                <>
+                                    <NextAction primary to="/finances/budgets">
+                                        Budgets
+                                    </NextAction>
+                                    <NextAction to="/finances/statement">Statement</NextAction>
+                                </>
+                            }
+                        />
+                        <div className="content-center">
+                            <FigureStrip
+                                cols={2}
+                                figures={[
+                                    { label: 'Income', value: formatMoney(totalIncome, 0) },
+                                    { label: 'Out', value: formatMoney(totalExpense, 0) },
+                                    { label: 'Into savings', value: formatMoney(totalSavings, 0) },
+                                    totalOwed > 0
+                                        ? {
+                                              label: 'Bills paid',
+                                              value: formatMoney(totalPaid, 0),
+                                              unit: `of ${formatMoney(totalOwed, 0)}`,
+                                              pct: paidPct,
+                                              color: '#8E5A63',
+                                              note: leftToPay > 0 ? `${formatMoney(leftToPay)} left to pay` : 'Everything’s paid',
+                                          }
+                                        : { label: 'Bills', value: '–', note: 'Nothing to pay' },
+                                ]}
                             />
                         </div>
                     </div>
+                )}
+                {groups.length + savingsTargets.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setClearAllOpen(true)}
+                        className="label-caps mt-4 h-11 text-[11px] text-neutral-600 hover:text-[#8e3b46]"
+                    >
+                        Clear all finances
+                    </button>
                 )}
             </section>
 
@@ -722,7 +679,7 @@ export default function Finances() {
 
             {/* Groups */}
             {monthGroups.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-neutral-300 px-6 py-12 text-center">
+                <div className="rounded-xl bg-[#f4f4f4] px-6 py-12 text-center">
                     <p className="text-[15px] text-neutral-500">
                         {groups.length === 0
                             ? 'No groups yet. Start with your income, then your bills.'
@@ -829,14 +786,14 @@ export default function Finances() {
                                 )}
 
                                 {looseRows.length > 0 && (
-                                    <div className="border-t border-neutral-100">{renderRows(looseRows, group)}</div>
+                                    <div className="">{renderRows(looseRows, group)}</div>
                                 )}
 
                                 {groupPots.map((pot) => {
                                     const potRows = groupRows.filter((r) => r.pot === pot._id)
                                     const potTotal = potRows.reduce((s, r) => s + effectiveAmount(r), 0)
                                     return (
-                                        <div key={pot._id} className="border-t border-neutral-100">
+                                        <div key={pot._id} className="">
                                             <PotHeader
                                                 name={pot.name}
                                                 total={potTotal}
@@ -870,13 +827,13 @@ export default function Finances() {
                                 })}
 
                                 {groupRows.length === 0 && groupPots.length === 0 && (
-                                    <p className="border-t border-neutral-100 px-4 py-4 text-[13px] text-neutral-500 sm:px-5">
+                                    <p className=" px-4 py-4 text-[13px] text-neutral-500 sm:px-5">
                                         No rows in {monthLabel}.
                                     </p>
                                 )}
 
                                 {!isSavings && (
-                                    <div className="border-t border-neutral-100 px-2 py-1.5 sm:px-3">
+                                    <div className=" px-2 py-1.5 sm:px-3">
                                         <Button
                                             size="sm"
                                             variant="ghost"

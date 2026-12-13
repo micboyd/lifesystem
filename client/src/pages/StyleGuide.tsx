@@ -178,7 +178,7 @@ export default function StyleGuide() {
     return (
         <main className="min-h-screen bg-white">
             {/* Header */}
-            <section className="border-b border-neutral-100 pt-12 pb-10">
+            <section className=" pt-12 pb-10">
                 <Container>
                     <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                         AdminLife — Design System
@@ -205,7 +205,7 @@ export default function StyleGuide() {
                     title="Container"
                     description="Centered, max-width (6xl) page wrapper with consistent horizontal padding. The navbar and every page use it so their edges line up."
                     preview={
-                        <Container className="rounded-xl border border-dashed border-neutral-300 bg-white py-6 text-center text-sm text-neutral-500">
+                        <Container className="rounded-xl bg-[#f4f4f4] bg-white py-6 text-center text-sm text-neutral-500">
                             Centered content — max-w-6xl with responsive padding
                         </Container>
                     }
@@ -381,7 +381,7 @@ export default function StyleGuide() {
                                     <CardTitle>Fixed Expenses</CardTitle>
                                     <Badge variant="danger">expense</Badge>
                                 </div>
-                                <div className="divide-y divide-neutral-100">
+                                <div className="divide-y divide-[#ededed]">
                                     <div className="flex items-center justify-between px-5 py-3 text-sm">
                                         <span className="font-semibold text-neutral-900">Rent</span>
                                         <span className="tabular-nums text-neutral-700">£1,200.00</span>
@@ -412,7 +412,7 @@ export default function StyleGuide() {
 {/* Full-bleed sections: own header/footer bars, no default padding */}
 <Card flush className="overflow-hidden">
     <div className="bg-neutral-50 px-5 py-4">…header bar…</div>
-    <div className="divide-y divide-neutral-100">…rows…</div>
+    <div className="divide-y divide-[#ededed]">…rows…</div>
 </Card>`}
                 />
 

@@ -103,3 +103,15 @@ export async function removeGroup(id: string) {
     await groupApi.deleteGroup(id)
     set(groups.filter((x) => x._id !== id))
 }
+
+/** AdminLife 3.0: each category colour as one of the five muted area tints. */
+export const GROUP_HEX: Record<ConditioningGroupColor, string> = {
+    sky: '#8C9BB5',
+    emerald: '#8FA79A',
+    teal: '#8FA79A',
+    amber: '#B5A08C',
+    orange: '#B5A08C',
+    rose: '#B58C93',
+    violet: '#A08CB5',
+    slate: '#B5B5B5',
+}

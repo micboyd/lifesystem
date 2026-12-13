@@ -1,3 +1,4 @@
+import { PageHero } from '../components/Blok'
 import { useEffect, useRef, useState } from 'react'
 import Input from '../components/Input'
 import Spinner from '../components/Spinner'
@@ -151,7 +152,7 @@ function MonthDrawer({
             />
             {/* Drawer */}
             <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-white shadow-2xl">
-                <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-5 sm:px-8 sm:py-6">
+                <div className="flex items-center justify-between px-4 py-5 sm:px-8 sm:py-6">
                     <div>
                         <p className="text-xl font-bold tracking-tight text-neutral-900">
                             Year {yearRow.year}
@@ -171,7 +172,7 @@ function MonthDrawer({
                 <div className="flex-1 overflow-y-auto overflow-x-auto">
                     <table className="w-full sm:min-w-[26rem]">
                         <thead className="sticky top-0 bg-white">
-                            <tr className="border-b border-neutral-100 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
+                            <tr className=" text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                                 <th className="py-4 pl-4 pr-2 text-left sm:pl-8 sm:pr-4">Month</th>
                                 <th className="px-2 py-4 text-right sm:px-4">Put in</th>
                                 <th className="px-2 py-4 text-right sm:px-4">Interest</th>
@@ -199,7 +200,7 @@ function MonthDrawer({
                     </table>
                 </div>
 
-                <div className="border-t border-neutral-100 px-4 py-5 sm:px-8 sm:py-6">
+                <div className=" px-4 py-5 sm:px-8 sm:py-6">
                     <div className="grid grid-cols-3 gap-4 text-center">
                         <div>
                             <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">Contributions</p>
@@ -242,7 +243,7 @@ function SettingField({ label, value, prefix, suffix, onChange, onCommit }: Sett
             <label className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                 {label}
             </label>
-            <div className="flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 transition-all focus-within:border-neutral-950 focus-within:ring-4 focus-within:ring-neutral-950/5">
+            <div className="flex items-center gap-1.5 rounded-xl bg-[#f4f4f4] px-3 py-2.5 transition-all focus-within:border-neutral-950 focus-within:ring-4 focus-within:ring-neutral-950/5">
                 {prefix && <span className="text-sm font-semibold text-neutral-500">{prefix}</span>}
                 <Input
                     ref={inputRef}
@@ -554,7 +555,7 @@ function LiveSavingsSection({ groups, rows }: { groups: FinanceGroup[]; rows: Fi
                         {perGroup.length > 0 && (
                             <div>
                                 <p className={`mb-2 ${OVERLINE}`}>By account</p>
-                                <ul className="divide-y divide-neutral-100 border-t border-hairline">
+                                <ul className="divide-y divide-[#ededed] border-t border-hairline">
                                     {perGroup.map(({ group, total }) => (
                                         <li key={group._id} className="flex items-center justify-between gap-3 py-3">
                                             <span className="truncate text-[15px] text-neutral-800">{group.name}</span>
@@ -571,7 +572,7 @@ function LiveSavingsSection({ groups, rows }: { groups: FinanceGroup[]; rows: Fi
                     {perMonth.length > 1 && (
                         <div>
                             <p className={`mb-2 ${OVERLINE}`}>Month by month</p>
-                            <ul className="divide-y divide-neutral-100 border-t border-hairline">
+                            <ul className="divide-y divide-[#ededed] border-t border-hairline">
                                 {perMonth.map(({ month, total }) => (
                                     <li key={month} className="flex items-center justify-between gap-3 py-2.5">
                                         <span className="text-sm text-neutral-600">
@@ -767,20 +768,17 @@ export default function SavingsForecast() {
 
     return (
         <>
-            {/* Header — same compact title + status line as Monthly and Statement */}
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-                <div className="min-w-0">
-                    <h1 className="truncate text-xl font-semibold tracking-tight text-neutral-950 sm:text-[22px]">
-                        Savings forecast
-                    </h1>
-                    <p className="truncate text-[13px] text-neutral-500">
-                        {loading
+            <div className="mb-8">
+                <PageHero
+                    eyebrow={
+                        loading
                             ? 'Loading your savings…'
                             : savingsGroups.length === 0
                               ? 'No savings accounts yet'
-                              : `${savingsGroups.length} savings ${accountWord}${blendedRate > 0 ? ` · ${fmt(blendedRate, 2)}% blended rate` : ''}`}
-                    </p>
-                </div>
+                              : `${savingsGroups.length} savings ${accountWord}${blendedRate > 0 ? ` · ${fmt(blendedRate, 2)}% blended rate` : ''}`
+                    }
+                    title="Forecast"
+                />
             </div>
 
             {loading ? (
@@ -867,14 +865,14 @@ export default function SavingsForecast() {
                                     <div className="overflow-x-auto border-t border-hairline">
                                         <table className="w-full sm:min-w-[380px]">
                                             <thead>
-                                                <tr className={`border-b border-neutral-100 ${OVERLINE}`}>
+                                                <tr className={` ${OVERLINE}`}>
                                                     <th className="py-3 pr-3 text-left font-medium">Year</th>
                                                     <th className="px-2 py-3 sm:px-3 text-right font-medium">Put in</th>
                                                     <th className="px-2 py-3 sm:px-3 text-right font-medium">Interest</th>
                                                     <th className="py-3 pl-3 text-right font-medium">Balance</th>
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-neutral-100">
+                                            <tbody className="divide-y divide-[#ededed]">
                                                 {yearlyTable.map((row) => {
                                                     const isMilestone = milestoneYears.includes(row.year as Horizon)
                                                     const isOpen = openYear === row.year

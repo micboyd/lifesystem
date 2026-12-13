@@ -279,7 +279,7 @@ export function SpaceStrip({
             type="button"
             onClick={onOpen}
             title="Change linked space"
-            className="flex w-full items-center gap-3 border-t border-neutral-100 px-4 py-2.5 text-left transition-colors hover:bg-neutral-50 sm:px-5"
+            className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-neutral-50 sm:px-5"
         >
             <i className="fa-solid fa-building-columns w-6 shrink-0 text-center text-xs text-neutral-500" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-700">

@@ -10,6 +10,8 @@ import {
     ownBlocks,
     boxedMinutes,
     dayBounds,
+    eventHolders,
+    unboxedEventMinutes,
     nowOrNext,
     parseImportRepeat,
     parseTimeboxImport,
@@ -401,5 +403,66 @@ describe('moving and pasting', () => {
             ['block', 600],
             ['free', 600],
         ])
+    })
+})
+
+describe('calendar events on the timebox', () => {
+    const ev = (over: Partial<Parameters<typeof eventHolders>[0][number]>) => ({
+        _id: 'e1',
+        title: 'Wedding',
+        startDate: '2026-11-14',
+        endDate: '2026-11-14',
+        startPart: 'afternoon' as const,
+        endPart: 'afternoon' as const,
+        ...over,
+    })
+    it('turns an afternoon event into a 12:00–17:00 holder', () => {
+        expect(eventHolders([ev({})], '2026-11-14')).toEqual([
+            { key: 'e1-2026-11-14', title: 'Wedding', start: 720, end: 1020, eventId: 'e1' },
+        ])
+    })
+    it('starts at the event time inside its part, and skips anytime events', () => {
+        expect(eventHolders([ev({ time: '14:30' })], '2026-11-14')[0].start).toBe(870)
+        expect(eventHolders([ev({ startPart: 'na', endPart: 'na' })], '2026-11-14')).toEqual([])
+    })
+    it('covers a multi-day event from its start part to its end part', () => {
+        const trip = ev({ startDate: '2026-11-13', endDate: '2026-11-15', startPart: 'evening', endPart: 'morning' })
+        expect(eventHolders([trip], '2026-11-13')[0]).toMatchObject({ start: 1020, end: 1440 })
+        expect(eventHolders([trip], '2026-11-14')[0]).toMatchObject({ start: 0, end: 1440 })
+        expect(eventHolders([trip], '2026-11-15')[0]).toMatchObject({ start: 0, end: 720 })
+        expect(eventHolders([trip], '2026-11-16')).toEqual([])
+    })
+    it('shows unboxed event time as event rows, split by blocks inside it', () => {
+        const holders = eventHolders([ev({})], '2026-11-14')
+        const rows = agendaRows([box('b', '13:00', '14:00')], [], { start: 420, end: 1380 }, null, holders)
+        expect(rows.map((r) => [r.kind, r.start, r.end])).toEqual([
+            ['free', 420, 720],
+            ['event', 720, 780],
+            ['block', 780, 840],
+            ['event', 840, 1020],
+            ['free', 1020, 1380],
+        ])
+        expect(unboxedEventMinutes([box('b', '13:00', '14:00')], null, holders)).toBe(240)
+    })
+    it('takes over working hours and the lunch break it overlaps', () => {
+        const work = { start: 540, end: 1050, lunch: { start: 750, end: 795 } }
+        const holders = eventHolders([ev({})], '2026-11-14')
+        const rows = agendaRows([], [], { start: 420, end: 1380 }, work, holders)
+        expect(rows.map((r) => [r.kind, r.start, r.end])).toEqual([
+            ['free', 420, 540],
+            ['work', 540, 720],
+            ['event', 720, 1020],
+            ['work', 1020, 1050],
+            ['free', 1050, 1380],
+        ])
+        expect(unboxedWorkMinutes([], work, holders)).toBe(210)
+    })
+    it('lists a meeting inside the event row', () => {
+        const holders = eventHolders([ev({})], '2026-11-14')
+        const m = { ...box('m', '15:00', '15:30'), source: 'ical' as const }
+        const rows = agendaRows([m], [], { start: 420, end: 1380 }, null, holders)
+        const row = rows.find((r) => r.kind === 'event')
+        expect(row?.kind === 'event' && row.meetings).toEqual([m])
+        expect(ownBlocks([m], null, holders)).toEqual([])
     })
 })

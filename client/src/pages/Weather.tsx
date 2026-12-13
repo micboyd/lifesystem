@@ -1,3 +1,4 @@
+import { BarButton, PageHero } from '../components/Blok'
 import { useEffect, useState, type ReactNode } from 'react'
 import Container from '../components/Container'
 import { Card } from '../components/Card'
@@ -17,8 +18,6 @@ import {
     fetchForecast,
     hoursFromNow,
     hoursSummary,
-    SEVERITY_ICON_STYLES,
-    SEVERITY_STYLES,
     uvLabel,
     weatherInfo,
     weatherWarnings,
@@ -109,40 +108,27 @@ export default function Weather() {
 
     return (
         <Container as="main" className="py-8 sm:py-10">
-            <header className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
-                <div className="min-w-0">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">
-                        Weather
-                    </h1>
-                    {fetchedAt && (
-                        <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                            Updated {fetchedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                    )}
-                </div>
-                {location && (
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setReloadKey((k) => k + 1)}
-                            disabled={loading}
-                            aria-label="Refresh forecast"
-                            className="grid h-10 w-10 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50"
-                        >
-                            <i className={`fa-solid fa-rotate-right ${loading ? 'fa-spin' : ''}`} aria-hidden="true" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setPicking(true)}
-                            className="inline-flex h-10 max-w-[14rem] items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 text-sm font-medium text-neutral-900 transition-colors hover:border-neutral-300 hover:bg-neutral-50"
-                        >
-                            <i className="fa-solid fa-location-dot text-coral-500" aria-hidden="true" />
-                            <span className="truncate">{location.name}</span>
-                            <i className="fa-solid fa-chevron-down text-[10px] text-neutral-500" aria-hidden="true" />
-                        </button>
-                    </div>
-                )}
-            </header>
+            {(() => {
+                const actions = location ? (
+                    <>
+                        <BarButton onClick={() => setReloadKey((k) => k + 1)} disabled={loading}>
+                            {loading ? 'Refreshing…' : 'Refresh'}
+                        </BarButton>
+                        <BarButton onClick={() => setPicking(true)}>Change place</BarButton>
+                    </>
+                ) : undefined
+                return (
+                    <>
+                        <PageHero
+                            eyebrow={[location?.name, fetchedAt ? `updated ${fetchedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : null].filter(Boolean).join(' · ') || 'Forecast'}
+                            title="Weather"
+                            actions={actions}
+                        />
+                        {actions && <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>}
+                        <div className="mb-6 sm:mb-8" />
+                    </>
+                )
+            })()}
 
             {!location ? (
                 <Card hover={false} className="mx-auto max-w-lg">
@@ -223,12 +209,12 @@ export function ForecastView({
     return (
         <div className="flex flex-col gap-6 sm:gap-8">
             {/* Right now */}
-            <Card hover={false}>
+            <section className="bg-neutral-900 p-5 text-white sm:p-7 [&_.text-neutral-500]:!text-[#bdbdbd] [&_.text-neutral-600]:!text-[#bdbdbd] [&_.text-neutral-900]:!text-white [&_.text-neutral-950]:!text-white [&_.text-neutral-700]:!text-white">
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
                     <div className="flex items-center gap-5">
                         <ConditionIcon code={current.code} isDay={current.isDay} className="text-[56px] sm:text-[64px]" />
                         <div>
-                            <p className="text-[56px] font-semibold leading-none tracking-[-0.04em] text-neutral-950 sm:text-[64px]">
+                            <p className="text-[64px] font-light leading-none tracking-[-0.05em] text-neutral-950 sm:text-[88px]">
                                 {current.temperature}°
                             </p>
                             <p className="mt-2 text-sm text-neutral-600">
@@ -271,18 +257,18 @@ export function ForecastView({
                 </div>
 
                 {wear && (
-                    <p className="mt-6 flex gap-3 border-t border-neutral-100 pt-5 text-sm text-neutral-700">
+                    <p className="mt-6 flex gap-3 text-[15px] text-neutral-700">
                         <i className="fa-solid fa-shirt mt-0.5 text-neutral-500" aria-hidden="true" />
                         <span className="first-letter:uppercase">{whatToWear(wear)}</span>
                     </p>
                 )}
-            </Card>
+            </section>
 
             {warnings.length > 0 && (
                 <div className="flex flex-col gap-2">
                     {warnings.map((w) => (
-                        <div key={w.id} className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${SEVERITY_STYLES[w.severity]}`}>
-                            <i className={`${w.icon} mt-0.5 ${SEVERITY_ICON_STYLES[w.severity]}`} aria-hidden="true" />
+                        <div key={w.id} className="flex items-start gap-3 bg-[#f3e1d9] px-4 py-3 text-[#8a3b1e]">
+                            <i className={`${w.icon} mt-1 text-[13px]`} aria-hidden="true" />
                             <p className="text-sm">
                                 <span className="font-semibold">{w.title}</span> — {w.detail}
                             </p>
@@ -318,8 +304,8 @@ export function ForecastView({
 function Fact({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div className="min-w-0">
-            <dt className="text-xs font-medium text-neutral-500">{label}</dt>
-            <dd className="mt-0.5 text-[15px] font-semibold text-neutral-900">{children}</dd>
+            <dt className="text-[13px] text-neutral-500">{label}</dt>
+            <dd className="mt-1 text-[19px] tracking-[-0.02em] text-neutral-900">{children}</dd>
         </div>
     )
 }

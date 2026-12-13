@@ -81,18 +81,18 @@ export function SummaryExerciseList({ rows }: { rows: SummaryRow[] }) {
 
 function RowList({ rows }: { rows: SummaryRow[] }) {
     return (
-        <ul className="divide-y divide-neutral-100 overflow-hidden rounded-xl border border-neutral-200">
+        <ul className="divide-y divide-[#ededed] overflow-hidden rounded-xl border border-neutral-200">
             {rows.map((r) => {
                 const body = (
                     <>
                         <span
                             className={`mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full text-[9px] ${
-                                r.progress === 'all'
-                                    ? 'bg-emerald-600 text-white'
-                                    : r.progress === 'some'
-                                      ? 'bg-emerald-100 text-emerald-700'
-                                      : 'bg-neutral-100 text-neutral-500'
-                            }`}
+ r.progress === 'all'
+ ? 'bg-emerald-600 text-white'
+ : r.progress === 'some'
+ ? 'bg-emerald-100 text-emerald-700'
+ : 'bg-neutral-100 text-neutral-500'
+ }`}
                         >
                             <i
                                 className={`fa-solid ${r.progress === 'none' ? 'fa-minus' : 'fa-check'}`}

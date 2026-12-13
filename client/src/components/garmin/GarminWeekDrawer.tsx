@@ -174,7 +174,7 @@ export default function GarminWeekDrawer({
                     </p>
                 )}
                 {entries && entries.length > 0 && (
-                    <ul className="flex flex-col divide-y divide-neutral-100">
+                    <ul className="flex flex-col divide-y divide-[#ededed]">
                         {entries.map((e) => {
                             const r = results[e._id]
                             const state = states[e._id]?.state ?? 'not_sent'

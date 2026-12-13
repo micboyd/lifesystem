@@ -104,7 +104,7 @@ export default function TimeboxImportDrawer({ open, date, onClose, onImported }:
                 )}
                 <div>
                     <p className={`${OVERLINE} mb-2`}>Example</p>
-                    <pre className="overflow-x-auto rounded-xl bg-neutral-50 p-3 font-mono text-xs text-neutral-700 ring-1 ring-neutral-900/[0.06]">
+                    <pre className="overflow-x-auto rounded-xl bg-neutral-50 p-3 font-mono text-xs text-neutral-700">
                         {SAMPLE}
                     </pre>
                     <p className="mt-2 text-xs text-neutral-500">

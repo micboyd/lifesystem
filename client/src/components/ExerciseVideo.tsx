@@ -51,8 +51,8 @@ export function VideoSheet({
             {open && (
                 <div
                     className={`overflow-hidden rounded-xl bg-black ${
-                        video.vertical ? 'mx-auto aspect-[9/16] h-[65dvh] max-w-full' : 'aspect-video w-full'
-                    }`}
+ video.vertical ? 'mx-auto aspect-[9/16] h-[65dvh] max-w-full' : 'aspect-video w-full'
+ }`}
                 >
                     <iframe
                         src={embedUrl(video)}
@@ -78,7 +78,7 @@ export function VideoButton({ url, title }: { url?: string; title: string }) {
     if (!video) return null
 
     const cls =
-        'inline-grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-red-50 text-red-600 transition-colors hover:bg-red-100 active:bg-red-200'
+        'inline-grid h-9 w-9 shrink-0 place-items-center bg-white text-neutral-900 transition-colors hover:bg-[#ededed]'
     const icon = <i className="fa-solid fa-play text-xs" aria-hidden="true" />
 
     if (video.kind === 'link') {

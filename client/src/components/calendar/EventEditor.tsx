@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { listPlanEntries as listFitnessEntries } from '../../services/fitnessPlan'
+import type { FitnessPlanEntry } from '../../types'
 import Drawer from '../Drawer'
 import Button from '../Button'
 import Input from '../Input'
@@ -220,6 +223,35 @@ export default function EventEditor({
         event?._id,
     ])
 
+    // Planned training in the slot being claimed: a clash worth saying out loud,
+    // with a way to move the session (the planner) or keep both.
+    const navigate = useNavigate()
+    const [training, setTraining] = useState<FitnessPlanEntry[]>([])
+    // Kept for one slot only: change the day or the part and it asks again.
+    const [keptFor, setKeptFor] = useState('')
+    const trainingEnd = multiDay ? endDate || startDate : startDate
+    useEffect(() => {
+        if (!open || !startDate) return
+        let live = true
+        listFitnessEntries(startDate, trainingEnd)
+            .then((es) => live && setTraining(es.filter((e) => !e.skipped)))
+            .catch(() => live && setTraining([]))
+        return () => {
+            live = false
+        }
+    }, [open, startDate, trainingEnd])
+    const slotKey = `${event?._id ?? 'new'}|${startDate}|${trainingEnd}|${startPart}|${endPart}`
+    const keepBoth = keptFor === slotKey
+    const trainingClashes = useMemo(() => {
+        if (!open || isNa || !startDate) return []
+        const startOrd = slotOrdinal(startDate, startPart)
+        const endOrd = slotOrdinal(trainingEnd, endPart)
+        return training.filter((t) => {
+            const o = slotOrdinal(t.date, t.part)
+            return o >= startOrd && o <= endOrd
+        })
+    }, [open, isNa, startDate, trainingEnd, startPart, endPart, training])
+
     function handleTimeOfDayChange(newStart: Part, newEnd: Part) {
         setStartPart(newStart)
         setEndPart(newEnd)
@@ -313,7 +345,7 @@ export default function EventEditor({
             side="right"
             size="xl"
             title={event ? 'Edit event' : 'New event'}
-            badge={startDate ? relativeDay(startDate) : undefined}
+            eyebrow={startDate ? relativeDay(startDate) : undefined}
             footer={
                 <>
                     {event && (
@@ -354,8 +386,8 @@ export default function EventEditor({
                                 placeholder="What's happening?"
                                 aria-label="Title"
                                 autoFocus
-                                className={`w-full border-b bg-transparent pb-1 text-[22px] font-semibold tracking-[-0.02em] text-neutral-950 outline-none transition-colors placeholder:font-medium placeholder:text-neutral-500 focus-visible:outline-none ${
-                                    titleError ? 'border-red-600' : 'border-neutral-200 focus:border-neutral-900'
+                                className={`h-12 w-full border bg-white px-3 text-[19px] text-neutral-950 outline-none transition-colors placeholder:text-neutral-500 focus-visible:outline-none ${
+                                    titleError ? 'border-[#8e3b46]' : 'border-[#9e9e9e] focus:border-neutral-900'
                                 }`}
                             />
                             <p className="mt-1.5 truncate text-[13px] text-neutral-500">{summary}</p>
@@ -470,10 +502,36 @@ export default function EventEditor({
                     )}
 
                     {/* Cross-calendar overlap — information, not a blocker. */}
+                    {trainingClashes.length > 0 && !keepBoth && (
+                        <div className="flex flex-col gap-3 bg-[#f3e1d9] px-4 py-3.5 text-[#8a3b1e]">
+                            <p className="font-medium">
+                                Clashes with{' '}
+                                {trainingClashes
+                                    .map((t) => `${t.workout?.name ?? t.session?.name ?? 'training'}, ${t.part}`)
+                                    .join(' and ')}
+                            </p>
+                            <p className="-mt-2 text-[14px]">Move the training to another day, or keep both?</p>
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/fitness')}
+                                    className="label-caps h-11 bg-[#8a3b1e] px-[18px] text-[11px] text-white hover:bg-[#7a3419] lg:h-10"
+                                >
+                                    Move training
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setKeptFor(slotKey)}
+                                    className="label-caps h-11 px-[18px] text-[11px] shadow-[inset_0_0_0_1px_#8a3b1e] hover:bg-white/40 lg:h-10"
+                                >
+                                    Keep both
+                                </button>
+                            </div>
+                        </div>
+                    )}
                     {overlaps.length > 0 && (
-                        <div className="flex flex-col gap-2 rounded-xl bg-neutral-50 px-4 py-3">
-                            <p className="flex items-center gap-1.5 text-[13px] font-medium text-neutral-700">
-                                <i className="fa-solid fa-layer-group text-[11px] text-neutral-500" aria-hidden="true" />
+                        <div className="flex flex-col gap-2 bg-[#f7f7f7] px-4 py-3">
+                            <p className="text-[13px] text-neutral-600">
                                 Also in this slot
                             </p>
                             {overlaps.map((other) => {

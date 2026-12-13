@@ -240,7 +240,7 @@ export default function ProjectionChart({
 
                 {hovered && (
                     <div
-                        className="pointer-events-none absolute top-2 z-10 w-56 rounded-xl bg-white p-3 shadow-lg ring-1 ring-neutral-900/[0.06]"
+                        className="pointer-events-none absolute top-2 z-10 w-56 rounded-xl bg-white p-3 shadow-lg"
                         style={tooltipPosition(x(hovered.date), width)}
                         role="status"
                     >
@@ -256,7 +256,7 @@ export default function ProjectionChart({
                                   : `Likely ${fmt(hovered.range.low)}–${fmt(hovered.range.high)}`}
                         </p>
                         {hovered.milestones.length > 0 && (
-                            <ul className="mt-2 flex flex-col gap-1 border-t border-neutral-100 pt-2">
+                            <ul className="mt-2 flex flex-col gap-1 pt-2">
                                 {hovered.milestones.slice(0, 3).map((m, i) => (
                                     <li key={i} className="truncate text-[12px] text-neutral-700">
                                         {m.title}

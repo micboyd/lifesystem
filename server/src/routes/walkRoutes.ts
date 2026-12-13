@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth'
 import {
+    bulkDeleteLibraryItems,
     listWalks,
     getWalk,
     listLibrary,
@@ -30,6 +31,7 @@ router.get('/places', findPlaces)
 router.get('/places/name', namePoint)
 router.get('/library', listLibrary)
 router.post('/library', createLibraryItem)
+router.post('/library/bulk-delete', bulkDeleteLibraryItems)
 router.get('/library/:id', getLibraryItem)
 router.put('/library/:id', updateLibraryItem)
 router.delete('/library/:id', deleteLibraryItem)

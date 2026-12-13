@@ -69,7 +69,7 @@ function SubItemRow({ item, onSave, onDelete, onTogglePaid }: SubItemRowProps) {
 
     if (editing) {
         return (
-            <li className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3">
+            <li className="flex items-center gap-2 rounded-xl bg-[#f4f4f4] px-4 py-3">
                 <Input
                     ref={nameRef}
                     autoFocus
@@ -178,7 +178,7 @@ function AddItemForm({ onSave, onCancel }: AddItemFormProps) {
     }
 
     return (
-        <li className="flex items-center gap-2 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3">
+        <li className="flex items-center gap-2 rounded-xl bg-[#f4f4f4] bg-neutral-50 px-4 py-3">
             <Input
                 autoFocus
                 className="flex-1 !py-1.5 !text-sm"
@@ -363,10 +363,10 @@ export default function FinanceBreakdown() {
                                 {group.name}
                             </span>
                         </div>
-                        <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">
+                        <h1 className="text-[30px] font-normal leading-[1.05] tracking-[-0.035em] text-neutral-950 sm:text-[56px]">
                             {row.name}
                         </h1>
-                        <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
+                        <p className="mt-3 max-w-2xl text-[15px] leading-normal text-neutral-600 sm:mt-4">
                             {isRecurring ? `Breakdown for ${formatMonth(month)}` : 'Row breakdown'}
                         </p>
                     </header>
@@ -513,7 +513,7 @@ export default function FinanceBreakdown() {
                         )}
 
                         {items.length === 0 && !adding && (
-                            <li className="rounded-xl border border-dashed border-neutral-200 p-8 text-center">
+                            <li className="rounded-xl bg-[#f4f4f4] p-8 text-center">
                                 <p className="text-sm text-neutral-500">
                                     No breakdown items yet. Add one to start itemising this row.
                                 </p>

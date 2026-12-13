@@ -423,7 +423,7 @@ function PlanForm({
             </div>
 
             {plan && (
-                <div className="flex flex-col divide-y divide-neutral-100 rounded-xl bg-neutral-50 px-4">
+                <div className="flex flex-col divide-y divide-[#ededed] rounded-xl bg-neutral-50 px-4">
                     <SwitchRow
                         title="Count in totals"
                         sub="Adds to what your plans need each month."

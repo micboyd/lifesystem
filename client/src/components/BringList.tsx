@@ -71,18 +71,14 @@ export function BringChecklist({ items, packKey }: { items?: string[]; packKey: 
 
     return (
         <section
-            className={`rounded-xl border p-3 ${all ? 'border-emerald-200 bg-emerald-50/40' : 'border-neutral-200'}`}
+            className="bg-[#f4f4f4] p-3"
         >
             <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                <p className="inline-flex items-center gap-2 text-sm font-bold text-neutral-900">
-                    <i
-                        className={`fa-solid fa-bag-shopping ${all ? 'text-emerald-600' : 'text-neutral-500'}`}
-                        aria-hidden="true"
-                    />
+                <p className="text-[13px] text-neutral-600">
                     What to bring
                 </p>
                 <span
-                    className={`text-xs font-semibold tabular-nums ${all ? 'text-emerald-700' : 'text-neutral-500'}`}
+                    className={`text-[12px] tabular-nums ${all ? 'text-neutral-900' : 'text-neutral-600'}`}
                 >
                     {all ? 'All packed' : `${done}/${items.length} packed`}
                 </span>
@@ -96,14 +92,14 @@ export function BringChecklist({ items, packKey }: { items?: string[]; packKey: 
                                 type="button"
                                 onClick={() => toggle(item)}
                                 aria-pressed={on}
-                                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-sm transition-colors hover:bg-neutral-50 active:bg-neutral-100"
+                                className="flex min-h-11 w-full items-center gap-3 px-2 text-left text-[15px] transition-colors hover:bg-[#ededed]"
                             >
                                 <span
-                                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors ${
-                                        on
-                                            ? 'border-emerald-500 bg-emerald-500 text-white'
-                                            : 'border-neutral-300 text-transparent'
-                                    }`}
+                                    className={`grid h-5 w-5 shrink-0 place-items-center border transition-colors ${
+ on
+ ? 'border-neutral-900 bg-neutral-900 text-white'
+ : 'border-[#9e9e9e] bg-white text-transparent'
+ }`}
                                 >
                                     <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
                                 </span>
@@ -135,7 +131,7 @@ export function BringChips({ items }: { items?: string[] }) {
             {items.map((item) => (
                 <span
                     key={item}
-                    className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700"
+                    className="bg-[#f4f4f4] px-2.5 py-1 text-[12px] text-neutral-700"
                 >
                     {item}
                 </span>

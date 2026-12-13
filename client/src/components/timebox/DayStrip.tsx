@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { CATEGORY_STYLE } from './timeboxStyles'
-import { blockLength, placeAt, stripSegments, type WorkWindow } from '../../lib/timebox'
+import { blockLength, placeAt, stripSegments, type Holder, type WorkWindow } from '../../lib/timebox'
 import { timeToMinutes } from '../../lib/time'
 import type { Timebox } from '../../types'
 
@@ -9,6 +9,8 @@ interface Props {
     bounds: { start: number; end: number }
     /** Working hours on this day, drawn as a pale band under the blocks. */
     work: WorkWindow | null
+    /** Calendar events covering part of the day: pale bands, like work. */
+    holders?: Holder[]
     /** Minutes since midnight when the day shown is today, else null. */
     nowMin: number | null
     onOpen: (item: Timebox) => void
@@ -23,7 +25,7 @@ const SNAP = 5
  * The whole day in one bar: each block in its colour, a coral tick for now.
  * Your own blocks can be dragged along it, in 5-minute steps; a tap opens one.
  */
-export default function DayStrip({ items, bounds, work, nowMin, onOpen, onMove }: Props) {
+export default function DayStrip({ items, bounds, work, holders = [], nowMin, onOpen, onMove }: Props) {
     const span = bounds.end - bounds.start
     const barRef = useRef<HTMLDivElement>(null)
     const [drag, setDrag] = useState<{
@@ -89,6 +91,22 @@ export default function DayStrip({ items, bounds, work, nowMin, onOpen, onMove }
                             aria-hidden="true"
                         />
                     ))}
+                {holders.map((h) => {
+                    const s = Math.max(h.start, bounds.start)
+                    const e = Math.min(h.end, bounds.end)
+                    if (e <= s) return null
+                    return (
+                        <span
+                            key={h.key}
+                            className={`pointer-events-none absolute inset-y-0 opacity-40 ${h.bar ?? 'bg-violet-200'}`}
+                            style={{
+                                left: `${((s - bounds.start) / span) * 100}%`,
+                                width: `${((e - s) / span) * 100}%`,
+                            }}
+                            aria-hidden="true"
+                        />
+                    )
+                })}
                 {segments.map(({ item, left: baseLeft, width, over }) => {
                     // A block that starts inside an earlier one shows through as
                     // the lower half of the bar, outlined so both stay visible.

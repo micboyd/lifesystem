@@ -15,6 +15,7 @@ import {
     PHOTO_FOLDER,
     type CloudinaryConfig,
 } from '../lib/cloudinary'
+import WeightLog from '../models/WeightLog'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -63,6 +64,9 @@ export async function createPhoto(req: AuthRequest, res: Response) {
         return void res.status(400).json({ message: 'Bad publicId' })
     if (typeof format !== 'string' || !/^[a-z0-9]+$/i.test(format))
         return void res.status(400).json({ message: 'Bad format' })
+    // A progress photo lives in a weigh-in: it needs one on its day.
+    if (kind === 'progress' && !(await WeightLog.exists({ user: req.userId, date })))
+        return void res.status(400).json({ message: 'Log a weigh-in for that day first' })
 
     const photo = await ProgressPhoto.create({
         user: req.userId,
@@ -79,16 +83,17 @@ export async function createPhoto(req: AuthRequest, res: Response) {
     res.status(201).json({ message: 'Created', data: withUrls(cfg, photo) })
 }
 
-/** Change a photo's details — kind, pose, date, note. The image stays put. */
+/**
+ * Change a photo's pose or note. Its date and type stay: a progress photo's
+ * date is its weigh-in's (it moves when the weigh-in does).
+ */
 export async function updatePhoto(req: AuthRequest, res: Response) {
     const cfg = cloudinaryConfig()
     if (!cfg) return notConfigured(res)
     const fields: Record<string, unknown> = {}
     const unset: Record<string, 1> = {}
-    const { kind, pose, date, note } = req.body ?? {}
-    if (PHOTO_KINDS.includes(kind)) fields.kind = kind
+    const { pose, note } = req.body ?? {}
     if (PHOTO_POSES.includes(pose)) fields.pose = pose
-    if (typeof date === 'string' && DATE.test(date)) fields.date = date
     if (typeof note === 'string') {
         if (note.trim()) fields.note = note.trim()
         else unset.note = 1

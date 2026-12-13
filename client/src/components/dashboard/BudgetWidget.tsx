@@ -29,7 +29,7 @@ const fmt = formatAmount
  */
 function DayOffNotice({ label }: { label: string }) {
     return (
-        <div className="flex items-center gap-2.5 rounded-xl bg-neutral-50 px-3 py-3 ring-1 ring-neutral-900/[0.04]">
+        <div className="flex items-center gap-2.5 rounded-xl bg-neutral-50 px-3 py-3">
             <i className="fa-solid fa-plane-departure text-sm text-neutral-500" aria-hidden="true" />
             <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
@@ -186,7 +186,7 @@ export default function BudgetWidget({ date }: { date: string }) {
                 </p>
             ) : (
                 dayOff ? (
-                    <div className="rounded-xl bg-white p-5 ring-1 ring-neutral-900/[0.06]">
+                    <div className="rounded-xl bg-white p-5">
                         <DayOffNotice label={dayOffLabel} />
                         {totals.monthlyRemaining !== 0 && (
                             <p
@@ -198,7 +198,7 @@ export default function BudgetWidget({ date }: { date: string }) {
                         )}
                     </div>
                 ) : (
-                    <div className="rounded-xl bg-white p-5 ring-1 ring-neutral-900/[0.06]">
+                    <div className="rounded-xl bg-white p-5">
                         <div className="flex items-end justify-between gap-4">
                             <div>
                                 <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-coral-600">
@@ -206,8 +206,8 @@ export default function BudgetWidget({ date }: { date: string }) {
                                 </p>
                                 <p
                                     className={`mt-1 text-3xl font-bold tabular-nums tracking-tight ${
-                                        totals.remaining >= 0 ? 'text-emerald-600' : 'text-red-500'
-                                    }`}
+ totals.remaining >= 0 ? 'text-emerald-600' : 'text-red-500'
+ }`}
                                 >
                                     £{fmt(Math.abs(totals.remaining))}
                                     {totals.remaining < 0 && <span className="ml-1 text-base font-normal">over</span>}

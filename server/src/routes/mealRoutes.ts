@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { listMeals, createMeal, updateMeal, deleteMeal, deleteAllMeals, importMeals, lastImport, undoImport } from '../controllers/mealController'
+import { listMeals, createMeal, updateMeal, deleteMeal, deleteAllMeals, bulkDeleteMeals, importMeals, lastImport, undoImport } from '../controllers/mealController'
 import { requireAuth } from '../middleware/auth'
 
 const router = Router()
@@ -10,6 +10,7 @@ router.post('/', createMeal)
 router.post('/import', importMeals)
 router.get('/import/last', lastImport)
 router.delete('/import/last', undoImport)
+router.post('/bulk-delete', bulkDeleteMeals)
 router.delete('/', deleteAllMeals)
 router.put('/:id', updateMeal)
 router.delete('/:id', deleteMeal)

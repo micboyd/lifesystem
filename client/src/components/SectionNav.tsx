@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useMediaQuery } from './planner/WeekPlannerUI'
 import { revealActive } from './Tabs'
 import { Link } from 'react-router-dom'
 
@@ -56,23 +55,25 @@ export function SectionRail({ label, sections, folded = false }: { label: string
 
     if (!folded)
         return (
-            <nav aria-label={label} className="w-[240px] shrink-0 pb-10 pl-10 pt-10">
-                <ul className="sticky top-[112px] border-l border-[#d9d9d9] text-[17px] leading-6">
-                    {sections.map((s) => (
-                        <li key={s.label}>
-                            <SectionLink
-                                section={s}
-                                className={`block w-full py-2.5 text-left ${
-                                    s.active
-                                        ? '-ml-px border-l-2 border-[#111111] pl-[18px] text-[#111111]'
-                                        : 'pl-[19px] text-[#666666] hover:text-[#111111]'
-                                }`}
-                            >
-                                {s.label}
-                            </SectionLink>
-                        </li>
-                    ))}
-                </ul>
+            <nav aria-label={label} className="w-[232px] shrink-0 pb-10 pl-10 pt-8">
+                <div className="sticky top-[104px]">
+                    <p className="label-caps mb-2 pl-[18px] text-neutral-600">{label}</p>
+                    <ul className="flex flex-col gap-0.5 text-[16px]">
+                        {sections.map((s) => (
+                            <li key={s.label}>
+                                <SectionLink
+                                    section={s}
+                                    className={`flex min-h-11 w-full items-center gap-3 text-left ${
+ s.active ? 'font-semibold text-neutral-900' : 'text-[#555555] hover:text-neutral-900'
+ }`}
+                                >
+                                    <span className={`h-1.5 w-1.5 shrink-0 ${s.active ? 'bg-neutral-900' : ''}`} aria-hidden="true" />
+                                    {s.label}
+                                </SectionLink>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
             </nav>
         )
 
@@ -94,8 +95,8 @@ export function SectionRail({ label, sections, folded = false }: { label: string
                             <SectionLink
                                 section={s}
                                 className={`flex w-full flex-col items-center gap-1.5 px-1 py-3 text-[10px] leading-tight tracking-[0.02em] ${
-                                    s.active ? 'text-neutral-900 shadow-[inset_2px_0_0_#111111]' : 'text-neutral-600 hover:text-neutral-900'
-                                }`}
+ s.active ? 'text-neutral-900 shadow-[inset_2px_0_0_#111111]' : 'text-neutral-600 hover:text-neutral-900'
+ }`}
                             >
                                 <i className={`${s.icon} text-[17px]`} aria-hidden="true" />
                                 <span className="max-w-full truncate">{s.label}</span>
@@ -138,37 +139,8 @@ export function SectionRail({ label, sections, folded = false }: { label: string
     )
 }
 
-/** Below 1100px the sections stack at the top of the page: the same names on a thin rule, the current one barred. */
+/** Below 1100px the sections are a row of text tabs under the top bar, the current one bold and underlined. */
 export function SectionTabs({ label, sections }: { label: string; sections: Section[] }) {
-    const phone = !useMediaQuery('(min-width: 640px)')
-    if (phone) return <SectionScroller label={label} sections={sections} />
-    return (
-        <nav aria-label={label} className="px-5 pt-6 sm:px-10">
-            <ul className="border-l border-[#d9d9d9] text-[15px] leading-5">
-                {sections.map((s) => (
-                    <li key={s.label}>
-                        <SectionLink
-                            section={s}
-                            className={`flex min-h-11 w-full items-center text-left ${
-                                s.active
-                                    ? '-ml-px border-l-2 border-[#111111] pl-3.5 text-[#111111]'
-                                    : 'pl-[15px] text-[#666666] hover:text-[#111111]'
-                            }`}
-                        >
-                            {s.label}
-                        </SectionLink>
-                    </li>
-                ))}
-            </ul>
-        </nav>
-    )
-}
-
-/**
- * Phones: the sections as one swipeable row of tabs under a hairline, the current
- * one underlined — the stacked list cost a third of the screen on every visit.
- */
-function SectionScroller({ label, sections }: { label: string; sections: Section[] }) {
     const rowRef = useRef<HTMLUListElement>(null)
     const activeRef = useRef<HTMLLIElement>(null)
     const active = sections.find((s) => s.active)?.label
@@ -176,15 +148,20 @@ function SectionScroller({ label, sections }: { label: string; sections: Section
         revealActive(rowRef.current, activeRef.current)
     }, [active])
     return (
-        <nav aria-label={label} className="border-b border-hairline">
-            <ul ref={rowRef} className="scrollbar-none flex gap-6 overflow-x-auto px-5 text-[15px] leading-5">
+        <nav aria-label={label}>
+            {/* The tabs share the full width (equal columns where they fit, scrolling
+                where they don't), over a hairline that runs edge to edge. */}
+            <ul
+                ref={rowRef}
+                className="scrollbar-none flex gap-4 overflow-x-auto px-5 pt-1 text-[16px] shadow-[inset_0_-1px_0_#e5e5e5] sm:px-10"
+            >
                 {sections.map((s) => (
-                    <li key={s.label} ref={s.active ? activeRef : undefined} className="shrink-0">
+                    <li key={s.label} ref={s.active ? activeRef : undefined} className="flex-1 shrink-0">
                         <SectionLink
                             section={s}
-                            className={`flex h-12 items-center whitespace-nowrap ${
-                                s.active ? 'text-[#111111] shadow-[inset_0_-2px_0_#111111]' : 'text-[#666666] hover:text-[#111111]'
-                            }`}
+                            className={`flex h-11 w-full items-center justify-center whitespace-nowrap px-1 ${
+ s.active ? 'font-semibold text-neutral-900 shadow-[inset_0_-2px_0_#111111]' : 'text-[#666666] hover:text-neutral-900'
+ }`}
                         >
                             {s.label}
                         </SectionLink>

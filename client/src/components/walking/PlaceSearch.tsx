@@ -60,7 +60,7 @@ export default function PlaceSearch({
             {result?.failed && <p className={FIELD_HINT}>Place search isn’t available right now. Tap the map instead.</p>}
             {result && !result.failed && result.places.length === 0 && <p className={FIELD_HINT}>Nothing found for “{text}”.</p>}
             {result && result.places.length > 0 && (
-                <ul className="divide-y divide-neutral-100 overflow-hidden rounded-xl border border-neutral-200">
+                <ul className="divide-y divide-[#ededed] overflow-hidden rounded-xl border border-neutral-200">
                     {result.places.map((p) => (
                         <li key={`${p.lat},${p.lng},${p.label}`}>
                             <button

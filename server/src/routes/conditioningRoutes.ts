@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+    bulkDeleteSessions,
     listSessions,
     createSession,
     updateSession,
@@ -30,6 +31,7 @@ router.post('/', createSession)
 router.post('/import', importSessions)
 router.get('/import/last', lastImport)
 router.delete('/import/last', undoImport)
+router.post('/bulk-delete', bulkDeleteSessions)
 router.put('/:id', updateSession)
 router.delete('/:id', deleteSession)
 

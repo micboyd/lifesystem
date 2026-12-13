@@ -210,8 +210,8 @@ function FilterRow({
             aria-checked={checked}
             onClick={onToggle}
             className={`grid min-h-10 w-full grid-cols-[10px_minmax(0,1fr)_18px] items-center gap-3 px-4 text-left text-[15px] hover:bg-neutral-50 ${
-                checked ? 'text-neutral-900' : 'text-neutral-600'
-            }`}
+ checked ? 'text-neutral-900' : 'text-neutral-600'
+ }`}
         >
             <span className={`h-2.5 w-2.5 ${swatch}`} aria-hidden="true" />
             <span className="min-w-0 truncate">{label}</span>
@@ -267,7 +267,7 @@ function ManagePanel({
                 ))}
             </div>
 
-            <div className="flex flex-col gap-3 rounded-xl border border-dashed border-neutral-200 p-4">
+            <div className="flex flex-col gap-3 rounded-xl bg-[#f4f4f4] p-4">
                 <Input
                     label="New calendar"
                     placeholder="Gym"

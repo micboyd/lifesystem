@@ -128,7 +128,7 @@ export function eventCoversAllDay(event: Event, date: string): boolean {
 
 /**
  * Returns true if the given (date, part) slot is in the past relative to `now`.
- * Part thresholds: morning ends at 12:00, afternoon ends at 18:00.
+ * Part thresholds: morning ends at 12:00, afternoon ends at 17:00.
  * Evening on today is never considered past.
  */
 export function isPartPast(date: string, part: Part, now: Date): boolean {
@@ -138,7 +138,7 @@ export function isPartPast(date: string, part: Part, now: Date): boolean {
     // Today — check wall-clock time against part start times
     const mins = now.getHours() * 60 + now.getMinutes()
     if (part === 'morning') return mins >= 12 * 60 // past noon
-    if (part === 'afternoon') return mins >= 18 * 60 // past 6 pm
+    if (part === 'afternoon') return mins >= 17 * 60 // past 5 pm
     return false // evening: goes red at midnight when the date rolls over to tomorrow
 }
 
@@ -170,6 +170,17 @@ export function getWeekStart(date: string): string {
 export function formatMonthYear(date: string): string {
     const { year, month } = parseDateKey(date)
     return `${MONTHS[month]} ${year}`
+}
+
+/** "Monday 7 to Sunday 13 December", or "Monday 28 December to Sunday 3 January". */
+export function formatWeekLong(start: string, end: string): string {
+    const s = new Date(`${start}T00:00:00`)
+    const e = new Date(`${end}T00:00:00`)
+    const wd = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long' })
+    const mo = (d: Date) => d.toLocaleDateString('en-GB', { month: 'long' })
+    return s.getMonth() === e.getMonth()
+        ? `${wd(s)} ${s.getDate()} to ${wd(e)} ${e.getDate()} ${mo(e)}`
+        : `${wd(s)} ${s.getDate()} ${mo(s)} to ${wd(e)} ${e.getDate()} ${mo(e)}`
 }
 
 /** "4–10 Jun 2026" or "28 Jun–4 Jul 2026" */

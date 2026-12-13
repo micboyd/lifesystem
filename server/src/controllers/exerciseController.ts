@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import Exercise from '../models/Exercise'
 import Workout from '../models/Workout'
 import { newBatchId, makeLastImportHandler, makeUndoImportHandler } from '../lib/importBatch'
@@ -166,4 +167,25 @@ export async function deleteExercise(req: AuthRequest, res: Response) {
         }
     )
     res.json({ message: 'Deleted', data: exercise })
+}
+
+/** POST /api/exercises/bulk-delete — remove several, pulling each from any workouts. */
+export async function bulkDeleteExercises(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await Exercise.deleteMany({ user: req.userId, _id: { $in: ids } })
+    await Workout.updateMany(
+        { user: req.userId },
+        {
+            $pull: {
+                warmUp: { exercise: { $in: ids } },
+                main: { exercise: { $in: ids } },
+                coolDown: { exercise: { $in: ids } },
+            },
+        }
+    )
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

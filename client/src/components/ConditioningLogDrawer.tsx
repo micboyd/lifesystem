@@ -254,7 +254,7 @@ export default function ConditioningLogDrawer({
                         <button
                             type="button"
                             onClick={pressDone}
-                            className="inline-flex h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-neutral-900 text-[13px] font-semibold uppercase tracking-[0.14em] text-white transition-colors active:bg-neutral-700"
+                            className="label-caps inline-flex h-[52px] w-full items-center justify-center gap-2.5 bg-neutral-900 text-white transition-colors hover:bg-black active:bg-neutral-800"
                         >
                             <i className="fa-solid fa-check" aria-hidden="true" />
                             {big.reps.length > 1 ? `${big.repLabel} ${big.done + 1} done` : 'Done'}
@@ -304,7 +304,7 @@ export default function ConditioningLogDrawer({
                     {step === 'log' ? (
                         <div className="flex flex-col gap-6">
                             {big && (
-                                <div className="grid grid-cols-2 gap-1 rounded-xl bg-neutral-100 p-1">
+                                <div className="grid grid-cols-2 bg-[#f4f4f4] p-[3px]">
                                     {(
                                         [
                                             ['now', 'Now'],
@@ -316,11 +316,7 @@ export default function ConditioningLogDrawer({
                                             type="button"
                                             aria-pressed={mode === v}
                                             onClick={() => setMode(v)}
-                                            className={`h-10 rounded-lg text-[13px] font-semibold tracking-[-0.005em] transition-all ${
-                                                mode === v
-                                                    ? 'bg-white text-neutral-900 shadow-sm'
-                                                    : 'text-neutral-500'
-                                            }`}
+                                            className={`h-[38px] transition-colors ${mode === v ? 'bg-white font-medium text-neutral-900' : 'text-neutral-600'}`}
                                         >
                                             {label}
                                         </button>
@@ -397,10 +393,10 @@ function WrapUp({
     return (
         <div className="flex flex-col gap-7">
             <header>
-                <h3 className="text-2xl font-semibold tracking-[-0.02em] text-neutral-900">
-                    Wrap up
+                <h3 className="text-[30px] font-normal leading-[1.1] tracking-[-0.025em] text-neutral-900">
+                    Session done.
                 </h3>
-                <p className="mt-1 text-sm text-neutral-500">
+                <p className="mt-2 text-neutral-600">
                     Check it over, add a note, and finish.
                 </p>
             </header>
@@ -511,7 +507,7 @@ export function ConditioningSummary({
                 <p className="-mt-3 text-xs text-neutral-500">
                     Pace:{' '}
                     <span
-                        className={`rounded-full px-2 py-0.5 font-semibold ${DELTA_TONE[driftTone(pace.drift)]}`}
+                        className={`px-2 py-0.5 font-medium ${DELTA_TONE[driftTone(pace.drift)]}`}
                     >
                         {driftLabel(pace.drift)}
                     </span>{' '}

@@ -61,7 +61,11 @@ export async function uploadPhoto(file: File, details: PhotoDetails): Promise<Pr
     return res.data.data
 }
 
-export async function updatePhoto(id: string, details: PhotoDetails): Promise<ProgressPhoto> {
+/** A photo's date and type are fixed: a progress photo's date is its weigh-in's. */
+export async function updatePhoto(
+    id: string,
+    details: { pose: PhotoPose; note?: string }
+): Promise<ProgressPhoto> {
     const res = await api.put<ApiResponse<ProgressPhoto>>(`/progress-photos/${id}`, {
         ...details,
         note: details.note ?? '',

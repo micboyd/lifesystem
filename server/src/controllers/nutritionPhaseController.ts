@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import { makeLastImportHandler, makeUndoImportHandler, newBatchId } from '../lib/importBatch'
 import { extractList, extractOverwrite, nameKey } from '../lib/importReconcile'
 import { mealLookup, parseMenu, readNewMeals, readPutOn, type NewMealSpec, type ParsedMenuItem } from '../lib/menuImport'
@@ -657,6 +658,19 @@ export async function deleteAllNutritionPhases(req: AuthRequest, res: Response) 
     const ids = (await NutritionPhase.find({ user: req.userId }, { _id: 1 }).lean()).map((p) => p._id)
     const { deletedCount } = await NutritionPhase.deleteMany({ user: req.userId, _id: { $in: ids } })
     const removed = await clearPlanMeals(req.userId!, ids)
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0, removed } })
+}
+
+/** POST /api/nutrition-phases/bulk-delete — remove several plans and their still-planned meals. */
+export async function bulkDeleteNutritionPhases(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const owned = (await NutritionPhase.find({ user: req.userId, _id: { $in: ids } }, { _id: 1 }).lean()).map((p) => p._id)
+    const { deletedCount } = await NutritionPhase.deleteMany({ user: req.userId, _id: { $in: owned } })
+    const removed = await clearPlanMeals(req.userId!, owned)
     res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0, removed } })
 }
 

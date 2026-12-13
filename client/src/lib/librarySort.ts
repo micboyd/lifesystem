@@ -72,16 +72,3 @@ export function useLibrarySort<S extends string = LibrarySort>(
         },
     ]
 }
-
-/**
- * A library's Sort menu and "New this week" filter together: give it the list
- * (after search) and it hands back the list to show plus the toolbar's props.
- */
-export function useLibraryView<T extends Sortable>(library: string, list: T[]) {
-    const [sort, onSort] = useLibrarySort(library)
-    const [newOnly, onNewOnly] = useState(false)
-    const [now] = useState(() => Date.now())
-    const fresh = list.filter((i) => isNew(i, now))
-    const shown = sortLibrary(newOnly ? fresh : list, sort)
-    return { shown, sort, onSort, newOnly, onNewOnly, newCount: fresh.length }
-}

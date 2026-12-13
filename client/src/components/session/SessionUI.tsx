@@ -184,8 +184,7 @@ export function ItemDetail({ children }: { children?: ReactNode }) {
 export function ItemCue({ children }: { children?: ReactNode }) {
     if (!children) return null
     return (
-        <p className="-mt-1 flex gap-2 text-sm leading-relaxed text-neutral-600">
-            <i className="fa-solid fa-quote-left mt-1 text-[10px] text-neutral-500" aria-hidden="true" />
+        <p className="text-[14px] leading-relaxed text-neutral-600">
             <span className="whitespace-pre-wrap">{children}</span>
         </p>
     )
@@ -212,14 +211,14 @@ export function StepChecklist({
     const all = done === steps.length
 
     return (
-        <div className="rounded-xl bg-neutral-50 p-1.5">
+        <div className="bg-white p-1.5">
             <div className="flex items-center justify-between px-2.5 pb-1 pt-1.5">
-                <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
+                <span className="label-caps text-[11px] text-neutral-600">
                     {steps.length} {steps.length === 1 ? 'step' : 'steps'}
                 </span>
                 {onToggle && (
                     <span
-                        className={`text-xs font-semibold tabular-nums ${all ? 'text-emerald-700' : 'text-neutral-500'}`}
+                        className={`text-[12px] tabular-nums ${all ? 'text-neutral-900' : 'text-neutral-600'}`}
                     >
                         {all ? 'All done' : `${done}/${steps.length}`}
                     </span>
@@ -244,14 +243,14 @@ export function StepChecklist({
                                 type="button"
                                 onClick={() => onToggle(i)}
                                 aria-pressed={on}
-                                className="flex min-h-11 w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left text-sm transition-colors hover:bg-white active:bg-neutral-100"
+                                className="flex min-h-11 w-full items-center gap-3 px-2.5 py-2 text-left text-[14px] transition-colors hover:bg-[#f7f7f7] active:bg-[#ededed]"
                             >
                                 <span
-                                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors ${
-                                        on
-                                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                                            : 'border-neutral-300 bg-white text-transparent'
-                                    }`}
+                                    className={`grid h-5 w-5 shrink-0 place-items-center border transition-colors ${
+ on
+ ? 'border-neutral-900 bg-neutral-900 text-white'
+ : 'border-[#9e9e9e] bg-white text-transparent'
+ }`}
                                 >
                                     <i className="fa-solid fa-check text-[9px]" aria-hidden="true" />
                                 </span>

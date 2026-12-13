@@ -65,6 +65,8 @@ describe('partAt', () => {
         expect(partAt(11 * 60 + 59)).toBe('morning')
         expect(partAt(12 * 60)).toBe('afternoon')
         expect(partAt(17 * 60)).toBe('evening')
+        expect(partAt(4 * 60 + 59)).toBe('evening')
+        expect(partAt(5 * 60)).toBe('morning')
     })
 })
 
@@ -193,7 +195,7 @@ describe('yourDay', () => {
         expect(d.next?.id).toBe('habit-h1')
     })
 
-    it('picks what to do next: now, then later, then missed, then all day', () => {
+    it('picks what to do next: now, then later, then all day — never an earlier part', () => {
         const day = (nowMin: number, over: Partial<YourDayInputs> = {}) =>
             yourDay(
                 inputs({
@@ -210,7 +212,11 @@ describe('yourDay', () => {
         expect(day(14 * 60, { meals: [meal('breakfast'), meal('lunch', { status: 'eaten' }), meal('dinner')] })).toBe(
             'meal-dinner'
         )
-        expect(day(21 * 60, { meals: [meal('breakfast'), meal('dinner', { status: 'eaten' })] })).toBe('meal-breakfast')
+        // A missed breakfast is gone by the evening: the all-day habit is next.
+        expect(day(21 * 60, { meals: [meal('breakfast'), meal('dinner', { status: 'eaten' })] })).toBe('habit-h1')
+        expect(
+            day(15 * 60, { meals: [meal('breakfast'), meal('lunch', { status: 'eaten' })], habitsDone: new Set(['h1']) })
+        ).toBeUndefined()
         // Calories are a limit, never the next thing to do.
         expect(day(21 * 60, { meals: [meal('dinner', { status: 'eaten' })] })).toBe('habit-h1')
         expect(day(21 * 60, { meals: [meal('dinner', { status: 'eaten' })], habitsDone: new Set(['h1']) })).toBeUndefined()

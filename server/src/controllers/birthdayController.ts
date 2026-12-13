@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import Birthday, { MM_DD_PATTERN } from '../models/Birthday'
 
 function isValidDate(v: unknown): v is string {
@@ -50,4 +51,15 @@ export async function deleteBirthday(req: AuthRequest, res: Response) {
         return
     }
     res.json({ message: 'Deleted', data: null })
+}
+
+/** POST /api/birthdays/bulk-delete — remove several birthdays. */
+export async function bulkDeleteBirthdays(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await Birthday.deleteMany({ user: req.userId, _id: { $in: ids } })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

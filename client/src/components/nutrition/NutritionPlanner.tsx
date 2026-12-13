@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import Input from '../Input'
-import { ModuleAside } from '../ModuleLayout'
-import { ArrowButton, Bar, BarButton, Eyebrow, FigureStrip } from '../Blok'
+import {
+    ArrowButton,
+    BarButton,
+    DoneTick,
+    FigureStrip,
+    LoadBar,
+    NextAction,
+    NextBlock,
+    PageHero,
+    SectionTitle,
+    Tag,
+    type Figure,
+} from '../Blok'
 import Spinner from '../Spinner'
 import Button from '../Button'
 import EmptyState from '../EmptyState'
 import Drawer from '../Drawer'
-import { MealDetail } from './MealLibrary'
 import ConfirmModal from '../ConfirmModal'
 import { type MenuEntry, type MenuItem } from '../DropdownMenu'
 import ContextMenu from '../ContextMenu'
@@ -39,8 +48,6 @@ import {
     WeekClipboardBanner,
     CopiedBanner,
     CopyWeekDrawer,
-    GridCellAdd,
-    GridDropHere,
 } from '../planner/PlannerParts'
 import { BoxParts, CATEGORY, MacroBar, MacroLegend } from './mealUi'
 import { fmt, kcal, signedKcal } from './format'
@@ -57,13 +64,13 @@ import {
     clearPlanRange,
 } from '../../services/mealPlan'
 import { createMeal } from '../../services/meals'
-import PlannerLibrary, { type LibraryDrag, type LibraryEntry } from '../planner/PlannerLibrary'
 import { listDailyEnergy, saveDailyEnergy, deleteDailyEnergy } from '../../services/dailyEnergy'
 import { GARMIN_CALORIES_PULLED, pullGarminCaloriesQuietly } from '../../services/garmin'
 import { listNutritionPhases } from '../../services/nutritionPhases'
 import { listEvents } from '../../services/events'
 import {
     addDays,
+    formatWeekLong,
     formatWeekRange,
     parseDateKey,
     todayKey,
@@ -73,7 +80,7 @@ import {
 import { effectiveTargetsFor } from '../../lib/nutritionTargets'
 import { listPlanEntries as listFitnessEntries } from '../../services/fitnessPlan'
 import { MEAL_TYPES } from '../../types'
-import { WeekMacrosButton, WeekMacrosPanel } from './WeekMacros'
+import { WeekMacrosPanel } from './WeekMacros'
 import { DayNumbers } from './DayNumbers'
 import WeekTargets from './WeekTargets'
 import { AddDrawer, type AddTarget } from './AddDrawer'
@@ -145,7 +152,8 @@ const isSkipped = (e: MealPlanEntry) => e.status === 'skipped'
 /** "At an event, so no meal here" — no numbers, never ticked. */
 const isAwayNote = (e: MealPlanEntry) => !!e.away
 
-const isAwayIn = (e: MealPlanEntry, date: string, slot: MealType) => !!e.away && e.date === date && e.slot === slot
+const isAwayIn = (e: MealPlanEntry, date: string, slot: MealType) =>
+    !!e.away && e.date === date && e.slot === slot
 /**
  * A slot whose calendar clash has been accepted: it has meals, and every one of
  * them is marked to ignore the clash. The event tag is left off that slot.
@@ -175,9 +183,12 @@ export default function NutritionPlanner({
     meals,
     settingsGoals,
     onMealsChanged,
+    onShopping,
 }: {
     /** A meal was saved to the library from here — reload it. */
     onMealsChanged?: () => void
+    /** Open the Shopping list tab. */
+    onShopping?: () => void
     meals: Meal[]
     settingsGoals?: MacroGoals
 }) {
@@ -209,19 +220,17 @@ export default function NutritionPlanner({
     const [copying, setCopying] = useState(false)
     const [pasteConfirm, setPasteConfirm] = useState(false)
     // A pending "clear" awaiting confirmation: a single day, or the whole week.
-    const [clearTarget, setClearTarget] = useState<{ type: 'day'; date: string } | { type: 'week' } | null>(null)
+    const [clearTarget, setClearTarget] = useState<
+        { type: 'day'; date: string } | { type: 'week' } | null
+    >(null)
     // Whether that clear also takes eaten and logged meals.
     const [clearAll, setClearAll] = useState(false)
     // The week's macros panel, open under the chips.
-    const [macrosOpen, setMacrosOpen] = useState(false)
     // The week's targets + figures fold away under one header; shut by default.
     const [weekOpen, setWeekOpen] = useState(false)
     // A library meal opened from the side bar to see its details.
-    const [libView, setLibView] = useState<Meal | null>(null)
     // The day whose calendar events are open in the sheet.
     const [eventsDate, setEventsDate] = useState<string | null>(null)
-    // "Prep this week": the week's days still to come, in Prep.
-    const navigate = useNavigate()
 
     const today = todayKey()
     const toast = useToast()
@@ -245,7 +254,11 @@ export default function NutritionPlanner({
     // Garmin's figures too.
     useEffect(() => {
         const lastDone = addDays(today, -1)
-        void pullGarminCaloriesQuietly(range.start, range.end < lastDone ? range.end : lastDone, today)
+        void pullGarminCaloriesQuietly(
+            range.start,
+            range.end < lastDone ? range.end : lastDone,
+            today
+        )
     }, [range.start, range.end, today])
 
     useEffect(() => {
@@ -287,7 +300,11 @@ export default function NutritionPlanner({
             Array.from({ length: 7 }, (_, i) => {
                 const date = addDays(range.start, i)
                 return {
-                    totals: dayTotals(entries.filter((e) => e.date === date), date, today),
+                    totals: dayTotals(
+                        entries.filter((e) => e.date === date),
+                        date,
+                        today
+                    ),
                     goals: goalsFor(date),
                 }
             }),
@@ -304,7 +321,13 @@ export default function NutritionPlanner({
         setAnchor((a) => addDays(mondayOf(a), dir * 7))
     }
 
-    async function handleAdd(date: string, slot: MealType, mealId: string, extra: boolean, eaten = false) {
+    async function handleAdd(
+        date: string,
+        slot: MealType,
+        mealId: string,
+        extra: boolean,
+        eaten = false
+    ) {
         try {
             const entry = await addPlanEntry(date, slot, mealId, extra, eaten)
             setEntries((prev) => [...prev.filter((e) => extra || !isAwayIn(e, date, slot)), entry])
@@ -318,7 +341,13 @@ export default function NutritionPlanner({
      * went in), and the day's entry then points at that meal; otherwise it's a
      * one-off.
      */
-    async function handleQuickAdd(date: string, slot: MealType, name: string, macros: Macros, save = false) {
+    async function handleQuickAdd(
+        date: string,
+        slot: MealType,
+        name: string,
+        macros: Macros,
+        save = false
+    ) {
         try {
             let entry: MealPlanEntry
             if (save) {
@@ -339,7 +368,10 @@ export default function NutritionPlanner({
         try {
             const { entry, removed } = await addAwayNote(date, slot, name)
             const gone = new Set(removed)
-            setEntries((prev) => [...prev.filter((e) => !gone.has(e._id) && !isAwayIn(e, date, slot)), entry])
+            setEntries((prev) => [
+                ...prev.filter((e) => !gone.has(e._id) && !isAwayIn(e, date, slot)),
+                entry,
+            ])
         } catch {
             toast.show('Could not save that — please try again.', 'danger')
         }
@@ -378,32 +410,48 @@ export default function NutritionPlanner({
             y: ev.clientY,
             items: [
                 { label: 'Copy', icon: 'fa-solid fa-copy', onClick: () => copyEntry(entry) },
-                { label: 'Open', icon: 'fa-solid fa-up-right-from-square', onClick: () => setDetail(entry) },
+                {
+                    label: 'Open',
+                    icon: 'fa-solid fa-up-right-from-square',
+                    onClick: () => setDetail(entry),
+                },
                 ...(entry.away || entry.extra || isEaten(entry)
                     ? []
                     : [
                           {
                               label: isSkipped(entry) ? 'Not skipped' : 'Skipped',
-                              icon: isSkipped(entry) ? 'fa-solid fa-rotate-left' : 'fa-solid fa-xmark',
+                              icon: isSkipped(entry)
+                                  ? 'fa-solid fa-rotate-left'
+                                  : 'fa-solid fa-xmark',
                               onClick: () => void handleSkip(entry),
                           },
                       ]),
-                ...(entry.away || entry.extra || (!entry.ignoreClash && eventsInMealSlot(events, entry.date, entry.slot).length === 0)
+                ...(entry.away ||
+                entry.extra ||
+                (!entry.ignoreClash &&
+                    eventsInMealSlot(events, entry.date, entry.slot).length === 0)
                     ? []
                     : [
                           entry.ignoreClash
                               ? {
                                     label: 'Warn about calendar clash again',
                                     icon: 'fa-solid fa-bell',
-                                    onClick: () => void handleIgnoreClash(entry.date, entry.slot, false),
+                                    onClick: () =>
+                                        void handleIgnoreClash(entry.date, entry.slot, false),
                                 }
                               : {
                                     label: 'Ignore calendar clash here',
                                     icon: 'fa-solid fa-bell-slash',
-                                    onClick: () => void handleIgnoreClash(entry.date, entry.slot, true),
+                                    onClick: () =>
+                                        void handleIgnoreClash(entry.date, entry.slot, true),
                                 },
                       ]),
-                { label: 'Remove', icon: 'fa-solid fa-trash-can', danger: true, onClick: () => void handleRemove(entry._id) },
+                {
+                    label: 'Remove',
+                    icon: 'fa-solid fa-trash-can',
+                    danger: true,
+                    onClick: () => void handleRemove(entry._id),
+                },
             ],
         })
     }
@@ -414,7 +462,13 @@ export default function NutritionPlanner({
             y: ev.clientY,
             items: [
                 ...(copied
-                    ? [{ label: `Paste ${copied.name}`, icon: 'fa-solid fa-paste', onClick: () => void pasteInto(date, slot) }]
+                    ? [
+                          {
+                              label: `Paste ${copied.name}`,
+                              icon: 'fa-solid fa-paste',
+                              onClick: () => void pasteInto(date, slot),
+                          },
+                      ]
                     : []),
                 {
                     label: `Add to ${CATEGORY[slot].label.toLowerCase()}…`,
@@ -460,11 +514,15 @@ export default function NutritionPlanner({
     // Accept (or stop accepting) the calendar clash on one day's slot: every
     // meal in it is marked, so the event tag goes from that block only.
     async function handleIgnoreClash(date: string, slot: MealType, ignore: boolean) {
-        const targets = entries.filter((e) => e.date === date && e.slot === slot && !e.away && !e.extra)
+        const targets = entries.filter(
+            (e) => e.date === date && e.slot === slot && !e.away && !e.extra
+        )
         if (targets.length === 0) return
         const ids = new Set(targets.map((e) => e._id))
         const snapshot = entries
-        setEntries((prev) => prev.map((e) => (ids.has(e._id) ? { ...e, ignoreClash: ignore || undefined } : e)))
+        setEntries((prev) =>
+            prev.map((e) => (ids.has(e._id) ? { ...e, ignoreClash: ignore || undefined } : e))
+        )
         try {
             await Promise.all(targets.map((e) => setEntryIgnoreClash(e._id, ignore)))
         } catch {
@@ -487,7 +545,8 @@ export default function NutritionPlanner({
                           slot,
                           order: position.get(e._id)!,
                           // Moved to another block: the accepted clash was for the old one.
-                          ignoreClash: e.date === date && e.slot === slot ? e.ignoreClash : undefined,
+                          ignoreClash:
+                              e.date === date && e.slot === slot ? e.ignoreClash : undefined,
                       }
                     : e
             )
@@ -557,35 +616,25 @@ export default function NutritionPlanner({
         const planned = inSpan.filter(clearable).length
         // Eaten, skipped and logged meals — only gone when "everything" is ticked.
         const logged = inSpan.filter((e) => anyMeal(e) && !clearable(e)).length
-        const where = clearTarget.type === 'day' ? shortDayLabel(clearTarget.date) : formatWeekRange(range.start, range.end)
+        const where =
+            clearTarget.type === 'day'
+                ? shortDayLabel(clearTarget.date)
+                : formatWeekRange(range.start, range.end)
         return { planned, logged, where, scope: clearTarget.type }
     }, [clearTarget, entries, range.start, range.end])
     const clearCount = clearInfo ? clearInfo.planned + (clearAll ? clearInfo.logged : 0) : 0
     function openClear(target: { type: 'day'; date: string } | { type: 'week' }) {
         // Nothing planned left to clear: the only clear that does anything is "everything".
         const inSpan = (e: MealPlanEntry) =>
-            target.type === 'day' ? e.date === target.date : e.date >= range.start && e.date <= range.end
+            target.type === 'day'
+                ? e.date === target.date
+                : e.date >= range.start && e.date <= range.end
         setClearAll(!entries.some((e) => inSpan(e) && clearable(e)))
         setClearTarget(target)
     }
 
     const libraryEmpty = meals.length === 0
 
-    // The meal library beside the week: drag a meal onto a slot, or click to add.
-    const [libDrag, setLibDrag] = useState<LibraryDrag<MealType> | null>(null)
-    const [libSlot, setLibSlot] = useState<MealType>('dinner')
-    const libraryEntries: LibraryEntry<MealType>[] = useMemo(
-        () =>
-            meals.map((m) => ({
-                kind: m.types[0] ?? 'dinner',
-                alsoKinds: m.types.slice(1),
-                id: m._id,
-                name: m.name,
-                meta: `${Math.round(m.macros.calories).toLocaleString('en-GB')} kcal · ${Math.round(m.macros.protein)} g protein`,
-                dot: CATEGORY[m.types[0] ?? 'dinner'].solid,
-            })),
-        [meals]
-    )
     const weekHasClearable = entries.some(anyMeal)
 
     // Picking a day focuses it; on wide screens it also scrolls there.
@@ -594,221 +643,290 @@ export default function NutritionPlanner({
         if (isWide() && date >= range.start && date <= range.end) scrollToDay('meals', date)
     }
 
+    const todayGoals = goalsFor(today)
+    const heroEyebrow = [
+        phases.find((p) => today >= p.startDate && today <= p.endDate)?.name,
+        todayGoals?.calories ? `${kcal(todayGoals.calories)} kcal` : null,
+        todayGoals?.protein ? `${fmt(todayGoals.protein)} g protein` : null,
+    ]
+        .filter(Boolean)
+        .join(' · ')
+    const todayIdx = Math.round(
+        (new Date(`${today}T00:00:00`).getTime() - new Date(`${range.start}T00:00:00`).getTime()) /
+            86_400_000
+    )
+    const todayNumbers =
+        todayIdx >= 0 && todayIdx < 7
+            ? weekDays[todayIdx]
+            : {
+                  totals: dayTotals(
+                      entries.filter((e) => e.date === today),
+                      today,
+                      today
+                  ),
+                  goals: todayGoals,
+              }
+    const addNext = () => {
+        const n = nextMeal(entries, today)
+        setPicker({
+            date: n?.entry.date ?? today,
+            slot: n?.entry.slot ?? 'dinner',
+            eaten: (n?.entry.date ?? today) <= today,
+        })
+    }
+    const isThisWeek = mondayOf(today) === range.start
+    const weekMenu: MenuEntry[] = [
+        { label: 'Copy week…', icon: 'fa-solid fa-copy', onClick: () => setCopying(true) },
+        ...(clipboard && clipboard.from !== range.start
+            ? [
+                  {
+                      label: `Paste ${slotsLabel(clipboard.slots)}`,
+                      icon: 'fa-solid fa-paste',
+                      onClick: () =>
+                          clipboard.slots.some((sl) => weekSlots.has(sl))
+                              ? setPasteConfirm(true)
+                              : void handlePasteWeek(),
+                  },
+              ]
+            : []),
+        ...(weekHasClearable
+            ? [
+                  'divider' as const,
+                  {
+                      label: 'Clear week',
+                      icon: 'fa-solid fa-broom',
+                      danger: true,
+                      onClick: () => openClear({ type: 'week' }),
+                  },
+              ]
+            : []),
+    ]
+
     return (
-        <div className="flex flex-col gap-6 sm:gap-5">
-            <NutritionWeekHero
-                weekStart={range.start}
-                selected={anchor}
-                today={today}
-                rangeLabel={formatWeekRange(range.start, range.end)}
-                entries={entries}
-                ready={!loading}
-                onStep={step}
-                onSelect={selectDay}
-                onPick={setAnchor}
-                onShop={range.end >= today ? () => navigate(`/nutrition/prep?from=${range.start > today ? range.start : today}&to=${range.end}`) : undefined}
-                board={board}
-                average={average}
-                eyebrow={(() => {
-                    const g = goalsFor(today)
-                    return g?.calories ? `${kcal(g.calories)} kcal${g.protein ? ` and ${fmt(g.protein)} g protein` : ''} a day` : undefined
-                })()}
-                menu={[
-                    { label: 'Copy week…', icon: 'fa-solid fa-copy', onClick: () => setCopying(true) },
-                    ...(clipboard && clipboard.from !== range.start
-                        ? [
-                              {
-                                  label: `Paste ${slotsLabel(clipboard.slots)}`,
-                                  icon: 'fa-solid fa-paste',
-                                  onClick: () =>
-                                      clipboard.slots.some((sl) => weekSlots.has(sl))
-                                          ? setPasteConfirm(true)
-                                          : void handlePasteWeek(),
-                              },
-                          ]
-                        : []),
-                    ...(weekHasClearable
-                        ? [
-                              'divider' as const,
-                              {
-                                  label: 'Clear week',
-                                  icon: 'fa-solid fa-broom',
-                                  danger: true,
-                                  onClick: () => openClear({ type: 'week' }),
-                              },
-                          ]
-                        : []),
-                ]}
+        <div>
+            {/* Laid out like the fitness planner: dates over the title, the week's arrows beside it. */}
+            <PageHero
+                eyebrow={
+                    board
+                        ? [formatWeekRange(range.start, range.end), heroEyebrow]
+                              .filter(Boolean)
+                              .join(' · ')
+                        : heroEyebrow || 'Meals and macros'
+                }
+                title={
+                    relativeWeekLabel(range.start, mondayOf(today)) ||
+                    formatWeekRange(range.start, range.end)
+                }
+                meta={
+                    todayGoals?.calories
+                        ? `${kcal(todayNumbers.totals.plan.calories)} of ${kcal(todayGoals.calories)} kcal`
+                        : undefined
+                }
+                actions={
+                    <>
+                        {board && (
+                            <span className="mr-2 flex items-center gap-2">
+                                {!isThisWeek && (
+                                    <BarButton
+                                        onClick={() => setAnchor(today)}
+                                        className="!border-neutral-300"
+                                    >
+                                        This week
+                                    </BarButton>
+                                )}
+                                <ArrowButton
+                                    dir="prev"
+                                    label="Previous week"
+                                    onClick={() => step(-1)}
+                                />
+                                <ArrowButton dir="next" label="Next week" onClick={() => step(1)} />
+                                <HeroMenu items={weekMenu} />
+                            </span>
+                        )}
+                        {onShopping && <BarButton onClick={onShopping}>Shopping list</BarButton>}
+                        <BarButton solid onClick={addNext}>
+                            + Add meal
+                        </BarButton>
+                    </>
+                }
             />
 
-            {clipboard && (
-                <WeekClipboardBanner
-                    what={slotsLabel(clipboard.slots)}
-                    fromLabel={formatWeekRange(clipboard.from, addDays(clipboard.from, 6))}
-                    sameWeek={clipboard.from === range.start}
-                    onPaste={() =>
-                        clipboard.slots.some((sl) => weekSlots.has(sl))
-                            ? setPasteConfirm(true)
-                            : void handlePasteWeek()
-                    }
-                    onForget={() => setClipboard(null)}
-                />
-            )}
-
-            {copied && (
-                <CopiedBanner name={copied.name} forgetLabel="Forget the copied meal" onForget={() => setCopied(null)} />
-            )}
-
             {!loading && (
-                <section aria-label="This week's macros" className="border-t border-neutral-900">
-                    <button
-                        type="button"
-                        aria-expanded={weekOpen}
-                        onClick={() => setWeekOpen((o) => !o)}
-                        className="flex w-full items-center justify-between gap-4 py-3 text-left"
-                    >
-                        <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">This week’s macros</span>
-                        <i
-                            className={`fa-solid fa-chevron-down text-xs text-neutral-500 transition-transform duration-300 ${weekOpen ? 'rotate-180' : ''}`}
-                            aria-hidden="true"
-                        />
-                    </button>
-                    {weekOpen && (
-                        <div className="flex flex-col gap-6 pb-2">
-                            <WeekTargets weekDays={weekDays} />
-                            {board && (
-                                <WeekFigures
+                <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-2">
+                    <NextMealBlock
+                        entries={entries}
+                        today={today}
+                        onToggle={(e) => void handleToggle(e)}
+                        onOpen={setDetail}
+                        onAdd={addNext}
+                    />
+                    <div className="content-center">
+                        <TodayFigures day={todayNumbers} />
+                    </div>
+                </div>
+            )}
+
+            <div className="mt-10 flex flex-col gap-5 sm:mt-12">
+                {board ? (
+                    <SectionTitle>{formatWeekLong(range.start, range.end)}</SectionTitle>
+                ) : (
+                    <NutritionWeekHero
+                        weekStart={range.start}
+                        selected={anchor}
+                        today={today}
+                        rangeLabel={formatWeekRange(range.start, range.end)}
+                        entries={entries}
+                        ready={!loading}
+                        onStep={step}
+                        onSelect={selectDay}
+                        onPick={setAnchor}
+                        board={board}
+                        average={average}
+                        eyebrow={(() => {
+                            const g = goalsFor(today)
+                            return g?.calories
+                                ? `${kcal(g.calories)} kcal${g.protein ? ` and ${fmt(g.protein)} g protein` : ''} a day`
+                                : undefined
+                        })()}
+                        menu={weekMenu}
+                    />
+                )}
+
+                {clipboard && (
+                    <WeekClipboardBanner
+                        what={slotsLabel(clipboard.slots)}
+                        fromLabel={formatWeekRange(clipboard.from, addDays(clipboard.from, 6))}
+                        sameWeek={clipboard.from === range.start}
+                        onPaste={() =>
+                            clipboard.slots.some((sl) => weekSlots.has(sl))
+                                ? setPasteConfirm(true)
+                                : void handlePasteWeek()
+                        }
+                        onForget={() => setClipboard(null)}
+                    />
+                )}
+
+                {copied && (
+                    <CopiedBanner
+                        name={copied.name}
+                        forgetLabel="Forget the copied meal"
+                        onForget={() => setCopied(null)}
+                    />
+                )}
+
+                {!loading && (
+                    <section aria-label="This week's macros" className="bg-[#f7f7f7] px-4">
+                        <button
+                            type="button"
+                            aria-expanded={weekOpen}
+                            onClick={() => setWeekOpen((o) => !o)}
+                            className="flex min-h-11 w-full items-center justify-between gap-4 py-3 text-left"
+                        >
+                            <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
+                                This week’s macros
+                            </span>
+                            <i
+                                className={`fa-solid fa-chevron-down text-xs text-neutral-500 transition-transform duration-300 ${weekOpen ? 'rotate-180' : ''}`}
+                                aria-hidden="true"
+                            />
+                        </button>
+                        {weekOpen && (
+                            <div className="flex flex-col gap-6 pb-4">
+                                <WeekTargets weekDays={weekDays} />
+                                {/* Phones: the on-track bars live in this one fold too. */}
+                                {!board && <WeekMacrosPanel week={macros} bare />}
+                                {board && (
+                                    <WeekFigures
+                                        weekStart={range.start}
+                                        today={today}
+                                        entries={entries}
+                                        weekDays={weekDays}
+                                        outFor={(date) =>
+                                            energy.find((e) => e.date === date)?.caloriesOut ??
+                                            garminOut(energy.find((e) => e.date === date))
+                                        }
+                                    />
+                                )}
+                            </div>
+                        )}
+                    </section>
+                )}
+
+                {loading ? (
+                    <div className="grid place-items-center py-16">
+                        <Spinner />
+                    </div>
+                ) : libraryEmpty && entries.length === 0 ? (
+                    <EmptyState
+                        icon="fa-solid fa-calendar-week"
+                        title="Nothing to plan with yet"
+                        description="Add a meal (or make a batch) in your library first, then add it to the plan with +."
+                    />
+                ) : (
+                    <div>
+                        <div className="min-w-0">
+                            {board ? (
+                                <MealDayPanels
                                     weekStart={range.start}
                                     today={today}
                                     entries={entries}
                                     weekDays={weekDays}
-                                    outFor={(date) => energy.find((e) => e.date === date)?.caloriesOut ?? garminOut(energy.find((e) => e.date === date))}
+                                    events={events}
+                                    onAdd={(date, slot) =>
+                                        setPicker({ date, slot, eaten: date <= today })
+                                    }
+                                    onOpen={setDetail}
+                                    onToggle={handleToggle}
+                                    onRowMenu={openRowMenu}
+                                    onReorder={handleReorder}
+                                />
+                            ) : (
+                                <WeekView
+                                    board={board}
+                                    weekStart={range.start}
+                                    selected={anchor}
+                                    today={today}
+                                    entries={entries}
+                                    goalsFor={goalsFor}
+                                    outFor={(date) =>
+                                        energy.find((e) => e.date === date)?.caloriesOut ?? null
+                                    }
+                                    garminOutFor={(date) =>
+                                        garminOut(energy.find((e) => e.date === date))
+                                    }
+                                    onSelect={setAnchor}
+                                    // Days ahead are planned; today and before, what's added was eaten.
+                                    onAdd={(date, slot) =>
+                                        setPicker({ date, slot, eaten: date <= today })
+                                    }
+                                    onOpen={setDetail}
+                                    onToggle={handleToggle}
+                                    onRowMenu={openRowMenu}
+                                    onSlotMenu={openSlotMenu}
+                                    onAwayDay={(date) =>
+                                        setPicker({
+                                            date,
+                                            slot: 'breakfast',
+                                            eaten: false,
+                                            awayDay: true,
+                                        })
+                                    }
+                                    events={events}
+                                    onShowEvents={setEventsDate}
+                                    onAwaySlot={(date, slot) =>
+                                        setPicker({ date, slot, eaten: false, away: true })
+                                    }
+                                    onQuickAdd={setQuickDate}
+                                    onBackFromAway={(date) => void handleBackFromAway(date)}
+                                    onReorder={handleReorder}
+                                    onClearDay={(date) => openClear({ type: 'day', date })}
+                                    onSaveOut={saveOut}
                                 />
                             )}
                         </div>
-                    )}
-                </section>
-            )}
-
-            {!loading && !board && (
-                <div className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <WeekMacrosButton open={macrosOpen} onToggle={() => setMacrosOpen((o) => !o)} />
                     </div>
-                    {macrosOpen && <WeekMacrosPanel week={macros} />}
-                </div>
-            )}
-
-            {loading ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
-                </div>
-            ) : libraryEmpty && entries.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-calendar-week"
-                    title="Nothing to plan with yet"
-                    description="Add a meal (or make a batch) in your library first, then drop it into the plan."
-                />
-            ) : (
-                <div className="flex items-start gap-8">
-                <div className="min-w-0 flex-1">
-                {board ? (
-                    <MealGrid
-                        weekStart={range.start}
-                        today={today}
-                        entries={entries}
-                        weekDays={weekDays}
-                        outFor={(date) => energy.find((e) => e.date === date)?.caloriesOut ?? garminOut(energy.find((e) => e.date === date))}
-                        libraryDrag={libDrag}
-                        onDropLibrary={(date, slot, item) => {
-                            setLibDrag(null)
-                            void handleAdd(date, slot, item.id, false, date <= today)
-                        }}
-                        onAdd={(date, slot) => setPicker({ date, slot, eaten: date <= today })}
-                        onOpen={setDetail}
-                        onToggle={handleToggle}
-                        onRowMenu={openRowMenu}
-                        onSlotMenu={openSlotMenu}
-                        onReorder={handleReorder}
-                        events={events}
-                        onShowEvents={setEventsDate}
-                        onAwaySlot={(date, slot) => setPicker({ date, slot, eaten: false, away: true })}
-                    />
-                ) : (
-                <WeekView
-                    libraryDrag={libDrag}
-                    onDropLibrary={(date, slot, item) => {
-                        setLibDrag(null)
-                        void handleAdd(date, slot, item.id, false, date <= today)
-                    }}
-                    board={board}
-                    weekStart={range.start}
-                    selected={anchor}
-                    today={today}
-                    entries={entries}
-                    goalsFor={goalsFor}
-                    outFor={(date) => energy.find((e) => e.date === date)?.caloriesOut ?? null}
-                    garminOutFor={(date) => garminOut(energy.find((e) => e.date === date))}
-                    onSelect={setAnchor}
-                    // Days ahead are planned; today and before, what's added was eaten.
-                    onAdd={(date, slot) => setPicker({ date, slot, eaten: date <= today })}
-                    onOpen={setDetail}
-                    onToggle={handleToggle}
-                    onRowMenu={openRowMenu}
-                    onSlotMenu={openSlotMenu}
-                    onAwayDay={(date) => setPicker({ date, slot: 'breakfast', eaten: false, awayDay: true })}
-                    events={events}
-                    onShowEvents={setEventsDate}
-                    onAwaySlot={(date, slot) => setPicker({ date, slot, eaten: false, away: true })}
-                    onQuickAdd={setQuickDate}
-                    onBackFromAway={(date) => void handleBackFromAway(date)}
-                    onReorder={handleReorder}
-                    onClearDay={(date) => openClear({ type: 'day', date })}
-                    onSaveOut={saveOut}
-                />
                 )}
-                </div>
-                {board && (
-                    <ModuleAside>
-                    <PlannerLibrary<MealType, MealType>
-                        title="Meals"
-                        className="min-h-0 flex-1"
-                        items={libraryEntries}
-                        filters={[
-                            { value: 'all', label: 'All' },
-                            { value: 'breakfast', label: 'Breakfast' },
-                            { value: 'lunch', label: 'Lunch' },
-                            { value: 'dinner', label: 'Dinner' },
-                            { value: 'snack', label: 'Snack' },
-                        ]}
-                        target={shortDayLabel(anchor)}
-                        parts={[
-                            { value: 'breakfast', label: 'Breakfast' },
-                            { value: 'lunch', label: 'Lunch' },
-                            { value: 'dinner', label: 'Dinner' },
-                            { value: 'snack', label: 'Snack' },
-                        ]}
-                        part={libSlot}
-                        onPart={setLibSlot}
-                        onAdd={(item) => void handleAdd(anchor, libSlot, item.id, false, anchor <= today)}
-                        onOpen={(item) => setLibView(meals.find((m) => m._id === item.id) ?? null)}
-                        onDragStart={setLibDrag}
-                        onDragEnd={() => setLibDrag(null)}
-                    />
-                    </ModuleAside>
-                )}
-                </div>
-            )}
-
-            <LibraryMealDrawer
-                meal={libView}
-                target={`${shortDayLabel(anchor)} · ${CATEGORY[libSlot].label}`}
-                onClose={() => setLibView(null)}
-                onAdd={(m) => {
-                    void handleAdd(anchor, libSlot, m._id, false, anchor <= today)
-                    setLibView(null)
-                }}
-            />
+            </div>
 
             <MealEventsSheet
                 date={eventsDate}
@@ -821,7 +939,13 @@ export default function NutritionPlanner({
                 target={picker}
                 meals={meals}
                 entries={picker ? entries.filter((e) => e.date === picker.date) : []}
-                events={picker ? events.filter((ev) => picker.date >= ev.startDate && picker.date <= ev.endDate) : []}
+                events={
+                    picker
+                        ? events.filter(
+                              (ev) => picker.date >= ev.startDate && picker.date <= ev.endDate
+                          )
+                        : []
+                }
                 goalsFor={goalsFor}
                 onClose={() => setPicker(null)}
                 onAddMeal={(date, slot, id, eaten) => handleAdd(date, slot, id, false, eaten)}
@@ -839,7 +963,14 @@ export default function NutritionPlanner({
                 onAdd={handleQuickAdd}
             />
 
-            {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+            {menu && (
+                <ContextMenu
+                    x={menu.x}
+                    y={menu.y}
+                    items={menu.items}
+                    onClose={() => setMenu(null)}
+                />
+            )}
 
             <PlannedMealDrawer
                 entry={detailEntry}
@@ -877,9 +1008,12 @@ export default function NutritionPlanner({
                 message={
                     clipboard && (
                         <p className="text-sm text-neutral-600">
-                            Replace the planned <span className="font-semibold">{slotsLabel(clipboard.slots)}</span>{' '}
-                            for <span className="font-semibold">{formatWeekRange(range.start, range.end)}</span> with
-                            the plan copied from{' '}
+                            Replace the planned{' '}
+                            <span className="font-semibold">{slotsLabel(clipboard.slots)}</span> for{' '}
+                            <span className="font-semibold">
+                                {formatWeekRange(range.start, range.end)}
+                            </span>{' '}
+                            with the plan copied from{' '}
                             <span className="font-semibold">
                                 {formatWeekRange(clipboard.from, addDays(clipboard.from, 6))}
                             </span>
@@ -900,7 +1034,8 @@ export default function NutritionPlanner({
                         <>
                             Remove{' '}
                             <span className="font-semibold">
-                                {clearCount} {clearAll ? '' : 'planned '}meal{clearCount !== 1 ? 's' : ''}
+                                {clearCount} {clearAll ? '' : 'planned '}meal
+                                {clearCount !== 1 ? 's' : ''}
                             </span>{' '}
                             from <span className="font-semibold">{clearInfo.where}</span>?
                             {clearAll
@@ -909,15 +1044,17 @@ export default function NutritionPlanner({
                             {clearInfo.logged > 0 && (
                                 <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-neutral-700">
                                     <input
-                                        type="checkbox" className="checkbox"
+                                        type="checkbox"
+                                        className="checkbox"
                                         checked={clearAll}
                                         onChange={(e) => setClearAll(e.target.checked)}
                                     />
                                     <span>
                                         Also clear eaten and logged meals
                                         <span className="block text-xs text-neutral-500">
-                                            {clearInfo.logged} meal{clearInfo.logged !== 1 ? 's' : ''} you’ve
-                                            ticked off or logged. Away notes stay.
+                                            {clearInfo.logged} meal
+                                            {clearInfo.logged !== 1 ? 's' : ''} you’ve ticked off or
+                                            logged. Away notes stay.
                                         </span>
                                     </span>
                                 </label>
@@ -930,7 +1067,8 @@ export default function NutritionPlanner({
                 confirmLabel="Clear"
                 onConfirm={() => {
                     if (!clearTarget) return
-                    if (clearTarget.type === 'week') void clearDays(range.start, range.end, clearAll)
+                    if (clearTarget.type === 'week')
+                        void clearDays(range.start, range.end, clearAll)
                     else void clearDays(clearTarget.date, clearTarget.date, clearAll)
                     setClearTarget(null)
                 }}
@@ -963,14 +1101,11 @@ function NutritionWeekHero({
     onStep,
     onSelect,
     onPick,
-    onShop,
     board,
     average,
     menu,
     eyebrow,
 }: {
-    /** Opens Prep for the week's days still to come — none for a week that's over. */
-    onShop?: () => void
     /** The daily target, in words, for the line above the title. */
     eyebrow?: string
     /** The week's options: copy, paste, clear. */
@@ -1007,21 +1142,21 @@ function NutritionWeekHero({
     void facts
     return (
         <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:items-end sm:gap-x-8 sm:gap-y-4">
                 <div className="min-w-0">
-                    <Eyebrow>{[eyebrow, relativeWeekLabel(weekStart, mondayOf(today))].filter(Boolean).join(' · ')}</Eyebrow>
-                    <h1 className="mt-3 text-[36px] font-normal leading-[1.1] tracking-[-0.03em] sm:text-[48px]">{rangeLabel}</h1>
+                    {/* Phones get the short range so the arrows fit on the same row. */}
+                    <SectionTitle>
+                        <span className="sm:hidden">{rangeLabel}</span>
+                        <span className="hidden sm:inline">
+                            {formatWeekLong(weekStart, addDays(weekStart, 6))}
+                        </span>
+                    </SectionTitle>
+                    {eyebrow && <span className="sr-only">{eyebrow}</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {!isThisWeek && (
                         <BarButton onClick={() => onPick(today)} className="!border-neutral-300">
                             This week
-                        </BarButton>
-                    )}
-                    {onShop && (
-                        <BarButton onClick={onShop} className="!border-neutral-300">
-                            <i className="fa-solid fa-kitchen-set text-[12px]" aria-hidden />
-                            Prep this week
                         </BarButton>
                     )}
                     <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
@@ -1041,8 +1176,12 @@ function NutritionWeekHero({
                                 date={date}
                                 active={date === selected}
                                 isToday={date === today}
-                                dots={ready ? slotsIn(dayPlanned).map((s) => CATEGORY[s].solid) : []}
-                                allDone={ready && dayPlanned.length > 0 && dayPlanned.every(isEaten)}
+                                dots={
+                                    ready ? slotsIn(dayPlanned).map((s) => CATEGORY[s].solid) : []
+                                }
+                                allDone={
+                                    ready && dayPlanned.length > 0 && dayPlanned.every(isEaten)
+                                }
                                 onClick={() => onSelect(date)}
                             />
                         )
@@ -1076,8 +1215,6 @@ function WeekView({
     onReorder,
     onClearDay,
     onSaveOut,
-    libraryDrag,
-    onDropLibrary,
     events,
     onShowEvents,
     onAwaySlot,
@@ -1087,9 +1224,6 @@ function WeekView({
     onShowEvents: (date: string) => void
     onAwaySlot: (date: string, slot: MealType) => void
     /** Mark one slot away — from a calendar tag. */
-    /** A meal being dragged in from the library, for a slot to take. */
-    libraryDrag: LibraryDrag<MealType> | null
-    onDropLibrary: (date: string, slot: MealType, item: LibraryDrag<MealType>) => void
     /** Lay the seven days side by side across the screen, rather than stacked. */
     board: boolean
     weekStart: string
@@ -1128,10 +1262,16 @@ function WeekView({
         after: boolean
     } | null>(null)
 
-    const { sliderProps, dayClass, peeks } = useDaySlider(selected, (dir) => onSelect(addDays(selected, dir)), days)
+    const { sliderProps, dayClass, peeks } = useDaySlider(
+        selected,
+        (dir) => onSelect(addDays(selected, dir)),
+        days
+    )
 
     const slotItems = (date: string, slot: MealType) =>
-        entries.filter((e) => e.date === date && e.slot === slot && !e.extra).sort((a, b) => a.order - b.order)
+        entries
+            .filter((e) => e.date === date && e.slot === slot && !e.extra)
+            .sort((a, b) => a.order - b.order)
 
     function resetDrag() {
         setDragId(null)
@@ -1142,11 +1282,6 @@ function WeekView({
         const dragged = dragId ? entries.find((e) => e._id === dragId) : null
         const target = dropAt
         resetDrag()
-        // From the library: plan the meal where it was dropped.
-        if (!dragged && libraryDrag && target) {
-            onDropLibrary(target.date, target.slot, libraryDrag)
-            return
-        }
         if (!dragged || !target) return
 
         const display = slotItems(target.date, target.slot).map((e) => e._id)
@@ -1158,7 +1293,12 @@ function WeekView({
         }
         ids.splice(pos, 0, dragged._id)
 
-        if (dragged.date === target.date && dragged.slot === target.slot && ids.join() === display.join()) return
+        if (
+            dragged.date === target.date &&
+            dragged.slot === target.slot &&
+            ids.join() === display.join()
+        )
+            return
         onReorder(target.date, target.slot, ids)
     }
 
@@ -1188,13 +1328,15 @@ function WeekView({
                     onAwayDay={() => onAwayDay(date)}
                     onQuickAdd={() => onQuickAdd(date)}
                     onBackFromAway={() => onBackFromAway(date)}
-                    dragActive={dragId !== null || libraryDrag !== null}
+                    dragActive={dragId !== null}
                     draggedId={dragId}
                     dropForDay={dropAt && dropAt.date === date ? dropAt : null}
                     onEntryDragStart={setDragId}
                     onEntryDragEnd={resetDrag}
                     onTarget={(slot, refId, after) => setDropAt({ date, slot, refId, after })}
-                    onClearTarget={(slot) => setDropAt((d) => (d && d.date === date && d.slot === slot ? null : d))}
+                    onClearTarget={(slot) =>
+                        setDropAt((d) => (d && d.date === date && d.slot === slot ? null : d))
+                    }
                     onDropEntry={handleDrop}
                     onClear={() => onClearDay(date)}
                     onSaveOut={(v) => onSaveOut(date, v)}
@@ -1283,7 +1425,8 @@ function DayCard({
     const extras = entries.filter((e) => e.extra).sort((a, b) => a.order - b.order)
     const totals = dayTotals(entries, date, todayKey())
 
-    const slotItems = (slot: MealType) => planned.filter((e) => e.slot === slot).sort((a, b) => a.order - b.order)
+    const slotItems = (slot: MealType) =>
+        planned.filter((e) => e.slot === slot).sort((a, b) => a.order - b.order)
     // What's drawn in a slot: covered away notes are left to the event tag.
     const shownItems = (slot: MealType) => slotItems(slot).filter((e) => !coveredAway(e, events))
 
@@ -1293,14 +1436,23 @@ function DayCard({
     const canClear = entries.some(anyMeal)
     // Every slot marked away: the day is off the plan, and out of the numbers.
     // (Away for calendar events is shown as tags on empty slots instead.)
-    const awayAllDay = MEAL_TYPES.every((s) => planned.some((e) => e.slot === s && e.away && !coveredAway(e, events)))
+    const awayAllDay = MEAL_TYPES.every((s) =>
+        planned.some((e) => e.slot === s && e.away && !coveredAway(e, events))
+    )
     const awayName = awayAllDay ? (planned.find((e) => e.away)?.name ?? 'Away') : null
     const dayMenu: MenuEntry[] = [
         awayAllDay
-            ? { label: 'Not away after all', icon: 'fa-solid fa-rotate-left', onClick: onBackFromAway }
+            ? {
+                  label: 'Not away after all',
+                  icon: 'fa-solid fa-rotate-left',
+                  onClick: onBackFromAway,
+              }
             : { label: 'Away all day…', icon: 'fa-regular fa-calendar', onClick: onAwayDay },
         ...(canClear
-            ? ['divider' as const, { label: 'Clear day', icon: 'fa-solid fa-broom', danger: true, onClick: onClear }]
+            ? [
+                  'divider' as const,
+                  { label: 'Clear day', icon: 'fa-solid fa-broom', danger: true, onClick: onClear },
+              ]
             : []),
     ]
     const titleRow = (
@@ -1328,7 +1480,12 @@ function DayCard({
     )
 
     return (
-        <DayCardShell id={dayCardId('meals', date)} isToday={isToday} compact={compact} className={className}>
+        <DayCardShell
+            id={dayCardId('meals', date)}
+            isToday={isToday}
+            compact={compact}
+            className={className}
+        >
             <header className="flex flex-col gap-3">
                 {titleRow}
                 {/* What's on the calendar over meal times — a heads-up whether or not a meal is planned. */}
@@ -1354,8 +1511,12 @@ function DayCard({
                         <i className="fa-regular fa-calendar text-sm" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-neutral-900">{awayName}</span>
-                        <span className="block truncate text-[13px] text-neutral-500">No meals planned here</span>
+                        <span className="block truncate text-sm font-medium text-neutral-900">
+                            {awayName}
+                        </span>
+                        <span className="block truncate text-[13px] text-neutral-500">
+                            No meals planned here
+                        </span>
                     </span>
                     {!compact && (
                         <button
@@ -1389,10 +1550,16 @@ function DayCard({
                             onClearTarget={() => onClearTarget(slot)}
                             onDropEntry={onDropEntry}
                             tag={
-                                slot === 'snack' || shownItems(slot).some((e) => e.away) || clashIgnored(slotItems(slot)) ? null : (
+                                slot === 'snack' ||
+                                shownItems(slot).some((e) => e.away) ||
+                                clashIgnored(slotItems(slot)) ? null : (
                                     <SlotEventTag
                                         events={eventsInMealSlot(events, date, slot)}
-                                        plannedHere={shownItems(slot).filter((e) => !e.away && e.status === 'planned').length}
+                                        plannedHere={
+                                            shownItems(slot).filter(
+                                                (e) => !e.away && e.status === 'planned'
+                                            ).length
+                                        }
                                         slot={slot}
                                         away={slotItems(slot).some((e) => e.away)}
                                         onAway={() => onAwaySlot(slot)}
@@ -1471,7 +1638,12 @@ function SlotSection({
     return (
         <PlanSlot
             compact={compact}
-            marker={<span className={`h-2 w-2 shrink-0 rounded-full ${meta.solid}`} aria-hidden="true" />}
+            marker={
+                <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${meta.solid}`}
+                    aria-hidden="true"
+                />
+            }
             label={meta.label}
             empty={entries.length === 0}
             onAdd={onAdd}
@@ -1529,7 +1701,13 @@ function ExtrasSection({
                 <span className="h-2 w-2 shrink-0 rounded-full bg-neutral-300" aria-hidden="true" />
                 <span className="text-[13px] font-medium text-neutral-500">Also ate</span>
             </span>
-            <ul className={compact ? 'flex flex-col gap-1.5' : 'grid gap-2 sm:grid-cols-2 2xl:grid-cols-3'}>
+            <ul
+                className={
+                    compact
+                        ? 'flex flex-col gap-1.5'
+                        : 'grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3'
+                }
+            >
                 {entries.map((e) => (
                     <PlannedRow key={e._id} compact={compact} entry={e} onOpen={() => onOpen(e)} />
                 ))}
@@ -1615,7 +1793,11 @@ function PlannedRow({
         <PlanRow
             compact={compact}
             bar={entry.extra || entry.away ? 'bg-neutral-300' : CATEGORY[entry.slot].solid}
-            tint={entry.extra || entry.away || done || skipped ? 'bg-neutral-50' : CATEGORY[entry.slot].tile}
+            tint={
+                entry.extra || entry.away || done || skipped
+                    ? 'bg-neutral-50'
+                    : CATEGORY[entry.slot].tile
+            }
             title={entry.name}
             titleTone={(done && !entry.extra) || skipped ? 'text-neutral-500' : 'text-neutral-900'}
             meta={plannedMeta(entry)}
@@ -1699,7 +1881,11 @@ function DayEnergy({
                             Balance{' '}
                             <span
                                 className={`font-semibold tabular-nums ${
-                                    net < 0 ? 'text-emerald-700' : net > 0 ? 'text-amber-700' : 'text-neutral-900'
+                                    net < 0
+                                        ? 'text-emerald-700'
+                                        : net > 0
+                                          ? 'text-amber-700'
+                                          : 'text-neutral-900'
                                 }`}
                             >
                                 {signedKcal(net)}
@@ -1815,7 +2001,8 @@ function OutField({
                 onKeyDown={(e) => {
                     if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
                 }}
-                className="text-right tabular-nums" wrapperClassName="w-full"
+                className="text-right tabular-nums"
+                wrapperClassName="w-full"
             />
             <span
                 className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-neutral-500"
@@ -1868,11 +2055,21 @@ function PlannedMealDrawer({
         !e.extra &&
         !done &&
         (skipped ? (
-            <Button variant="ghost" icon="fa-solid fa-rotate-left" onClick={() => onSkip(e)}>
+            <Button
+                variant="ghost"
+                icon="fa-solid fa-rotate-left"
+                onClick={() => onSkip(e)}
+                className="flex-auto max-sm:px-2 sm:flex-none"
+            >
                 Not skipped
             </Button>
         ) : (
-            <Button variant="ghost" icon="fa-solid fa-xmark" onClick={() => onSkip(e)}>
+            <Button
+                variant="ghost"
+                icon="fa-solid fa-xmark"
+                onClick={() => onSkip(e)}
+                className="flex-auto max-sm:px-2 sm:flex-none"
+            >
                 Skipped
             </Button>
         ))
@@ -1885,12 +2082,23 @@ function PlannedMealDrawer({
             title={e?.name ?? 'Meal'}
             footer={
                 e && (
-                    <div className="flex w-full flex-wrap items-center justify-end gap-3">
-                        <div className="mr-auto flex items-center gap-1">
-                            <Button variant="ghost" icon="fa-solid fa-trash-can" onClick={() => onRemove(e._id)}>
+                    // Phones: the main action full width on top, the rest sharing a row below.
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:justify-end sm:gap-3">
+                        <div className="contents sm:mr-auto sm:flex sm:items-center sm:gap-1">
+                            <Button
+                                variant="ghost"
+                                icon="fa-solid fa-trash-can"
+                                onClick={() => onRemove(e._id)}
+                                className="flex-auto max-sm:px-2 sm:flex-none"
+                            >
                                 Remove
                             </Button>
-                            <Button variant="ghost" icon="fa-solid fa-copy" onClick={() => onCopy(e)}>
+                            <Button
+                                variant="ghost"
+                                icon="fa-solid fa-copy"
+                                onClick={() => onCopy(e)}
+                                className="flex-auto max-sm:px-2 sm:flex-none"
+                            >
                                 Copy
                             </Button>
                         </div>
@@ -1898,11 +2106,20 @@ function PlannedMealDrawer({
                         {!isAwayNote(e) &&
                             !e.extra &&
                             (done ? (
-                                <Button variant="ghost" icon="fa-solid fa-rotate-left" onClick={() => onToggle(e)}>
+                                <Button
+                                    variant="ghost"
+                                    icon="fa-solid fa-rotate-left"
+                                    onClick={() => onToggle(e)}
+                                    className="order-first w-full sm:order-none sm:w-auto"
+                                >
                                     Mark as not eaten
                                 </Button>
                             ) : (
-                                <Button icon="fa-solid fa-check" onClick={() => onToggle(e)}>
+                                <Button
+                                    icon="fa-solid fa-check"
+                                    onClick={() => onToggle(e)}
+                                    className="order-first w-full sm:order-none sm:w-auto"
+                                >
                                     Mark as eaten
                                 </Button>
                             ))}
@@ -1915,28 +2132,45 @@ function PlannedMealDrawer({
                     <PlannedContext entry={e} />
                     {isAwayNote(e) ? (
                         <NoteBlock icon="fa-regular fa-calendar" title="Away">
-                            No {CATEGORY[e.slot].label.toLowerCase()} here. It doesn’t count towards the day’s numbers,
-                            and the day’s aim is shared over the other slots. Add a meal to the slot and this note goes.
+                            No {CATEGORY[e.slot].label.toLowerCase()} here. It doesn’t count towards
+                            the day’s numbers, and the day’s aim is shared over the other slots. Add
+                            a meal to the slot and this note goes.
                         </NoteBlock>
                     ) : (
-                    <>
-                    <StatStrip
-                        stats={[
-                            { icon: 'fa-solid fa-fire', label: 'Calories', value: `${kcal(e.macros.calories)} kcal` },
-                            { icon: 'fa-solid fa-drumstick-bite', label: 'Protein', value: `${fmt(e.macros.protein)} g` },
-                            { icon: 'fa-solid fa-wheat-awn', label: 'Carbs', value: `${fmt(e.macros.carbs)} g` },
-                            { icon: 'fa-solid fa-droplet', label: 'Fat', value: `${fmt(e.macros.fat)} g` },
-                        ]}
-                    />
-                    <div className="flex flex-col gap-2">
-                        <MacroBar macros={e.macros} thick />
-                        <MacroLegend macros={e.macros} />
-                    </div>
-                    </>
+                        <>
+                            <StatStrip
+                                stats={[
+                                    {
+                                        icon: 'fa-solid fa-fire',
+                                        label: 'Calories',
+                                        value: `${kcal(e.macros.calories)} kcal`,
+                                    },
+                                    {
+                                        icon: 'fa-solid fa-drumstick-bite',
+                                        label: 'Protein',
+                                        value: `${fmt(e.macros.protein)} g`,
+                                    },
+                                    {
+                                        icon: 'fa-solid fa-wheat-awn',
+                                        label: 'Carbs',
+                                        value: `${fmt(e.macros.carbs)} g`,
+                                    },
+                                    {
+                                        icon: 'fa-solid fa-droplet',
+                                        label: 'Fat',
+                                        value: `${fmt(e.macros.fat)} g`,
+                                    },
+                                ]}
+                            />
+                            <div className="flex flex-col gap-2">
+                                <MacroBar macros={e.macros} thick />
+                                <MacroLegend macros={e.macros} />
+                            </div>
+                        </>
                     )}
-                    {!isAwayNote(e) && (viewMeal?.batchOf ?? 0) > 1 && (viewMeal?.box?.length ?? 0) > 0 && (
-                        <BoxParts parts={viewMeal!.box!} />
-                    )}
+                    {!isAwayNote(e) &&
+                        (viewMeal?.batchOf ?? 0) > 1 &&
+                        (viewMeal?.box?.length ?? 0) > 0 && <BoxParts parts={viewMeal!.box!} />}
                     {viewMeal?.notes && (
                         <NoteBlock icon="fa-regular fa-note-sticky" title="Notes">
                             {viewMeal.notes}
@@ -1960,7 +2194,9 @@ function PlannedContext({ entry }: { entry: MealPlanEntry }) {
     const skipped = isSkipped(entry)
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${c.tile} ${c.text}`}>
+            <span
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${c.tile} ${c.text}`}
+            >
                 <i className={`${c.icon} text-[11px]`} aria-hidden="true" />
                 {c.label}
             </span>
@@ -1989,55 +2225,8 @@ function PlannedContext({ entry }: { entry: MealPlanEntry }) {
 
 // ─── AdminLife 3: the week as a grid ──────────────────────────────────────────
 
-/** A library meal's details, opened from the side bar, with Add to the day and slot picked there. */
-function LibraryMealDrawer({
-    meal,
-    target,
-    onClose,
-    onAdd,
-}: {
-    meal: Meal | null
-    target: string
-    onClose: () => void
-    onAdd: (meal: Meal) => void
-}) {
-    // Keep the last meal while the drawer slides closed.
-    const [shown, setShown] = useState<Meal | null>(meal)
-    useEffect(() => {
-        if (meal) setShown(meal)
-    }, [meal])
-    return (
-        <Drawer
-            open={!!meal}
-            onClose={onClose}
-            size="xl"
-            title={shown?.name ?? 'Meal'}
-            footer={
-                shown && (
-                    <div className="flex w-full items-center justify-end gap-2 sm:gap-3">
-                        <Button variant="ghost" onClick={onClose}>
-                            Close
-                        </Button>
-                        <Button icon="fa-solid fa-plus" onClick={() => onAdd(shown)}>
-                            Add to {target}
-                        </Button>
-                    </div>
-                )
-            }
-        >
-            {shown && <MealDetail meal={shown} />}
-        </Drawer>
-    )
-}
-
 /** The grid's rows, in the order a day is eaten. */
 const GRID_SLOTS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack']
-const SLOT_TINT: Record<MealType, { planned: string; eaten: string }> = {
-    breakfast: { planned: 'bg-meal-breakfast', eaten: 'bg-meal-breakfast-eaten' },
-    lunch: { planned: 'bg-meal-lunch', eaten: 'bg-meal-lunch-eaten' },
-    snack: { planned: 'bg-meal-snack', eaten: 'bg-meal-snack-eaten' },
-    dinner: { planned: 'bg-meal-dinner', eaten: 'bg-meal-dinner-eaten' },
-}
 
 type WeekDayNumbers = { totals: ReturnType<typeof dayTotals>; goals: MacroGoals | null }
 
@@ -2057,14 +2246,26 @@ function WeekFigures({
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const full = weekDays.filter((d) => d.totals.plan.calories > 0)
-    const avgKcal = full.length ? full.reduce((s, d) => s + d.totals.plan.calories, 0) / full.length : null
-    const avgProtein = full.length ? full.reduce((s, d) => s + d.totals.plan.protein, 0) / full.length : null
+    const avgKcal = full.length
+        ? full.reduce((s, d) => s + d.totals.plan.calories, 0) / full.length
+        : null
+    const avgProtein = full.length
+        ? full.reduce((s, d) => s + d.totals.plan.protein, 0) / full.length
+        : null
     const target = weekDays.find((d) => d.goals?.calories)?.goals
     const filled = days.reduce(
-        (n, date) => n + GRID_SLOTS.filter((slot) => entries.some((e) => e.date === date && e.slot === slot && !e.extra)).length,
+        (n, date) =>
+            n +
+            GRID_SLOTS.filter((slot) =>
+                entries.some((e) => e.date === date && e.slot === slot && !e.extra)
+            ).length,
         0
     )
-    const firstOpen = days.flatMap((date) => GRID_SLOTS.filter((slot) => !entries.some((e) => e.date === date && e.slot === slot)).map((slot) => ({ date, slot })))[0]
+    const firstOpen = days.flatMap((date) =>
+        GRID_SLOTS.filter((slot) => !entries.some((e) => e.date === date && e.slot === slot)).map(
+            (slot) => ({ date, slot })
+        )
+    )[0]
     let balance = 0
     let balanceDays = 0
     days.forEach((date, i) => {
@@ -2083,7 +2284,9 @@ function WeekFigures({
                     label: 'Average planned',
                     value: avgKcal !== null ? kcal(avgKcal) : '—',
                     unit: 'kcal',
-                    note: target?.calories ? `${full.length} day${full.length === 1 ? '' : 's'}, target ${kcal(target.calories)}` : `${full.length} days`,
+                    note: target?.calories
+                        ? `${full.length} day${full.length === 1 ? '' : 's'}, target ${kcal(target.calories)}`
+                        : `${full.length} days`,
                 },
                 {
                     label: 'Average protein',
@@ -2102,72 +2305,265 @@ function WeekFigures({
                     label: 'Meals planned',
                     value: String(filled),
                     unit: `of ${days.length * GRID_SLOTS.length}`,
-                    note: firstOpen ? `${shortDayLabel(firstOpen.date)} ${CATEGORY[firstOpen.slot].label.toLowerCase()} is open` : 'Every meal planned',
+                    note: firstOpen
+                        ? `${shortDayLabel(firstOpen.date)} ${CATEGORY[firstOpen.slot].label.toLowerCase()} is open`
+                        : 'Every meal planned',
                 },
                 {
                     label: 'Week balance',
-                    value: balanceDays ? `${balance > 0 ? '+' : '−'}${kcal(Math.abs(balance))}` : '—',
+                    value: balanceDays
+                        ? `${balance > 0 ? '+' : '−'}${kcal(Math.abs(balance))}`
+                        : '—',
                     unit: balanceDays ? 'kcal' : undefined,
-                    note: balanceDays ? `${balanceDays} day${balanceDays === 1 ? '' : 's'} so far, about ${(Math.abs(balance) / 7700).toFixed(1)} kg` : 'Needs calories out',
+                    note: balanceDays
+                        ? `${balanceDays} day${balanceDays === 1 ? '' : 's'} so far, about ${(Math.abs(balance) / 7700).toFixed(1)} kg`
+                        : 'Needs calories out',
                 },
             ]}
         />
     )
 }
 
-/** One meal on the grid: its category's tint (lighter once eaten), name, kcal and protein, and the eaten mark. */
-function MealTile({
+// ─── AdminLife 3.0: next meal, today's figures, day panels ───────────────────
+
+/** Each meal of the day's colour, as the boards draw it. */
+const MEAL_HEX: Record<MealType, string> = {
+    breakfast: '#CDB57A',
+    lunch: '#B5A08C',
+    snack: '#A9AA82',
+    dinner: '#BE8F78',
+}
+/** Meals in the order they're eaten through a day. */
+const DAY_ORDER: MealType[] = ['breakfast', 'lunch', 'snack', 'dinner']
+const byDayOrder = (a: MealPlanEntry, b: MealPlanEntry) =>
+    DAY_ORDER.indexOf(a.slot) - DAY_ORDER.indexOf(b.slot) ||
+    Number(a.extra) - Number(b.extra) ||
+    a.order - b.order
+/** How the planner lists a day's meals: the three main meals, then snacks. */
+const PLANNER_ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack']
+const byPlannerOrder = (a: MealPlanEntry, b: MealPlanEntry) =>
+    PLANNER_ORDER.indexOf(a.slot) - PLANNER_ORDER.indexOf(b.slot) ||
+    Number(a.extra) - Number(b.extra) ||
+    a.order - b.order
+
+/** What's next to eat: today's first planned meal, else tomorrow's. */
+function nextMeal(
+    entries: MealPlanEntry[],
+    today: string
+): { entry: MealPlanEntry; then: MealPlanEntry | null; tomorrow: boolean } | null {
+    for (const [date, tomorrow] of [
+        [today, false],
+        [addDays(today, 1), true],
+    ] as const) {
+        const open = entries
+            .filter((e) => e.date === date && e.status === 'planned' && !e.away)
+            .sort(byDayOrder)
+        if (open.length) return { entry: open[0], then: open[1] ?? null, tomorrow }
+    }
+    return null
+}
+
+function NextMealBlock({
+    entries,
+    today,
+    onToggle,
+    onOpen,
+    onAdd,
+}: {
+    entries: MealPlanEntry[]
+    today: string
+    onToggle: (entry: MealPlanEntry) => void
+    onOpen: (entry: MealPlanEntry) => void
+    onAdd: () => void
+}) {
+    const next = nextMeal(entries, today)
+    if (!next)
+        return (
+            <NextBlock
+                label="Next"
+                title="Nothing planned"
+                body="Add a meal to today or tomorrow and it shows here, ready to tick off."
+                actions={
+                    <NextAction primary onClick={onAdd}>
+                        Add meal
+                    </NextAction>
+                }
+            />
+        )
+    const { entry, then, tomorrow } = next
+    return (
+        <NextBlock
+            label={
+                tomorrow
+                    ? `Tomorrow · ${CATEGORY[entry.slot].label}`
+                    : `Next · ${CATEGORY[entry.slot].label}`
+            }
+            meta={`${kcal(entry.macros.calories)} kcal · ${fmt(Math.round(entry.macros.protein))} g protein`}
+            title={entry.name}
+            body={
+                then
+                    ? `Then ${then.name.charAt(0).toLowerCase()}${then.name.slice(1)}${then.slot !== entry.slot ? ` at ${CATEGORY[then.slot].label.toLowerCase()}` : ''}.`
+                    : undefined
+            }
+            actions={
+                <>
+                    {!tomorrow && (
+                        <NextAction primary onClick={() => onToggle(entry)}>
+                            Mark eaten
+                        </NextAction>
+                    )}
+                    <NextAction primary={tomorrow} onClick={() => onOpen(entry)}>
+                        Details
+                    </NextAction>
+                </>
+            }
+        />
+    )
+}
+
+/** Today against its target: calories, protein, carbs, fat, each with a bar. */
+function TodayFigures({ day, cols = 2 }: { day: WeekDayNumbers | undefined; cols?: 2 | 4 }) {
+    if (!day) return null
+    const t = day.totals.plan
+    const g = day.goals
+    const row = (
+        label: string,
+        v: number,
+        goal: number | undefined,
+        unit: string,
+        color: string
+    ): Figure => ({
+        label,
+        value: unit === 'kcal' ? kcal(v) : fmt(Math.round(v)),
+        unit: goal ? `of ${unit === 'kcal' ? kcal(goal) : fmt(goal)} ${unit}` : unit,
+        ...(goal ? { pct: Math.min(100, (v / goal) * 100), color } : {}),
+    })
+    return (
+        <FigureStrip
+            cols={cols}
+            figures={[
+                row('Calories today', t.calories, g?.calories, 'kcal', '#8A6440'),
+                row('Protein', t.protein, g?.protein, 'g', '#56698C'),
+                row('Carbs', t.carbs, g?.carbs, 'g', '#CDB57A'),
+                row('Fat', t.fat, g?.fat, 'g', '#BE8F78'),
+            ]}
+        />
+    )
+}
+
+/** A day's planned calories by meal, against its target, for the load bar. */
+function mealLoad(
+    items: MealPlanEntry[],
+    goal: number | undefined
+): { color: string; pct: number }[] {
+    const live = items.filter((e) => !e.away && !isSkipped(e))
+    const total =
+        Math.max(
+            goal ?? 0,
+            live.reduce((n, e) => n + e.macros.calories, 0)
+        ) || 1
+    return live.map((e) => ({ color: MEAL_HEX[e.slot], pct: (e.macros.calories / total) * 100 }))
+}
+
+/**
+ * One meal as its own card, styled like the fitness planner's session card:
+ * the name, its kcal, then the eaten tick —
+ * on today and days gone only; days ahead are just the plan.
+ */
+function MealCard({
     entry,
+    canTick,
+    clash,
     dragging,
+    dropBefore,
     onOpen,
     onToggle,
-    onContextMenu,
+    onRowMenu,
     onDragStart,
     onDragEnd,
 }: {
     entry: MealPlanEntry
+    canTick: boolean
+    clash: boolean
     dragging: boolean
-    onOpen: () => void
-    onToggle: () => void
-    onContextMenu: (ev: MouseEvent) => void
-    onDragStart: () => void
+    dropBefore: boolean
+    onOpen: (entry: MealPlanEntry) => void
+    onToggle: (entry: MealPlanEntry) => void
+    onRowMenu: (ev: { clientX: number; clientY: number }, entry: MealPlanEntry) => void
+    onDragStart: (id: string) => void
     onDragEnd: () => void
 }) {
     const eaten = isEaten(entry)
     const skipped = isSkipped(entry)
     const away = isAwayNote(entry)
-    const bg = away || entry.extra ? 'bg-neutral-100' : skipped ? 'bg-tint-skipped' : eaten ? SLOT_TINT[entry.slot].eaten : SLOT_TINT[entry.slot].planned
+    const tick = canTick && !away && !skipped
+    const muted = eaten || skipped || away
     return (
         <div
             draggable={!away}
             onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData('text/plain', entry._id)
-                onDragStart()
+                onDragStart(entry._id)
             }}
             onDragEnd={onDragEnd}
-            onContextMenu={onContextMenu}
-            className={`relative ${bg} ${skipped || away ? 'text-neutral-600' : 'text-neutral-900'} ${dragging ? 'opacity-40' : ''}`}
+            onContextMenu={(ev) => {
+                ev.preventDefault()
+                ev.stopPropagation()
+                onRowMenu(ev, entry)
+            }}
+            data-meal-tile={entry._id}
+            className={`relative bg-white ${away ? '' : 'cursor-grab active:cursor-grabbing'} ${dragging ? 'opacity-40' : ''} ${muted ? 'text-neutral-600' : ''}`}
+            style={{
+                boxShadow: `inset 3px 0 0 ${skipped || away ? '#dce3de' : MEAL_HEX[entry.slot]}`,
+            }}
         >
-            <button type="button" onClick={onOpen} className="flex w-full flex-col gap-1 px-2 pb-2.5 pt-2 text-left text-[14px] leading-[1.25]">
-                <span className={`line-clamp-2 font-medium ${skipped ? 'line-through' : ''}`}>{entry.name}</span>
-                <span className="block truncate pr-5 text-[12px]">{away ? 'Away' : skipped ? 'Skipped' : `${kcal(entry.macros.calories)} kcal · ${fmt(Math.round(entry.macros.protein))} g`}</span>
+            {dropBefore && (
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 -top-1 z-10 h-0.5 bg-neutral-900"
+                />
+            )}
+            <button
+                type="button"
+                onClick={() => onOpen(entry)}
+                title={entry.name}
+                className="flex w-full flex-col py-2.5 pl-3 pr-2.5 text-left"
+            >
+                <span
+                    className={`font-medium leading-[1.25] [overflow-wrap:anywhere] ${tick ? 'pr-5' : ''} ${skipped || eaten ? 'line-through decoration-neutral-400' : ''}`}
+                >
+                    {entry.name}
+                </span>
+                <span className="mt-1 text-[12px] text-neutral-600">
+                    {away
+                        ? 'Away'
+                        : skipped
+                          ? 'Skipped'
+                          : [entry.extra && 'Extra', `${kcal(entry.macros.calories)} kcal`]
+                                .filter(Boolean)
+                                .join(' · ')}
+                </span>
+                {clash && (
+                    <span className="mt-2 self-start">
+                        <Tag tone="clash">Clash</Tag>
+                    </span>
+                )}
             </button>
-            {!away && !skipped && (
+            {tick && (
                 <button
                     type="button"
-                    onClick={onToggle}
-                    aria-label={eaten ? `Mark ${entry.name} as not eaten` : `Mark ${entry.name} as eaten`}
+                    onClick={() => onToggle(entry)}
+                    aria-label={
+                        eaten ? `Mark ${entry.name} as not eaten` : `Mark ${entry.name} as eaten`
+                    }
                     title={eaten ? 'Eaten' : 'Mark as eaten'}
-                    className="absolute bottom-2 right-2 grid h-4 w-4 place-items-center"
+                    className="absolute bottom-1.5 right-1.5 grid h-6 w-6 place-items-center"
                 >
                     {eaten ? (
-                        <svg role="img" aria-label="Eaten" width="14" height="14" viewBox="0 0 16 16">
-                            <rect width="16" height="16" fill="#111111" />
-                            <path d="m4 8.3 2.6 2.6L12 5.6" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                        <DoneTick size={16} />
                     ) : (
-                        <span className="block h-3.5 w-3.5 border border-neutral-900/40 hover:border-neutral-900" />
+                        <span className="block h-4 w-4 bg-white shadow-[inset_0_0_0_1px_#9e9e9e] hover:shadow-[inset_0_0_0_1px_#111111]" />
                     )}
                 </button>
             )}
@@ -2175,259 +2571,209 @@ function MealTile({
     )
 }
 
-/** The week as one grid: meals down the side, days across, and each day's totals underneath. */
-function MealGrid({
+/**
+ * The week as seven day panels, matching the fitness planner: date, a load
+ * bar split by meal, then each meal's title with its cards under it, and Add. Drag a
+ * card to another day or before another meal.
+ */
+function MealDayPanels({
     weekStart,
     today,
     entries,
     weekDays,
-    outFor,
-    libraryDrag,
-    onDropLibrary,
+    events,
     onAdd,
     onOpen,
     onToggle,
     onRowMenu,
-    onSlotMenu,
     onReorder,
-    events,
-    onShowEvents,
-    onAwaySlot,
 }: {
-    /** The week's calendar events, shown against meal times. */
-    events: Event[]
-    onShowEvents: (date: string) => void
-    onAwaySlot: (date: string, slot: MealType) => void
     weekStart: string
     today: string
     entries: MealPlanEntry[]
     weekDays: WeekDayNumbers[]
-    outFor: (date: string) => number | null
-    libraryDrag: LibraryDrag<MealType> | null
-    onDropLibrary: (date: string, slot: MealType, item: LibraryDrag<MealType>) => void
+    events: Event[]
     onAdd: (date: string, slot: MealType) => void
     onOpen: (entry: MealPlanEntry) => void
     onToggle: (entry: MealPlanEntry) => void
     onRowMenu: (ev: { clientX: number; clientY: number }, entry: MealPlanEntry) => void
-    onSlotMenu: (ev: { clientX: number; clientY: number }, date: string, slot: MealType) => void
     onReorder: (date: string, slot: MealType, ids: string[]) => void
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const [dragId, setDragId] = useState<string | null>(null)
-    const [dropAt, setDropAt] = useState<{ date: string; slot: MealType } | null>(null)
-    const dragging = dragId !== null || libraryDrag !== null
-    const hasExtras = entries.some((e) => e.extra)
-    const rows: { key: string; label: string; slot: MealType; extra: boolean }[] = [
-        ...GRID_SLOTS.map((slot) => ({ key: slot, label: CATEGORY[slot].label, slot, extra: false })),
-        ...(hasExtras ? [{ key: 'extras', label: 'Extras', slot: 'snack' as MealType, extra: true }] : []),
-    ]
-    const slotEntries = (date: string, slot: MealType, extra: boolean) =>
-        entries.filter((e) => e.date === date && (extra ? e.extra : !e.extra && e.slot === slot)).sort((a, b) => a.order - b.order)
-    // What's drawn in a cell: covered away notes are left to the event tag.
-    const cellItems = (date: string, slot: MealType, extra: boolean) =>
-        slotEntries(date, slot, extra).filter((e) => !coveredAway(e, events))
+    const [dropAt, setDropAt] = useState<{ date: string; refId: string | null } | null>(null)
+    const dragging = dragId !== null
+
+    const dayItems = (date: string) =>
+        entries.filter((e) => e.date === date && !coveredAway(e, events)).sort(byPlannerOrder)
+    const slotItems = (date: string, slot: MealType) =>
+        entries
+            .filter((e) => e.date === date && e.slot === slot && !e.extra)
+            .sort((a, b) => a.order - b.order)
+    const clashOn = (e: MealPlanEntry) =>
+        !e.away &&
+        !e.extra &&
+        e.status === 'planned' &&
+        !e.ignoreClash &&
+        eventsInMealSlot(events, e.date, e.slot).length > 0
+
+    function refIdForY(panel: HTMLElement, clientY: number): string | null {
+        for (const tile of Array.from(panel.querySelectorAll<HTMLElement>('[data-meal-tile]'))) {
+            const id = tile.getAttribute('data-meal-tile')
+            if (id === dragId) continue
+            const rect = tile.getBoundingClientRect()
+            if (clientY < rect.top + rect.height / 2) return id
+        }
+        return null
+    }
+
+    /** The meal a drop lands in: the card it goes above, else the dragged meal's own. */
+    function targetSlot(date: string, refId: string | null, fallback: MealType): MealType {
+        const ref = refId ? dayItems(date).find((e) => e._id === refId) : null
+        return ref && !ref.extra ? ref.slot : fallback
+    }
 
     function drop() {
         const target = dropAt
         const dragged = dragId ? entries.find((e) => e._id === dragId) : null
         setDragId(null)
         setDropAt(null)
-        if (!target) return
-        if (!dragged && libraryDrag) return onDropLibrary(target.date, target.slot, libraryDrag)
-        if (!dragged || (dragged.date === target.date && dragged.slot === target.slot)) return
-        const ids = cellItems(target.date, target.slot, false).map((e) => e._id)
-        onReorder(target.date, target.slot, [...ids, dragged._id])
+        if (!target || !dragged) return
+        const slot = targetSlot(target.date, target.refId, dragged.slot)
+        const ids = slotItems(target.date, slot)
+            .map((e) => e._id)
+            .filter((id) => id !== dragged._id)
+        const at = target.refId ? ids.indexOf(target.refId) : -1
+        ids.splice(at === -1 ? ids.length : at, 0, dragged._id)
+        onReorder(target.date, slot, ids)
     }
 
-    const SHORT = (n: number, goal?: number) => !!goal && n < goal * 0.9
-    const totalRows = [
-        {
-            label: 'Planned in',
-            cell: (i: number) => {
-                const v = weekDays[i].totals.plan.calories
-                const g = weekDays[i].goals?.calories
-                return { text: v > 0 ? kcal(v) : '—', pct: g ? (v / g) * 100 : 0, color: '#8a6440', bold: v > 0 && SHORT(v, g) }
-            },
-        },
-        {
-            label: 'Protein',
-            cell: (i: number) => {
-                const v = weekDays[i].totals.plan.protein
-                const g = weekDays[i].goals?.protein
-                return { text: v > 0 ? `${fmt(Math.round(v))} g` : '—', pct: g ? (v / g) * 100 : 0, color: '#b08a5e', bold: v > 0 && SHORT(v, g) }
-            },
-        },
-    ]
-
     return (
-        <div className="overflow-x-auto">
-            <div role="table" aria-label="Meal plan" className="min-w-[880px]">
-                <div role="row" className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-neutral-900">
-                    <span role="columnheader" className="self-center py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                        Meal
-                    </span>
-                    {days.map((date) => {
-                        const isToday = date === today
-                        const d = new Date(`${date}T00:00:00`)
-                        return (
-                            <span role="columnheader" key={date} className={`px-2.5 py-3 font-normal ${isToday ? 'bg-neutral-900 text-white' : ''}`}>
-                                <span className="flex items-baseline justify-between">
-                                    <span className="text-[11px] font-medium uppercase tracking-[0.12em]">
-                                        {d.toLocaleDateString('en-GB', { weekday: 'short' })}
-                                    </span>
-                                    {isToday && <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-neutral-300">Today</span>}
-                                </span>
-                                <span className="mt-0.5 block text-[26px] leading-none tracking-[-0.03em]">{d.getDate()}</span>
-                            </span>
-                        )
-                    })}
-                </div>
-                {weekDays.some((d) => d.goals?.calories) && (
-                    <div role="row" className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-hairline bg-neutral-50">
-                        <span role="rowheader" className="self-center py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                            Target
-                        </span>
-                        {days.map((date, i) => {
-                            const g = weekDays[i].goals
-                            const parts = [
-                                g?.protein ? `P ${fmt(g.protein)}` : null,
-                                g?.carbs ? `C ${fmt(g.carbs)}` : null,
-                                g?.fat ? `F ${fmt(g.fat)}` : null,
-                            ].filter((p): p is string => !!p)
-                            return (
-                                <span role="cell" key={date} className="border-l border-[#eeeeee] px-2.5 py-3">
-                                    <span className="block text-[16px] tracking-[-0.015em] tabular-nums text-neutral-900">
-                                        {g?.calories ? `${kcal(g.calories)} kcal` : '—'}
-                                    </span>
-                                    {parts.length > 0 && (
-                                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-[12px] tabular-nums text-neutral-600">
-                                            {parts.map((p) => (
-                                                <span key={p} className="whitespace-nowrap">
-                                                    {p}
-                                                </span>
-                                            ))}
-                                        </span>
-                                    )}
-                                </span>
-                            )
+        <div className="grid grid-cols-7 gap-2">
+            {days.map((date, i) => {
+                const isToday = date === today
+                const items = dayItems(date)
+                const meals = items.filter((e) => !e.away)
+                const planned = weekDays[i]?.totals.plan.calories ?? 0
+                const goal = weekDays[i]?.goals?.calories
+                const d = new Date(`${date}T00:00:00`)
+                const isTarget = dropAt?.date === date
+                return (
+                    <section
+                        key={date}
+                        aria-label={d.toLocaleDateString('en-GB', {
+                            weekday: 'long',
+                            day: 'numeric',
+                            month: 'long',
                         })}
-                    </div>
-                )}
-                {/* The meal rows share one height — the tallest — so a busy Snacks row doesn't leave the others short. Extras keep their own. */}
-                <div
-                    className="grid"
-                    style={{ gridTemplateRows: `repeat(${GRID_SLOTS.length}, minmax(100px, 1fr))${hasExtras ? ' auto' : ''}` }}
-                >
-                {rows.map((row) => (
-                    <div role="row" key={row.key} className="grid min-h-[100px] grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-hairline">
-                        <span role="rowheader" className="flex items-start gap-2 py-3.5 pr-2 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                            {!row.extra && <span className={`mt-px h-2.5 w-2.5 shrink-0 ${SLOT_TINT[row.slot].planned}`} aria-hidden="true" />}
-                            {row.label}
-                        </span>
-                        {days.map((date) => {
-                            const items = cellItems(date, row.slot, row.extra)
-                            const isTarget = !row.extra && dropAt?.date === date && dropAt.slot === row.slot
-                            return (
-                                <div
-                                    role="cell"
-                                    key={date}
-                                    onDragOver={(e) => {
-                                        if (!dragging || row.extra) return
-                                        e.preventDefault()
-                                        if (!isTarget) setDropAt({ date, slot: row.slot })
-                                    }}
-                                    onDrop={(e) => {
-                                        e.preventDefault()
-                                        drop()
-                                    }}
-                                    onContextMenu={(e) => {
-                                        if (row.extra) return
-                                        e.preventDefault()
-                                        onSlotMenu(e, date, row.slot)
-                                    }}
-                                    className={`group/cell flex min-w-0 flex-col gap-1.5 border-l border-[#eeeeee] p-1.5 ${date === today ? 'bg-neutral-50' : ''}`}
-                                >
-                                    {!row.extra && row.slot !== 'snack' && !items.some((e) => e.away) && (
-                                        // Always there (even empty) so every cell's meals start at the same height.
-                                        <span className="flex min-w-0">
-                                            {!clashIgnored(items) && (
-                                                <SlotEventTag
-                                                    events={eventsInMealSlot(events, date, row.slot)}
-                                                    plannedHere={items.filter((e) => !e.away && e.status === 'planned').length}
-                                                    slot={row.slot}
-                                                    away={slotEntries(date, row.slot, false).some((e) => e.away)}
-                                                    onAway={() => onAwaySlot(date, row.slot)}
-                                                    onShow={() => onShowEvents(date)}
+                        onDragOver={(e) => {
+                            if (!dragging) return
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = 'move'
+                            const refId = refIdForY(e.currentTarget, e.clientY)
+                            if (!isTarget || dropAt.refId !== refId) setDropAt({ date, refId })
+                        }}
+                        onDragLeave={(e) => {
+                            if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node))
+                                setDropAt(null)
+                        }}
+                        onDrop={(e) => {
+                            e.preventDefault()
+                            drop()
+                        }}
+                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'} ${
+                            isTarget ? 'shadow-[inset_0_0_0_2px_#111111]' : ''
+                        }`}
+                    >
+                        <div
+                            className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}
+                        >
+                            <p className="flex items-center justify-between">
+                                <span className="label-caps">
+                                    {d.toLocaleDateString('en-GB', { weekday: 'short' })}
+                                </span>
+                                {isToday && (
+                                    <span className="label-caps text-[10px] text-[#bdbdbd]">
+                                        Today
+                                    </span>
+                                )}
+                            </p>
+                            <p className="mt-1.5 text-[36px] font-light leading-none tracking-[-0.04em]">
+                                {d.getDate()}
+                            </p>
+                            <div className="mt-3.5">
+                                <LoadBar
+                                    parts={mealLoad(items, goal)}
+                                    track={isToday ? '#444444' : '#e2e2e2'}
+                                    label={`${kcal(planned)} kcal planned`}
+                                />
+                            </div>
+                            <p
+                                className={`mt-1.5 text-[12px] ${isToday ? 'text-[#bdbdbd]' : 'text-neutral-600'}`}
+                            >
+                                {meals.length === 0
+                                    ? items.length
+                                        ? 'Away'
+                                        : 'Nothing planned'
+                                    : `${kcal(planned)} kcal · ${meals.length} meal${meals.length === 1 ? '' : 's'}`}
+                            </p>
+                        </div>
+                        <div className="flex flex-1 flex-col gap-3 p-2 pt-3">
+                            {PLANNER_ORDER.filter((slot) => items.some((e) => e.slot === slot)).map(
+                                (slot) => (
+                                    <div key={slot} className="flex flex-col gap-1.5">
+                                        <h4 className="px-1 text-[12px] font-medium text-neutral-900">
+                                            {CATEGORY[slot].label}
+                                        </h4>
+                                        {items
+                                            .filter((e) => e.slot === slot)
+                                            .map((entry) => (
+                                                <MealCard
+                                                    key={entry._id}
+                                                    entry={entry}
+                                                    canTick={date <= today}
+                                                    clash={clashOn(entry)}
+                                                    dragging={dragId === entry._id}
+                                                    dropBefore={
+                                                        isTarget && dropAt.refId === entry._id
+                                                    }
+                                                    onOpen={onOpen}
+                                                    onToggle={onToggle}
+                                                    onRowMenu={onRowMenu}
+                                                    onDragStart={setDragId}
+                                                    onDragEnd={() => {
+                                                        setDragId(null)
+                                                        setDropAt(null)
+                                                    }}
                                                 />
-                                            )}
-                                        </span>
-                                    )}
-                                    {items.map((entry) => (
-                                        <MealTile
-                                            key={entry._id}
-                                            entry={entry}
-                                            dragging={dragId === entry._id}
-                                            onOpen={() => onOpen(entry)}
-                                            onToggle={() => onToggle(entry)}
-                                            onContextMenu={(ev) => {
-                                                ev.preventDefault()
-                                                ev.stopPropagation()
-                                                onRowMenu(ev, entry)
-                                            }}
-                                            onDragStart={() => setDragId(entry._id)}
-                                            onDragEnd={() => {
-                                                setDragId(null)
-                                                setDropAt(null)
-                                            }}
-                                        />
-                                    ))}
-                                    {isTarget ? (
-                                        <GridDropHere />
-                                    ) : row.extra ? null : (
-                                        <GridCellAdd
-                                            label={`Add to ${shortDayLabel(date)} ${CATEGORY[row.slot].label.toLowerCase()}`}
-                                            onClick={() => onAdd(date, row.slot)}
-                                        />
-                                    )}
-                                </div>
-                            )
-                        })}
-                    </div>
-                ))}
-                </div>
-                {totalRows.map((r) => (
-                    <div role="row" key={r.label} className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-hairline">
-                        <span role="rowheader" className="py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                            {r.label}
-                        </span>
-                        {days.map((date, i) => {
-                            const c = r.cell(i)
-                            return (
-                                <span role="cell" key={date} className="border-l border-[#eeeeee] px-2.5 py-3">
-                                    <span className={`block text-[18px] tracking-[-0.015em] ${c.bold ? 'font-semibold' : ''}`}>{c.text}</span>
-                                    <Bar pct={c.pct} color={c.color} className="mt-1.5" />
-                                </span>
-                            )
-                        })}
-                    </div>
-                ))}
-                <div role="row" className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-neutral-900 bg-neutral-50">
-                    <span role="rowheader" className="py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                        Balance
-                    </span>
-                    {days.map((date, i) => {
-                        const out = outFor(date)
-                        const inn = weekDays[i].totals.plan.calories
-                        const b = out && inn > 0 ? inn - out : null
-                        return (
-                            <span role="cell" key={date} className={`border-l border-[#eeeeee] px-2.5 py-3 text-[18px] tracking-[-0.015em] ${b === null ? 'text-neutral-600' : ''}`}>
-                                {b === null ? '—' : `${b > 0 ? '+' : '−'}${kcal(Math.abs(b))}`}
-                            </span>
-                        )
-                    })}
-                </div>
-            </div>
-            <p className="mt-4 text-[13px] text-neutral-600">Balance is planned in minus calories out (Garmin, or what you entered).</p>
+                                            ))}
+                                    </div>
+                                )
+                            )}
+                            {isTarget && dropAt.refId === null && (
+                                <span aria-hidden="true" className="h-0.5 bg-neutral-900" />
+                            )}
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onAdd(
+                                        date,
+                                        PLANNER_ORDER.find((s) => !items.some((e) => e.slot === s)) ??
+                                            'snack'
+                                    )
+                                }
+                                aria-label={`Add to ${shortDayLabel(date)}`}
+                                className="mt-auto flex h-10 items-center justify-center gap-1.5 text-[13px] text-neutral-600 hover:bg-white/70 hover:text-neutral-900"
+                            >
+                                <span aria-hidden="true" className="text-[15px] leading-none">
+                                    +
+                                </span>{' '}
+                                Add
+                            </button>
+                        </div>
+                    </section>
+                )
+            })}
         </div>
     )
 }

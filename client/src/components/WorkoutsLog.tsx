@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SummaryExerciseList, SummaryStats, type SummaryRow } from './session/WorkoutSummary'
-import { Card } from './Card'
-import Spinner from './Spinner'
 import Button from './Button'
 import Input from './Input'
 import Textarea from './Textarea'
 import Select from './Select'
-import EmptyState from './EmptyState'
-import DropdownMenu from './DropdownMenu'
 import Drawer from './Drawer'
 import DatePicker from './DatePicker'
-import Pagination from './Pagination'
-import LineIcon from './LineIcon'
-import LogFilterBar, { useLogFilters } from './LogFilterBar'
+import Library, { type LibraryCategory } from './Library'
+import { BarButton } from './Blok'
+import { STRENGTH_TINT } from './strength/StrengthParts'
+import { bulkDeleteWorkoutLogs } from '../services/bulkDelete'
 import { todayKey } from '../lib/calendar'
 import { formatLogDate, weekStartMonday } from '../lib/logFilters'
 import { listWorkouts } from '../services/workouts'
@@ -37,9 +34,6 @@ const DELTA_TONE: Record<DriftTone, string> = {
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
-
-/** How many exercises a card lists before it says "+N more". */
-const ROW_LIMIT = 4
 
 function todayISO(): string {
     return todayKey()
@@ -77,6 +71,16 @@ function topSet(e: WorkoutLogExercise): LoggedSet | undefined {
         if (sw > bw || (sw === bw && (s.reps ?? 0) > (best.reps ?? 0))) best = s
     }
     return best
+}
+
+/** The heaviest main-work set of a log, "Bench press 60 kg × 8", or ''. */
+function bestLift(log: WorkoutLog): string {
+    let best: { name: string; set: LoggedSet } | null = null
+    for (const e of log.exercises.filter(isMainWork)) {
+        const s = topSet(e)
+        if (s?.weight != null && (!best || s.weight > (best.set.weight ?? -1))) best = { name: e.name, set: s }
+    }
+    return best ? `${best.name} ${formatSet(best.set)}` : ''
 }
 
 /** Total training volume (Σ weight × reps) of a log's main work, in kg. */
@@ -126,10 +130,6 @@ export default function WorkoutsLog() {
         else setDrawer({ mode: 'edit', log })
     }
 
-    const controls = useLogFilters(logs, {
-        haystack: (l) => [l.notes, ...l.exercises.map((e) => e.name)],
-    })
-
     useEffect(() => {
         Promise.all([listLogs(), listWorkouts(), listExercises()])
             .then(([lg, wk, ex]) => {
@@ -155,6 +155,21 @@ export default function WorkoutsLog() {
         await deleteLog(id)
     }
 
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteWorkoutLogs(ids)
+        const gone = new Set(ids)
+        setLogs((prev) => prev.filter((l) => !gone.has(l._id)))
+    }
+
+    // Logged workouts by which workout they were, most-logged first.
+    const nameCategories = useMemo((): LibraryCategory<WorkoutLog>[] => {
+        const counts = new Map<string, number>()
+        for (const l of logs) counts.set(l.name, (counts.get(l.name) ?? 0) + 1)
+        return [...counts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .map(([name]) => ({ value: name, label: name, match: (l: WorkoutLog) => l.name === name }))
+    }, [logs])
+
     // This-week summary, derived from the whole log rather than the filtered view —
     // it's a training readout, not a description of what's on screen.
     const summary = useMemo(() => {
@@ -171,7 +186,7 @@ export default function WorkoutsLog() {
 
     return (
         <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
                 {hasHistory ? (
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-neutral-500">
                         <span>
@@ -203,96 +218,53 @@ export default function WorkoutsLog() {
                             </span>
                         )}
                     </div>
-                ) : (
-                    <span />
-                )}
-                <Button
-                    icon="fa-solid fa-plus"
-                    onClick={() => setDrawer({ mode: 'create' })}
-                    disabled={!loading && workouts.length === 0}
-                >
-                    Log workout
-                </Button>
+                ) : null}
             </div>
 
-            {loading ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
-                </div>
-            ) : workouts.length === 0 && !hasHistory ? (
-                <EmptyState
-                    icon="fa-solid fa-dumbbell"
-                    title="No workouts to log"
-                    description="Build a workout in your Workouts Library first, then record it here once completed — or hit Done from a workout."
-                />
-            ) : !hasHistory ? (
-                <EmptyState
-                    icon="fa-solid fa-clipboard-check"
-                    title="No workouts logged yet"
-                    description="Completed a session? Record it — or press Done on a workout — to build your training history."
+            <div className={hasHistory ? 'mt-6' : ''}>
+                <Library
+                    id="workoutLogs"
                     action={
-                        <Button
-                            icon="fa-solid fa-plus"
-                            onClick={() => setDrawer({ mode: 'create' })}
-                        >
+                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })} disabled={!loading && workouts.length === 0}>
                             Log workout
-                        </Button>
+                        </BarButton>
+                    }
+                    noun="logged workout"
+                    items={logs}
+                    loading={loading}
+                    dateOf={(l) => l.date}
+                    groupByDate
+                    nameHead="Workout"
+                    searchText={(l) => [l.name, l.notes ?? '', ...l.exercises.map((e) => e.name)].join(' ')}
+                    categories={nameCategories}
+                    categoryLabel="Workout"
+                    color={() => STRENGTH_TINT}
+                    meta={(l) => {
+                        const best = bestLift(l)
+                        return [`${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}`, best].filter(Boolean).join(' · ')
+                    }}
+                    columns={[
+                        { head: 'Volume', width: '100px', align: 'right', phone: true, render: (l) => { const v = logVolume(l); return v > 0 ? `${v.toLocaleString('en-GB')} kg` : '–' } },
+                        { head: 'Time', width: '80px', align: 'right', render: (l) => (l.durationMin ? `${l.durationMin} min` : '–') },
+                    ]}
+                    onOpen={(l) => setViewing(l)}
+                    onDelete={handleBulkDelete}
+                    deleteNote="Your figures and best sets are worked out again without them. This can’t be undone."
+                    empty={
+                        workouts.length === 0
+                            ? { title: 'No workouts to log', body: 'Build a workout in your library first, then record it here once completed — or hit Done from a workout.' }
+                            : {
+                                  title: 'No workouts logged yet',
+                                  body: 'Completed a session? Record it — or press Done on a workout — to build your training history.',
+                                  actions: (
+                                      <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                          Log workout
+                                      </BarButton>
+                                  ),
+                              }
                     }
                 />
-            ) : (
-                <div className="flex flex-col gap-4">
-                    <LogFilterBar
-                        controls={controls}
-                        searchPlaceholder="Search workouts, exercises, notes…"
-                        nameLabel="All workouts"
-                        nameIcon="fa-solid fa-dumbbell"
-                        noun="logged workout"
-                    />
-
-                    {controls.filtered.length === 0 ? (
-                        <EmptyState
-                            icon="fa-solid fa-magnifying-glass"
-                            title="No matches"
-                            description="No logged workouts match these filters."
-                            action={
-                                <Button variant="secondary" onClick={controls.clear}>
-                                    Clear filters
-                                </Button>
-                            }
-                        />
-                    ) : (
-                        <>
-                            <div className="flex flex-col gap-6">
-                                {controls.grouped.map(([date, dayLogs]) => (
-                                    <section key={date} className="flex flex-col gap-2">
-                                        <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
-                                            {formatLogDate(date, todayISO())}
-                                        </p>
-                                        <div className="flex flex-col gap-2">
-                                            {dayLogs.map((log) => (
-                                                <LogRow
-                                                    key={log._id}
-                                                    log={log}
-                                                    onOpen={() => setViewing(log)}
-                                                    onEdit={() => editLog(log)}
-                                                    onDelete={() => handleDelete(log._id)}
-                                                />
-                                            ))}
-                                        </div>
-                                    </section>
-                                ))}
-                            </div>
-
-                            <Pagination
-                                page={controls.page}
-                                pageCount={controls.pageCount}
-                                onChange={controls.setPage}
-                                className="mt-2 justify-center"
-                            />
-                        </>
-                    )}
-                </div>
-            )}
+            </div>
 
             <LogSummaryDrawer
                 log={viewing}
@@ -344,125 +316,6 @@ export default function WorkoutsLog() {
 function sortLogs(logs: WorkoutLog[]): WorkoutLog[] {
     return [...logs].sort((a, b) =>
         a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)
-    )
-}
-
-// ─── Log row ──────────────────────────────────────────────────────────────────────
-
-/**
- * One logged session as a card: the name and totals, then the main lifts with
- * the heaviest set of each. Tapping it opens the full read-out.
- */
-function LogRow({
-    log,
-    onOpen,
-    onEdit,
-    onDelete,
-}: {
-    log: WorkoutLog
-    onOpen: () => void
-    onEdit: () => void
-    onDelete: () => void
-}) {
-    const volume = logVolume(log)
-    // Warm-ups and cool-downs are in the read-out; the card is about the lifting.
-    const main = log.exercises.filter(isMainWork)
-    const lifts = main.length ? main : log.exercises
-    const shown = lifts.slice(0, ROW_LIMIT)
-    const hidden = lifts.length - shown.length
-    const facts = [
-        `${log.exercises.length} ${log.exercises.length === 1 ? 'exercise' : 'exercises'}`,
-        volume > 0 && `${volume.toLocaleString()} kg`,
-        log.durationMin != null && log.durationMin > 0 && `${log.durationMin} min`,
-    ].filter(Boolean)
-
-    return (
-        <Card as="div" hover={false} className="!p-0">
-            <div className="flex items-start gap-1 p-4 pb-0">
-                <button
-                    type="button"
-                    onClick={onOpen}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
-                >
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-coral-50 text-coral-600">
-                        <i className="fa-solid fa-dumbbell text-sm" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold text-neutral-900">
-                            {log.name}
-                        </span>
-                        <span className="block truncate text-xs text-neutral-500">
-                            {facts.join(' · ')}
-                        </span>
-                    </span>
-                </button>
-
-                <DropdownMenu
-                    align="right"
-                    className="-mr-1 shrink-0"
-                    trigger={
-                        <span
-                            aria-label="Log actions"
-                            className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                        >
-                            <LineIcon name="more" className="h-4 w-4" />
-                        </span>
-                    }
-                    items={[
-                        { label: 'Edit', icon: 'fa-solid fa-pen', onClick: onEdit },
-                        {
-                            label: 'Delete',
-                            icon: 'fa-solid fa-trash-can',
-                            danger: true,
-                            onClick: onDelete,
-                        },
-                    ]}
-                />
-            </div>
-
-            <button type="button" onClick={onOpen} className="block w-full p-4 pt-3 text-left">
-                {shown.length > 0 && (
-                    <ul className="flex flex-col divide-y divide-neutral-100 rounded-xl bg-neutral-50 px-3">
-                        {shown.map((ex, i) => {
-                            const best = topSet(ex)
-                            return (
-                                <li
-                                    key={i}
-                                    className="flex items-center justify-between gap-3 py-2"
-                                >
-                                    <span className="min-w-0 truncate text-sm text-neutral-700">
-                                        {ex.name}
-                                    </span>
-                                    <span
-                                        className={`shrink-0 text-sm tabular-nums ${
-                                            best
-                                                ? 'font-semibold text-neutral-900'
-                                                : 'text-neutral-500'
-                                        }`}
-                                    >
-                                        {best ? formatSet(best) : formatSetsReps(ex) || '—'}
-                                    </span>
-                                </li>
-                            )
-                        })}
-                    </ul>
-                )}
-                {(hidden > 0 || log.notes) && (
-                    <div className="mt-2.5 flex flex-col gap-1 px-1">
-                        {hidden > 0 && (
-                            <span className="text-xs font-medium text-neutral-500">
-                                +{hidden} more
-                            </span>
-                        )}
-                        {log.notes && (
-                            <p className="line-clamp-2 whitespace-pre-wrap text-sm text-neutral-500">
-                                {log.notes}
-                            </p>
-                        )}
-                    </div>
-                )}
-            </button>
-        </Card>
     )
 }
 

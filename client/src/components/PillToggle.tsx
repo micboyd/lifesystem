@@ -21,7 +21,7 @@ export default function PillToggle<T extends string | number>({
     className?: string
 }) {
     return (
-        <div role="group" aria-label={label} className={`flex flex-wrap gap-2 ${className}`}>
+        <div role="group" aria-label={label} className={`inline-flex max-w-full flex-wrap bg-[#f4f4f4] p-[3px] ${className}`}>
             {options.map((option) => {
                 const on = option.value === value
                 return (
@@ -30,10 +30,8 @@ export default function PillToggle<T extends string | number>({
                         type="button"
                         aria-pressed={on}
                         onClick={() => onChange(option.value)}
-                        className={`h-8 rounded-full px-3 text-[13px] font-medium transition-colors ${
-                            on
-                                ? 'bg-neutral-900 text-neutral-50'
-                                : 'bg-white text-neutral-700 ring-1 ring-inset ring-neutral-200 hover:bg-neutral-50 active:bg-neutral-100'
+                        className={`h-[38px] px-3.5 transition-colors ${
+                            on ? 'bg-white font-medium text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
                         }`}
                     >
                         {option.label}

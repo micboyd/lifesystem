@@ -75,7 +75,7 @@ export default function ImportConflictList({
                 </div>
             </div>
 
-            <ul className="flex flex-col divide-y divide-neutral-100">
+            <ul className="flex flex-col divide-y divide-[#ededed]">
                 {conflicts.map((c) => {
                     const choice = choices[conflictKey(c.name)] ?? 'overwrite'
                     return (
@@ -115,7 +115,7 @@ export default function ImportConflictList({
                 })}
             </ul>
 
-            <p className="mt-4 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
+            <p className="mt-4 pt-3 text-xs text-neutral-500">
                 {overwriteCount} will overwrite · {conflicts.length - overwriteCount} will be added as
                 new
             </p>

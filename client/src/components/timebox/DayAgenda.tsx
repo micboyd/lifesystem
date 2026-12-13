@@ -15,6 +15,7 @@ import {
     inLunch,
     landingFor,
     type AgendaRow,
+    type Holder,
     type PlanSuggestion,
     type WorkWindow,
 } from '../../lib/timebox'
@@ -36,6 +37,10 @@ interface Props {
     /** Tap the lunch break to box it. */
     onLunch: (start: number, end: number) => void
     onPlan: (s: PlanSuggestion) => void
+    /** Tap a calendar event's row to box something inside it. */
+    onHolder?: (start: number, end: number, holder: Holder) => void
+    /** Open the calendar event behind a row. */
+    onOpenEvent?: (holder: Holder) => void
     /**
      * Right-click. `row` is the row under the pointer (null for an item listed
      * inside a work / lunch row); `item` is the block or meeting, when there is one.
@@ -75,6 +80,8 @@ export default function DayAgenda({
     onOpenMeeting,
     onLunch,
     onPlan,
+    onHolder,
+    onOpenEvent,
     onMenu,
     onMove,
 }: Props) {
@@ -100,7 +107,7 @@ export default function DayAgenda({
                 dragEnd,
             }}
         >
-            <ol className="divide-y divide-hairline border-y border-hairline">
+            <ol className="divide-y divide-[#ededed] border-y border-hairline">
                 {rows.map((row) => {
                     const { running } = timing(row.start, row.end, nowMin)
                     const own = row.kind === 'block' && movable(row.item) ? row.item : null
@@ -151,8 +158,8 @@ export default function DayAgenda({
                             {target && (
                                 <span
                                     className={`pointer-events-none absolute inset-x-0 z-10 flex items-center gap-2 ${
-                                        row.kind === 'block' ? '-bottom-px' : '-top-px'
-                                    }`}
+ row.kind === 'block' ? '-bottom-px' : '-top-px'
+ }`}
                                     aria-hidden="true"
                                 >
                                     <span className="h-0.5 flex-1 bg-coral-500" />
@@ -163,17 +170,17 @@ export default function DayAgenda({
                             )}
                             <span
                                 className={`w-11 shrink-0 text-[13px] nums ${row.kind === 'free' ? '' : 'pt-px'} ${
-                                    running ? 'font-medium text-coral-600' : 'text-neutral-500'
-                                }`}
+ running ? 'font-medium text-coral-600' : 'text-neutral-500'
+ }`}
                             >
                                 {row.kind === 'free' ? '' : minutesToTime(row.start)}
                             </span>
                             <div
                                 className={`min-w-0 flex-1 ${
-                                    row.kind === 'block' && row.during
-                                        ? 'border-l-2 border-amber-300 pl-3 sm:pl-4'
-                                        : ''
-                                }`}
+ row.kind === 'block' && row.during
+ ? 'border-l-2 border-amber-300 pl-3 sm:pl-4'
+ : ''
+ }`}
                             >
                                 {row.kind === 'block' ? (
                                     <Block row={row} nowMin={nowMin} onOpen={onOpen} />
@@ -190,6 +197,15 @@ export default function DayAgenda({
                                         row={row}
                                         nowMin={nowMin}
                                         onLunch={onLunch}
+                                        onOpenMeeting={onOpenMeeting}
+                                        work={work}
+                                    />
+                                ) : row.kind === 'event' ? (
+                                    <EventRow
+                                        row={row}
+                                        nowMin={nowMin}
+                                        onHolder={onHolder ?? ((s, e) => onFill(s, e))}
+                                        onOpenEvent={onOpenEvent}
                                         onOpenMeeting={onOpenMeeting}
                                         work={work}
                                     />
@@ -430,6 +446,79 @@ function Work({
                         running && nowMin !== null ? (
                             <NowPill end={end} nowMin={nowMin} />
                         ) : undefined
+                    }
+                />
+            }
+        >
+            <SubItems items={meetings} nowMin={nowMin} onOpen={onOpenMeeting} work={work} />
+        </Card>
+    )
+}
+
+/**
+ * Time a calendar event covers that no block fills yet — drawn like working
+ * hours, in the event's colour and under its name. Tap to box something in it.
+ */
+function EventRow({
+    row,
+    nowMin,
+    onHolder,
+    onOpenEvent,
+    onOpenMeeting,
+    work,
+}: {
+    row: Extract<AgendaRow, { kind: 'event' }>
+    nowMin: number | null
+    onHolder: (start: number, end: number, holder: Holder) => void
+    onOpenEvent?: (holder: Holder) => void
+    onOpenMeeting: (item: Timebox) => void
+    work: WorkWindow | null
+}) {
+    const { start, end, meetings, holder } = row
+    const { running, past } = timing(start, end, nowMin)
+    return (
+        <Card
+            bar={holder.bar ?? 'bg-violet-200'}
+            running={running}
+            past={past}
+            minHeight={meetings.length ? undefined : heightFor(end - start)}
+            header={
+                <Header
+                    onClick={() => onHolder(start, end, holder)}
+                    hint="Add a block"
+                    title={
+                        <span className="flex items-center gap-2">
+                            <i
+                                className="fa-regular fa-calendar text-[11px] text-neutral-400"
+                                aria-hidden="true"
+                            />
+                            <span className="text-neutral-600">{holder.title}</span>
+                        </span>
+                    }
+                    meta={
+                        <>
+                            {minutesToTime(start)} – {minutesToTime(end)}
+                            <span className="text-neutral-400">
+                                {' '}
+                                · {formatDuration(end - start)}
+                            </span>
+                        </>
+                    }
+                    right={
+                        <>
+                            {running && nowMin !== null && <NowPill end={end} nowMin={nowMin} />}
+                            {onOpenEvent && holder.eventId && (
+                                <button
+                                    type="button"
+                                    onClick={() => onOpenEvent(holder)}
+                                    aria-label={`Open ${holder.title}`}
+                                    title="Open the event"
+                                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-neutral-400 transition-colors hover:bg-surface-muted hover:text-neutral-900"
+                                >
+                                    <i className="fa-solid fa-up-right-from-square text-[11px]" aria-hidden="true" />
+                                </button>
+                            )}
+                        </>
                     }
                 />
             }

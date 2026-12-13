@@ -1,4 +1,5 @@
 import type {
+    Event,
     MealPlanEntry,
     MealType,
     Timebox,
@@ -87,7 +88,105 @@ export function workWindow(
     return { start, end }
 }
 
-type Zone = { kind: 'free' | 'work' | 'lunch'; start: number; end: number }
+/**
+ * Something from the calendar that covers part of the day — a wedding all
+ * afternoon, a trip all day. On the timebox it reads like working hours: one
+ * row you can fill with blocks of your own.
+ */
+export interface Holder {
+    key: string
+    title: string
+    start: number
+    end: number
+    /** The calendar event it comes from. */
+    eventId?: string
+    /** A Tailwind class for its colour rule. */
+    bar?: string
+}
+
+/** Where each part of the day sits on the clock (Today's 05 / 12 / 17 split). */
+export const PART_WINDOWS = {
+    morning: { start: 0, end: 12 * 60 },
+    afternoon: { start: 12 * 60, end: 17 * 60 },
+    evening: { start: 17 * 60, end: 24 * 60 },
+} as const
+
+/**
+ * The calendar events that cover part of `date` (YYYY-MM-DD), as holders. A
+ * one-day event covers its parts (from its time, when it has one, inside them);
+ * a multi-day event covers from its start part on the first day, the whole day
+ * in between, and up to the end of its end part on the last. "Anytime" events
+ * have no place on the clock and are left out.
+ */
+export function eventHolders(
+    events: Pick<Event, '_id' | 'title' | 'startDate' | 'endDate' | 'startPart' | 'endPart' | 'time'>[],
+    date: string
+): Holder[] {
+    const out: Holder[] = []
+    for (const e of events) {
+        if (e.startPart === 'na' || e.startDate > date || e.endDate < date) continue
+        const endPart = e.endPart === 'na' ? e.startPart : e.endPart
+        let start = e.startDate === date ? PART_WINDOWS[e.startPart].start : 0
+        const end = e.endDate === date ? PART_WINDOWS[endPart].end : 24 * 60
+        if (e.startDate === date && e.time) {
+            const t = timeToMinutes(e.time)
+            if (t >= start && t < end) start = t
+        }
+        if (end > start)
+            out.push({ key: `${e._id}-${date}`, title: e.title, start, end, eventId: e._id })
+    }
+    return out.sort((a, b) => a.start - b.start || b.end - a.end)
+}
+
+/**
+ * Working hours with the calendar laid over them: the lunch break goes when
+ * an event overlaps it (the event decides that time).
+ */
+export function effectiveWork(work: WorkWindow | null, holders: Holder[] = []): WorkWindow | null {
+    if (!work?.lunch) return work
+    const { lunch } = work
+    return holders.some((h) => h.start < lunch.end && lunch.start < h.end)
+        ? { start: work.start, end: work.end }
+        : work
+}
+
+type Zone =
+    | { kind: 'free' | 'work' | 'lunch'; start: number; end: number }
+    | { kind: 'event'; start: number; end: number; holder: Holder }
+
+/**
+ * The whole day as zones: free outside work, work / lunch / work inside it, and
+ * calendar holders laid on top of either (the earliest-starting one wins where
+ * two overlap). Zones run edge to edge from -∞ to ∞.
+ */
+export function dayZones(work: WorkWindow | null, holders: Holder[] = []): Zone[] {
+    const base: Zone[] = work
+        ? [
+              { kind: 'free', start: -Infinity, end: work.start },
+              ...workZones(work),
+              { kind: 'free', start: work.end, end: Infinity },
+          ]
+        : [{ kind: 'free', start: -Infinity, end: Infinity }]
+    if (!holders.length) return base
+    const cuts = [
+        ...new Set([...base.flatMap((z) => [z.start, z.end]), ...holders.flatMap((h) => [h.start, h.end])]),
+    ].sort((a, b) => a - b)
+    const out: Zone[] = []
+    for (let i = 0; i < cuts.length - 1; i++) {
+        const [s, e] = [cuts[i], cuts[i + 1]]
+        const holder = holders.find((h) => h.start <= s && e <= h.end)
+        const under = base.find((z) => z.start <= s && e <= z.end)!
+        const zone: Zone = holder ? { kind: 'event', start: s, end: e, holder } : { kind: under.kind as 'free' | 'work' | 'lunch', start: s, end: e }
+        const last = out[out.length - 1]
+        const same =
+            last &&
+            last.kind === zone.kind &&
+            (last.kind !== 'event' || (zone.kind === 'event' && last.holder === zone.holder))
+        if (same) last.end = e
+        else out.push(zone)
+    }
+    return out
+}
 
 /** The working day as zones: work, lunch, work (or one work zone with no lunch). */
 function workZones(work: WorkWindow): Zone[] {
@@ -155,6 +254,7 @@ export type AgendaRow =
     | { kind: 'free'; key: string; start: number; end: number }
     | { kind: 'work'; key: string; start: number; end: number; meetings: Timebox[] }
     | { kind: 'lunch'; key: string; start: number; end: number; items: Timebox[] }
+    | { kind: 'event'; key: string; start: number; end: number; holder: Holder; meetings: Timebox[] }
 
 /** Same start: your blocks, then the lunch row, then plan items, then the rest. */
 const ENTRY_ORDER: Record<AgendaRow['kind'], number> = {
@@ -162,6 +262,7 @@ const ENTRY_ORDER: Record<AgendaRow['kind'], number> = {
     lunch: 1,
     planned: 2,
     work: 3,
+    event: 3,
     free: 4,
 }
 
@@ -206,16 +307,23 @@ const covers = (item: Timebox, min: number) =>
  * its own: it starts under one of your own blocks, or inside working hours
  * (work or lunch). Nested meetings count toward that row, not as boxed time.
  */
-export function isNestedMeeting(item: Timebox, items: Timebox[], work: WorkWindow | null): boolean {
+export function isNestedMeeting(
+    item: Timebox,
+    items: Timebox[],
+    work: WorkWindow | null,
+    holders: Holder[] = []
+): boolean {
     if (!item.source) return false
     const start = timeToMinutes(item.startTime)
     if (items.some((i) => !i.source && covers(i, start))) return true
-    return !!work && workZones(work).some((z) => z.start <= start && start < z.end)
+    return dayZones(work, holders).some(
+        (z) => z.kind !== 'free' && z.start <= start && start < z.end
+    )
 }
 
 /** The day's own blocks: everything except meetings nested inside another row. */
-export function ownBlocks(items: Timebox[], work: WorkWindow | null): Timebox[] {
-    return items.filter((i) => !isNestedMeeting(i, items, work))
+export function ownBlocks(items: Timebox[], work: WorkWindow | null, holders: Holder[] = []): Timebox[] {
+    return items.filter((i) => !isNestedMeeting(i, items, work, holders))
 }
 
 /** Whether a meeting starts in the day's lunch break. */
@@ -241,8 +349,11 @@ export function agendaRows(
     items: Timebox[],
     suggestions: PlanSuggestion[],
     bounds: { start: number; end: number },
-    work: WorkWindow | null = null
+    rawWork: WorkWindow | null = null,
+    /** Calendar events covering part of the day: rows like work, named after the event. */
+    holders: Holder[] = []
 ): AgendaRow[] {
+    const work = effectiveWork(rawWork, holders)
     const lunch = work?.lunch ?? null
     const lunchItems = lunch
         ? items
@@ -257,7 +368,7 @@ export function agendaRows(
               )
         : []
     const rest = items.filter((i) => !lunchItems.includes(i))
-    const nested = rest.filter((i) => isNestedMeeting(i, rest, work))
+    const nested = rest.filter((i) => isNestedMeeting(i, rest, work, holders))
     const entries: AgendaRow[] = [
         ...(lunch
             ? [
@@ -294,24 +405,20 @@ export function agendaRows(
     let cursor = bounds.start
     // The day as zones — free outside work, then work / lunch / work — so a
     // gap becomes one row per zone it crosses.
-    const zones: Zone[] = work
-        ? [
-              { kind: 'free', start: -Infinity, end: work.start },
-              ...workZones(work),
-              { kind: 'free', start: work.end, end: Infinity },
-          ]
-        : [{ kind: 'free', start: -Infinity, end: Infinity }]
+    const zones = dayZones(work, holders)
     const gap = (to: number) => {
         for (const z of zones) {
             const from = Math.max(cursor, z.start)
             const until = Math.min(to, z.end)
             if (until - from < MIN_GAP) continue
-            // The lunch break is its own entry, so gaps only ever fill free and work time.
+            // The lunch break is its own entry, so gaps only ever fill free, work and event time.
             if (z.kind === 'lunch') continue
             rows.push(
                 z.kind === 'free'
                     ? { kind: 'free', key: `free-${from}`, start: from, end: until }
-                    : { kind: 'work', key: `work-${from}`, start: from, end: until, meetings: [] }
+                    : z.kind === 'event'
+                      ? { kind: 'event', key: `ev-${z.holder.key}-${from}`, start: from, end: until, holder: z.holder, meetings: [] }
+                      : { kind: 'work', key: `work-${from}`, start: from, end: until, meetings: [] }
             )
         }
     }
@@ -327,8 +434,8 @@ export function agendaRows(
         const start = timeToMinutes(m.startTime)
         const holds = (r: AgendaRow) => r.start <= start && start < r.end
         const inOwn = rows.some((r) => r.kind === 'block' && !r.item.source && holds(r))
-        const host = inOwn ? undefined : rows.find((r) => r.kind === 'work' && holds(r))
-        if (host?.kind === 'work') host.meetings.push(m)
+        const host = inOwn ? undefined : rows.find((r) => (r.kind === 'work' || r.kind === 'event') && holds(r))
+        if (host?.kind === 'work' || host?.kind === 'event') host.meetings.push(m)
         else
             loose.push({
                 kind: 'block',
@@ -380,9 +487,9 @@ export function landingFor(row: AgendaRow): number {
 }
 
 /** Working minutes no block covers (lunch not included) — neither boxed nor free. */
-export function unboxedWorkMinutes(items: Timebox[], work: WorkWindow | null): number {
+export function unboxedWorkMinutes(items: Timebox[], work: WorkWindow | null, holders: Holder[] = []): number {
     if (!work) return 0
-    return workZones(work)
+    return dayZones(effectiveWork(work, holders), holders)
         .filter((z) => z.kind === 'work')
         .reduce((sum, z) => sum + z.end - z.start - boxedMinutes(items, z.start, z.end), 0)
 }
@@ -592,3 +699,11 @@ export function parseTimeboxImport(
 
 /** "9:00" → "09:00", so loose times still match the server's HH:MM. */
 const pad = (t: string) => (/^\d:\d\d$/.test(t.trim()) ? `0${t.trim()}` : t.trim())
+
+/** Minutes inside calendar holders that no block covers — taken, but not by a block. */
+export function unboxedEventMinutes(items: Timebox[], work: WorkWindow | null, holders: Holder[]): number {
+    if (!holders.length) return 0
+    return dayZones(effectiveWork(work, holders), holders)
+        .filter((z) => z.kind === 'event')
+        .reduce((sum, z) => sum + z.end - z.start - boxedMinutes(items, z.start, z.end), 0)
+}

@@ -1,6 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { ModuleAside } from './ModuleLayout'
-import { ArrowButton, Bar, BarButton, DoneTick, FigureStrip } from './Blok'
+import { createContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { type Figure, AreaRow, ArrowButton, BarButton, TextTabs, DoneTick, FigureStrip, LoadBar, NextAction, NextBlock, PageHero, RowText, Tag, TickBox } from './Blok'
 import Spinner from './Spinner'
 import Button from './Button'
 import Input from './Input'
@@ -14,10 +13,9 @@ import Modal from './Modal'
 import ContextMenu from './ContextMenu'
 import DropdownMenu, { type MenuEntry, type MenuItem } from './DropdownMenu'
 import LineIcon from './LineIcon'
-import Badge from './Badge'
 import ConditioningSessionDetail from './ConditioningSessionDetail'
 import { clearTicks, useStepTicks, workoutStepsKey } from './session/SessionUI'
-import WorkoutDetail from './session/WorkoutDetail'
+import WorkoutDetail, { useLastWorkoutLog } from './session/WorkoutDetail'
 import { WorkoutLogSummary } from './WorkoutsLog'
 import { conditioningPayload } from './useConditioningLog'
 import { listWorkouts } from '../services/workouts'
@@ -51,7 +49,6 @@ import {
     type GarminRunCheck,
 } from '../services/garmin'
 import GarminRunPanel from './garmin/GarminRunPanel'
-import { runDistance } from '../lib/garminRun'
 import { clearTaps, EMPTY_TAPS, minutesLabel } from '../lib/sessionPace'
 import { clearDraft } from '../lib/workoutLogDraft'
 import { seedFromLog } from '../lib/workoutLogEdit'
@@ -72,7 +69,6 @@ import {
     deletePlanNote,
 } from '../services/fitnessPlan'
 import { FITNESS_PLAN_KINDS, FITNESS_PLAN_PARTS, FITNESS_FLAG_COLORS } from '../types'
-import PlannerLibrary, { type LibraryDrag, type LibraryEntry } from './planner/PlannerLibrary'
 import { logVolume } from '../lib/trainingLoad'
 import { listWeightLogs } from '../services/weightLogs'
 import { daysBetween } from '../lib/weightTrend'
@@ -97,6 +93,7 @@ import {
     addDays,
     parseDateKey,
     formatWeekRange,
+    formatWeekLong,
     WEEKDAYS_LONG,
     MONTHS,
     eventCoversSlot,
@@ -104,36 +101,15 @@ import {
 } from '../lib/calendar'
 import { findOverloads, findFreeSlot, OVERLOAD_AT, type Overload, type SlotLimit } from '../lib/overload'
 import {
-    DayStrip,
-    DayPill,
-    DayCardShell,
-    SwipeHint,
-    dayCardId,
-    isWide,
-    scrollToDay,
     relativeWeekLabel,
-    useDaySlider,
-    DayPeek,
     useMediaQuery,
-    BOARD_GRID,
     LARGE_QUERY,
 } from './planner/WeekPlannerUI'
 import {
     HeroMenu,
-    DayMenu,
-    DayTitle,
-    PlanSlot,
-    PlanRow,
-    RowTick,
-    rowButtonSize,
     WeekClipboardBanner,
     CopiedBanner,
     CopyWeekDrawer,
-    Segmented,
-    PickRow,
-    PICK_LABEL,
-    GridCellAdd,
-    GridDropHere,
 } from './planner/PlannerParts'
 import { estimateWorkoutMinutes } from '../lib/phases'
 import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
@@ -329,20 +305,6 @@ function shortDayLabel(date: string): string {
 
 // ─── Calendar on the day ──────────────────────────────────────────────────────
 
-/**
- * What a day's calendar pill says: when the day is taken ("All day" once every
- * slot is covered, by one event or several) and by what. Null with nothing on.
- */
-function calendarPill(events: Event[], date: string): { when: string; what: string; full: boolean } | null {
-    if (events.length === 0) return null
-    const parts = FITNESS_PLAN_PARTS.filter((p) => events.some((e) => eventCoversSlot(e, date, p)))
-    const full = parts.length === FITNESS_PLAN_PARTS.length
-    const when = full
-        ? 'All day'
-        : parts.map((p, i) => (i === 0 ? PART_META[p].label : PART_META[p].label.toLowerCase())).join(' & ')
-    const what = events.length === 1 ? events[0].title : `${events.length} events`
-    return { when, what, full }
-}
 
 // ─── Calendar clashes ─────────────────────────────────────────────────────────
 
@@ -508,26 +470,7 @@ function findFreeSlotAround(
 
 // ─── Week tallies ───────────────────────────────────────────────────────────────
 
-interface WeekTally {
-    workouts: number
-    sessions: number
-    /** Total planned conditioning minutes across the range. */
-    minutes: number
-}
 
-function tally(entries: FitnessPlanEntry[]): WeekTally {
-    return entries.reduce<WeekTally>(
-        (acc, e) => {
-            if (e.kind === 'workout') acc.workouts += 1
-            else {
-                acc.sessions += 1
-                acc.minutes += e.session?.duration ?? 0
-            }
-            return acc
-        },
-        { workouts: 0, sessions: 0, minutes: 0 }
-    )
-}
 
 // ─── Planner ────────────────────────────────────────────────────────────────────
 
@@ -542,6 +485,9 @@ function tally(entries: FitnessPlanEntry[]): WeekTally {
  * for a closer look (and Remove), and drag between slots and days on a wide
  * screen. Copy, paste, flags, export and clear live in the ⋯ menus.
  */
+/** The part a new session goes in when the day gives no better hint. */
+const DEFAULT_PART: FitnessPlanPart = 'evening'
+
 export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) {
     // Wide screens always get the full-width week board; smaller ones a day feed
     // (one day at a time on a phone).
@@ -578,6 +524,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     } | null>(null)
     // A planned item opened for a closer look.
     const [detail, setDetail] = useState<FitnessPlanEntry | null>(null)
+    const [moving, setMoving] = useState<FitnessPlanEntry | null>(null)
     // A planned strength workout being logged with per-set weights, and the day
     // it's dated to (opened from the detail drawer).
     const [logTarget, setLogTarget] = useState<{
@@ -617,17 +564,13 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     // and the "Send next 7 days" drawer.
     const [garminStates, setGarminStates] = useState<Record<string, GarminEntryState>>({})
     const [garminWeekOpen, setGarminWeekOpen] = useState(false)
-    // The week's logs (for the totals) and when each library item was last done.
+    // The week's logs (for the totals).
     const [weekLogs, setWeekLogs] = useState<{
         workouts: WorkoutLog[]
         conditioning: ConditioningLog[]
         lastWeekVolume: number
     }>({ workouts: [], conditioning: [], lastWeekVolume: 0 })
-    const [lastDone, setLastDone] = useState<Map<string, string>>(new Map())
     const [weights, setWeights] = useState<WeightLog[]>([])
-    // An item being dragged out of the library, and where a click in it adds to.
-    const [libDrag, setLibDrag] = useState<LibraryDrag<FitnessPlanKind> | null>(null)
-    const [libPart, setLibPart] = useState<FitnessPlanPart>('evening')
 
     const today = todayKey()
     const toast = useToast()
@@ -895,14 +838,6 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                         .filter((l) => l.date >= lastStart && l.date <= lastEnd)
                         .reduce((sum, l) => sum + logVolume(l), 0),
                 })
-                // When each library item was last done, up to today, for the library list.
-                const last = new Map<string, string>()
-                const note = (key: string, date: string) => {
-                    if (date <= todayKey() && (!last.has(key) || last.get(key)! < date)) last.set(key, date)
-                }
-                for (const l of wLogs) if (l.workout) note(`workout:${l.workout}`, l.date)
-                for (const l of cLogs) if (l.session) note(`conditioning:${l.session}`, l.date)
-                setLastDone(last)
             })
             .finally(() => active && setLoading(false))
         return () => {
@@ -999,32 +934,6 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
         })
     }
 
-    function openSlotMenu(
-        ev: { clientX: number; clientY: number },
-        date: string,
-        part: FitnessPlanPart
-    ) {
-        setMenu({
-            x: ev.clientX,
-            y: ev.clientY,
-            items: [
-                ...(copied
-                    ? [
-                          {
-                              label: `Paste ${planItemName(copied) ?? 'session'}`,
-                              icon: 'fa-solid fa-paste',
-                              onClick: () => void pasteInto(date, part),
-                          },
-                      ]
-                    : []),
-                {
-                    label: `Add to ${PART_META[part].label.toLowerCase()}…`,
-                    icon: 'fa-solid fa-plus',
-                    onClick: () => setPicker({ date, part }),
-                },
-            ],
-        })
-    }
 
     // Copy the current week's selected categories to the clipboard for pasting.
     function handleCopyWeek(kinds: FitnessPlanKind[]) {
@@ -1168,11 +1077,6 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     }
 
     // Day flags keyed by day; the week flag is the note on the displayed Monday.
-    const dayNotes = useMemo(() => {
-        const m = new Map<string, FitnessPlanNote>()
-        for (const n of notes) if (n.scope === 'day') m.set(n.date, n)
-        return m
-    }, [notes])
     const weekNote = useMemo(
         () => notes.find((n) => n.scope === 'week' && n.date === range.start) ?? null,
         [notes, range.start]
@@ -1245,33 +1149,6 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
 
     const libraryEmpty = workouts.length === 0 && sessions.length === 0
 
-    // The library list: workouts then sessions, each with when it was last done.
-    const libraryEntries: LibraryEntry<FitnessPlanKind>[] = useMemo(() => {
-        const ago = (key: string) => {
-            const date = lastDone.get(key)
-            if (!date) return 'not done yet'
-            const d = daysBetween(date, today)
-            return d === 0 ? 'done today' : d === 1 ? '1 day ago' : `${d} days ago`
-        }
-        return [
-            ...workouts.map((w) => ({
-                kind: 'workout' as const,
-                id: w._id,
-                name: w.name,
-                meta: `${w.main.length} ${w.main.length === 1 ? 'exercise' : 'exercises'}`,
-                dot: KIND_TONE.workout.block,
-                aside: ago(`workout:${w._id}`),
-            })),
-            ...sessions.map((c) => ({
-                kind: 'conditioning' as const,
-                id: c._id,
-                name: c.name,
-                meta: [c.duration ? minutesLabel(c.duration) : null, c.category].filter(Boolean).join(' · '),
-                dot: TYPE_TONE[c.category]?.block ?? KIND_TONE.conditioning.block,
-                aside: ago(`conditioning:${c._id}`),
-            })),
-        ]
-    }, [workouts, sessions, lastDone, today])
     const weekHasClearable = entries.some(clearable)
 
     // Which categories the displayed week still has sessions to do in — a paste
@@ -1303,12 +1180,6 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     // Keep an open detail drawer in step with the row it was opened from.
     const detailEntry = detail ? (entries.find((e) => e._id === detail._id) ?? null) : null
 
-    // Picking a day focuses it; on wide screens, where every day is on show, it
-    // also scrolls there.
-    function selectDay(date: string) {
-        setAnchor(date)
-        if (isWide() && date >= range.start && date <= range.end) scrollToDay('plan', date)
-    }
 
     function requestPaste() {
         if (!clipboard) return
@@ -1353,27 +1224,48 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
             : []),
     ]
 
+    // The next session to do: today's first one still open, else the week's next.
+    const upcoming = entries
+        .filter((e) => e.date >= today && !isDone(e) && !e.skipped)
+        .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : dayOrder(a, b)))[0]
+    const upcomingLabel = upcoming
+        ? `${upcoming.date === today ? 'Next' : upcoming.date === addDays(today, 1) ? 'Tomorrow' : new Date(`${upcoming.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })} · ${PART_META[partOf(upcoming)].label}`
+        : ''
+
     return (
-        <div className="flex flex-col gap-6 sm:gap-5">
-            <FitnessWeekHero
+        <div className="flex flex-col gap-6">
+            <WeekHero3
                 weekStart={range.start}
-                selected={anchor}
                 today={today}
                 rangeLabel={rangeLabel}
-                entries={entries}
-                ready={!(libLoading || loading)}
-                isDone={isDone}
-                alertDates={alertDates}
                 weekNote={weekNote}
                 menu={weekMenu}
+                done={entries.filter(isDone).length}
+                total={entries.filter((e) => !e.skipped || isDone(e)).length}
                 onStep={step}
-                onSelect={selectDay}
                 onPick={setAnchor}
+                onAdd={() => setPicker({ date: anchor >= today || mondayOf(today) !== range.start ? anchor : today, part: DEFAULT_PART })}
+                onCopy={() => setCopying(true)}
                 onEditFlag={() => setFlagTarget({ scope: 'week', date: range.start })}
-                board={board}
             />
 
-            {!(libLoading || loading) && board && (
+            {board && !(libLoading || loading) && (
+                <div className="grid grid-cols-2 items-center gap-6">
+                    {upcoming ? (
+                        <NextSession entry={upcoming} label={upcomingLabel} onOpen={setDetail} onTick={handleTick} onMove={setMoving} />
+                    ) : (
+                        <NextBlock
+                            label={entries.length ? 'All done' : 'Nothing planned'}
+                            title={entries.length ? 'Nothing left this week' : 'An empty week'}
+                            body={entries.length ? 'Every planned session is done or skipped.' : 'Add a session, or copy last week in one go.'}
+                            actions={<NextAction primary onClick={() => setPicker({ date: anchor, part: DEFAULT_PART })}>Add session</NextAction>}
+                        />
+                    )}
+                    <WeekTotals entries={entries} isDone={isDone} logs={weekLogs} weights={weights} weekEnd={range.end} today={today} cols={2} />
+                </div>
+            )}
+
+            {!(libLoading || loading) && (
                 <ToSort
                     clashesByDate={clashesByDate}
                     overloadsByDate={overloadsByDate}
@@ -1382,21 +1274,6 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                     onIgnoreClash={(id) => void handleOverrideClash(id, true)}
                     onAcceptOverload={(ids) => void handleOverrideOverload(ids, true)}
                 />
-            )}
-
-            {/* On a phone the day you're on comes first — the week's totals are
-                for planning, so they drop below it. */}
-            {!(libLoading || loading) && (
-                <div className="order-last sm:order-none">
-                    <WeekTotals
-                        entries={entries}
-                        isDone={isDone}
-                        logs={weekLogs}
-                        weights={weights}
-                        weekEnd={range.end}
-                        today={today}
-                    />
-                </div>
             )}
 
             {clipboard && (
@@ -1425,94 +1302,48 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 <EmptyState
                     icon="fa-solid fa-calendar-week"
                     title="Nothing to plan with yet"
-                    description="Build some workouts or conditioning sessions first, then drop them into the plan."
+                    description="Build some workouts or conditioning sessions in the library first, then add them here."
                 />
             ) : (
                 <GarminStatesContext.Provider value={garminStates}>
                 <WorkDayContext.Provider value={isWorkDay}>
-                <div className="flex items-start gap-8">
-                <div className="min-w-0 flex-1">
                 {board ? (
                     <>
-                        <PartsGrid
-                            weekStart={range.start}
-                            today={today}
-                            entries={entries}
-                            isDone={(e) => isDone(e) || ticking.has(e._id)}
-                            clashesByDate={clashesByDate}
-                            overloadsByDate={overloadsByDate}
-                            libraryDrag={libDrag}
-                            onDropLibrary={(date, part, item) => {
-                                setLibDrag(null)
-                                void handleAdd(date, item.kind, item.id, part)
-                            }}
-                            onAdd={(date, part) => setPicker({ date, part })}
-                            onOpen={setDetail}
-                            onTick={handleTick}
-                            onRowMenu={openRowMenu}
-                            onSlotMenu={openSlotMenu}
-                            onReorder={handleReorder}
-                            calendarByDate={calendarByDate}
-                            onShowEvents={setEventsDate}
-                        />
-                        <MinutesByDay weekStart={range.start} entries={entries} isDone={(e) => isDone(e) || ticking.has(e._id)} />
+                        <section aria-labelledby="plan-week" className="mt-4">
+                            <h2 id="plan-week" className="mb-3.5 text-[30px] font-normal leading-[1.1] tracking-[-0.025em]">
+                                {formatWeekLong(range.start, range.end)}
+                            </h2>
+                            <DayPanels
+                                weekStart={range.start}
+                                today={today}
+                                entries={entries}
+                                isDone={(e) => isDone(e) || ticking.has(e._id)}
+                                clashesByDate={clashesByDate}
+                                overloadsByDate={overloadsByDate}
+                                onAdd={(date, part) => setPicker({ date, part })}
+                                onOpen={setDetail}
+                                onTick={handleTick}
+                                onRowMenu={openRowMenu}
+                                onReorder={handleReorder}
+                            />
+                        </section>
                     </>
                 ) : (
-                <WeekView
-                    libraryDrag={libDrag}
-                    onDropLibrary={(date, part, item) => {
-                        setLibDrag(null)
-                        void handleAdd(date, item.kind, item.id, part)
-                    }}
-                    board={board}
-                    weekStart={range.start}
-                    selected={anchor}
-                    today={today}
-                    entries={entries}
-                    dayNotes={dayNotes}
-                    clashesByDate={clashesByDate}
-                    overloadsByDate={overloadsByDate}
-                    isDone={(e) => isDone(e) || ticking.has(e._id)}
-                    clearable={clearable}
-                    onSelect={setAnchor}
-                    onAdd={(date, part) => setPicker({ date, part })}
-                    onOpen={setDetail}
-                    onTick={handleTick}
-                    onRowMenu={openRowMenu}
-                    onSlotMenu={openSlotMenu}
-                    onReorder={handleReorder}
-                    onEditFlag={(scope, date) => setFlagTarget({ scope, date })}
-                    onClearDay={(date) => setClearTarget({ type: 'day', date })}
-                    onShowClashes={setClashDate}
-                    onShowOverloads={setOverloadDate}
-                    calendarByDate={calendarByDate}
-                    onShowEvents={setEventsDate}
-                />
-                )}
-                </div>
-                {board && (
-                    <ModuleAside>
-                    <PlannerLibrary<FitnessPlanKind, FitnessPlanPart>
-                        title="Workouts and sessions"
-                        className="min-h-0 flex-1"
-                        items={libraryEntries}
-                        filters={[
-                            { value: 'all', label: 'All' },
-                            { value: 'workout', label: 'Strength' },
-                            { value: 'conditioning', label: 'Conditioning' },
-                        ]}
-                        target={shortDayLabel(anchor)}
-                        parts={FITNESS_PLAN_PARTS.map((p) => ({ value: p, label: PART_META[p].label }))}
-                        part={libPart}
-                        onPart={setLibPart}
-                        onAdd={(item) => void handleAdd(anchor, item.kind, item.id, libPart)}
-                        onDragStart={setLibDrag}
-                        onDragEnd={() => setLibDrag(null)}
-                        asideLabel="Last done"
+                    <DayFeed
+                        weekStart={range.start}
+                        selected={anchor}
+                        today={today}
+                        entries={entries}
+                        isDone={(e) => isDone(e) || ticking.has(e._id)}
+                        clashesByDate={clashesByDate}
+                        onSelect={setAnchor}
+                        onAdd={(date, part) => setPicker({ date, part })}
+                        onOpen={setDetail}
+                        onTick={handleTick}
+                        onMove={setMoving}
+                        totals={<WeekTotals entries={entries} isDone={isDone} logs={weekLogs} weights={weights} weekEnd={range.end} today={today} cols={2} compact />}
                     />
-                    </ModuleAside>
                 )}
-                </div>
                 </WorkDayContext.Provider>
                 </GarminStatesContext.Provider>
             )}
@@ -1529,7 +1360,33 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
 
             {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 
+            <MoveSheet
+                entry={moving}
+                weekStart={range.start}
+                today={today}
+                entries={entries}
+                events={events}
+                onClose={() => setMoving(null)}
+                onSkip={(entry) => {
+                    setMoving(null)
+                    setDetail(entry)
+                }}
+                onMove={(entry, date, part) => {
+                    setMoving(null)
+                    const ids = entries
+                        .filter((e) => e.date === date && partOf(e) === part && e._id !== entry._id)
+                        .sort((a, b) => a.order - b.order)
+                        .map((e) => e._id)
+                    void handleReorder(date, part, [...ids, entry._id])
+                    toast.show(`Moved “${planItemName(entry) ?? 'Session'}” to ${shortDayLabel(date)} ${PART_META[part].label.toLowerCase()}.`, 'success')
+                }}
+            />
+
             <PlannedDetailDrawer
+                onMove={(entry) => {
+                    setDetail(null)
+                    setMoving(entry)
+                }}
                 entry={detailEntry}
                 exercisesById={exercisesById}
                 done={detailEntry ? isDone(detailEntry) : false}
@@ -2283,322 +2140,11 @@ function OverloadModal({
 
 // ─── Week hero ────────────────────────────────────────────────────────────────
 
-/** The kinds a list of entries holds, in canonical order. */
-/** One dot per colour on the day: strength, then each conditioning Type there. */
-function dotsIn(entries: FitnessPlanEntry[]): string[] {
-    return [...new Set(kindsIn(entries).flatMap((k) => entries.filter((e) => e.kind === k).map((e) => toneOf(e).dot)))]
-}
-
-function kindsIn(entries: FitnessPlanEntry[]): FitnessPlanKind[] {
-    const present = new Set(entries.map((e) => e.kind))
-    return FITNESS_PLAN_KINDS.filter((k) => present.has(k))
-}
-
-/**
- * The top of the planner: which week it is, how much of it is done, what it's
- * made of, and a strip of the seven days. The strip is the day switcher on a
- * phone (one day shows at a time) and a jump-to-day on wider screens.
- */
-function FitnessWeekHero({
-    weekStart,
-    selected,
-    today,
-    rangeLabel,
-    entries,
-    ready,
-    isDone,
-    alertDates,
-    weekNote,
-    menu,
-    onStep,
-    onSelect,
-    onPick,
-    onEditFlag,
-    board,
-}: {
-    weekStart: string
-    /** The focused day (the planner's anchor). */
-    selected: string
-    today: string
-    rangeLabel: string
-    entries: FitnessPlanEntry[]
-    /** False while the week is loading — the numbers would be stale. */
-    ready: boolean
-    isDone: (entry: FitnessPlanEntry) => boolean
-    /** Days with an unaccepted clash or overload warning. */
-    alertDates: Set<string>
-    weekNote: FitnessPlanNote | null
-    /** The week's options: copy, paste, flag, export, clear. */
-    menu: MenuEntry[]
-    onStep: (dir: -1 | 1) => void
-    onSelect: (date: string) => void
-    onPick: (date: string) => void
-    onEditFlag: () => void
-    /** The full-width week board is showing — it does the strip's job. */
-    board: boolean
-}) {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-    const t = tally(entries)
-    const total = entries.length
-    const done = entries.filter(isDone).length
-    const skipped = entries.filter((e) => e.skipped && !isDone(e)).length
-    const flag = weekNote ? FLAG_TONE[weekNote.color] : null
-    const isThisWeek = mondayOf(today) === weekStart
-
-    // Everything about the week in one line of text, rather than a row of chips.
-    const facts = [
-        rangeLabel,
-        ready && total > 0 && `${done} of ${total - skipped} done`,
-        ready && skipped > 0 && `${skipped} skipped`,
-        ready && t.workouts > 0 && `${t.workouts} strength`,
-        ready && t.sessions > 0 && `${t.sessions} conditioning`,
-        ready && t.minutes > 0 && `${t.minutes} min cardio`,
-        ready && total === 0 && 'nothing planned yet',
-    ].filter(Boolean)
 
 
-    void facts
-    return (
-        <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-                <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-x-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                        {weekNote && flag ? (
-                            <button type="button" onClick={onEditFlag} className="inline-flex items-center gap-2 hover:text-neutral-900">
-                                <span className={`h-2.5 w-2.5 ${flag.dot}`} aria-hidden="true" />
-                                {weekNote.label || 'Flagged week'}
-                            </button>
-                        ) : null}
-                        <span>{relativeWeekLabel(weekStart, mondayOf(today))}</span>
-                    </p>
-                    <h1 className="mt-3 text-[36px] font-normal leading-[1.1] tracking-[-0.03em] sm:text-[48px]">{rangeLabel}</h1>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    {!isThisWeek && (
-                        <BarButton onClick={() => onPick(today)} className="!border-neutral-300">
-                            This week
-                        </BarButton>
-                    )}
-                    <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
-                    <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
-                    <HeroMenu items={menu} />
-                </div>
-            </div>
-
-            {!board && (
-                <DayStrip>
-                    {days.map((date) => {
-                        const dayEntries = entries.filter((e) => e.date === date)
-                        return (
-                            <DayPill
-                                key={date}
-                                date={date}
-                                active={date === selected}
-                                isToday={date === today}
-                                dots={ready ? dotsIn(dayEntries) : []}
-                                allDone={
-                                    ready &&
-                                    dayEntries.some(isDone) &&
-                                    dayEntries.every((e) => isDone(e) || e.skipped)
-                                }
-                                alert={ready && alertDates.has(date)}
-                                onClick={() => onSelect(date)}
-                            />
-                        )
-                    })}
-                </DayStrip>
-            )}
-        </div>
-    )
-}
 
 // ─── Week view ────────────────────────────────────────────────────────────────
 
-function WeekView({
-    board,
-    weekStart,
-    selected,
-    today,
-    entries,
-    dayNotes,
-    clashesByDate,
-    overloadsByDate,
-    isDone,
-    clearable,
-    onSelect,
-    onAdd,
-    onOpen,
-    onTick,
-    onRowMenu,
-    onSlotMenu,
-    onReorder,
-    onEditFlag,
-    onClearDay,
-    onShowClashes,
-    onShowOverloads,
-    calendarByDate,
-    onShowEvents,
-    libraryDrag,
-    onDropLibrary,
-}: {
-    /** Something being dragged in from the library, for a slot to take. */
-    libraryDrag: LibraryDrag<FitnessPlanKind> | null
-    onDropLibrary: (date: string, part: FitnessPlanPart, item: LibraryDrag<FitnessPlanKind>) => void
-    /** Lay the seven days side by side across the screen, rather than stacked. */
-    board: boolean
-    weekStart: string
-    /** The focused day — the only one shown on a phone. */
-    selected: string
-    today: string
-    entries: FitnessPlanEntry[]
-    dayNotes: Map<string, FitnessPlanNote>
-    clashesByDate: Map<string, Clash[]>
-    overloadsByDate: Map<string, SlotOverload[]>
-    /** Whether a planned item has a matching completion log on its day. */
-    isDone: (entry: FitnessPlanEntry) => boolean
-    /** Whether a clear would take it — sessions still to do. */
-    clearable: (entry: FitnessPlanEntry) => boolean
-    onSelect: (date: string) => void
-    onAdd: (date: string, part: FitnessPlanPart) => void
-    onOpen: (entry: FitnessPlanEntry) => void
-    onTick: (entry: FitnessPlanEntry) => void
-    onRowMenu: (ev: { clientX: number; clientY: number }, entry: FitnessPlanEntry) => void
-    onSlotMenu: (ev: { clientX: number; clientY: number }, date: string, part: FitnessPlanPart) => void
-    onReorder: (date: string, part: FitnessPlanPart, ids: string[]) => void
-    onEditFlag: (scope: FitnessNoteScope, date: string) => void
-    onClearDay: (date: string) => void
-    onShowClashes: (date: string) => void
-    onShowOverloads: (date: string) => void
-    /** Each day's calendar events in a morning, afternoon or evening slot. */
-    calendarByDate: Map<string, Event[]>
-    onShowEvents: (date: string) => void
-}) {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-
-    // Drag-and-drop state, held here so a row can be dragged across days — not
-    // just between the slots of its own day. `dragId` is the item in flight;
-    // `dropAt` is where it would land: a day + slot, the row to drop before
-    // (`refId`, or null to append) and which half of that row the cursor is in.
-    const [dragId, setDragId] = useState<string | null>(null)
-    const [dropAt, setDropAt] = useState<{
-        date: string
-        part: FitnessPlanPart
-        refId: string | null
-        after: boolean
-    } | null>(null)
-
-    // Swipe left/right on a phone to move a day — crossing Sunday or Monday
-    // carries on into the next or previous week.
-    const { sliderProps, dayClass, peeks } = useDaySlider(selected, (dir) =>
-        onSelect(addDays(selected, dir)),
-        days
-    )
-
-    // A slot's items (any day) in display (order) sequence.
-    const slotItems = (date: string, part: FitnessPlanPart) =>
-        entries
-            .filter((e) => e.date === date && partOf(e) === part)
-            .sort((a, b) => a.order - b.order)
-
-    function resetDrag() {
-        setDragId(null)
-        setDropAt(null)
-    }
-
-    // Land the dragged item at the pending drop spot, then persist the target
-    // slot's new order. Skips a no-op (dropping back where it already sat).
-    function handleDrop() {
-        const dragged = dragId ? entries.find((e) => e._id === dragId) : null
-        const target = dropAt
-        resetDrag()
-        // From the library: plan it where it was dropped.
-        if (!dragged && libraryDrag && target) {
-            onDropLibrary(target.date, target.part, libraryDrag)
-            return
-        }
-        if (!dragged || !target) return
-
-        const display = slotItems(target.date, target.part).map((e) => e._id)
-        const ids = display.filter((id) => id !== dragged._id)
-        let pos = ids.length
-        if (target.refId !== null) {
-            const ri = ids.indexOf(target.refId)
-            if (ri !== -1) pos = target.after ? ri + 1 : ri
-        }
-        ids.splice(pos, 0, dragged._id)
-
-        // Same day, same slot and unchanged order → nothing to do.
-        if (
-            dragged.date === target.date &&
-            partOf(dragged) === target.part &&
-            ids.join() === display.join()
-        )
-            return
-        onReorder(target.date, target.part, ids)
-    }
-
-    return (
-        <div
-            {...(board ? {} : sliderProps)}
-            className={
-                board
-                    ? BOARD_GRID
-                    : 'day-slider flex flex-col gap-3 md:gap-4'
-            }
-        >
-            {days.map((date) => (
-                <DayCard
-                    key={date}
-                    date={date}
-                    compact={board}
-                    // Only the focused day on a phone; every day from md up.
-                    className={board ? 'flex' : dayClass(date)}
-                    isToday={date === today}
-                    entries={entries.filter((e) => e.date === date)}
-                    note={dayNotes.get(date) ?? null}
-                    clashCount={
-                        (clashesByDate.get(date) ?? []).filter((c) => !c.acknowledged).length
-                    }
-                    acceptedClashCount={
-                        (clashesByDate.get(date) ?? []).filter((c) => c.acknowledged).length
-                    }
-                    overloadCount={
-                        (overloadsByDate.get(date) ?? []).filter((o) => !o.acknowledged).length
-                    }
-                    acceptedOverloadCount={
-                        (overloadsByDate.get(date) ?? []).filter((o) => o.acknowledged).length
-                    }
-                    isDone={isDone}
-                    clearable={clearable}
-                    onAdd={(part) => onAdd(date, part)}
-                    onOpen={onOpen}
-                    onTick={onTick}
-                    onRowMenu={onRowMenu}
-                    onSlotMenu={(ev, part) => onSlotMenu(ev, date, part)}
-                    dragActive={dragId !== null || libraryDrag !== null}
-                    draggedId={dragId}
-                    dropForDay={dropAt && dropAt.date === date ? dropAt : null}
-                    onEntryDragStart={setDragId}
-                    onEntryDragEnd={resetDrag}
-                    onTarget={(part, refId, after) => setDropAt({ date, part, refId, after })}
-                    onClearTarget={(part) =>
-                        setDropAt((d) => (d && d.date === date && d.part === part ? null : d))
-                    }
-                    onDropEntry={handleDrop}
-                    onEditFlag={() => onEditFlag('day', date)}
-                    onClear={() => onClearDay(date)}
-                    onShowClashes={() => onShowClashes(date)}
-                    onShowOverloads={() => onShowOverloads(date)}
-                    calendarEvents={calendarByDate.get(date) ?? []}
-                    onShowEvents={() => onShowEvents(date)}
-                />
-            ))}
-            {!board &&
-                peeks.map((d) => <DayPeek key={`peek-${d}`} date={d} className={dayClass(d)} />)}
-            {!board && <SwipeHint />}
-        </div>
-    )
-}
 
 /**
  * The week in four numbers: sessions done against planned, strength volume
@@ -2612,7 +2158,12 @@ function WeekTotals({
     weights,
     weekEnd,
     today,
+    cols = 4,
+    compact = false,
 }: {
+    cols?: 2 | 4
+    /** Phones: notes dropped, figures only. */
+    compact?: boolean
     entries: FitnessPlanEntry[]
     isDone: (entry: FitnessPlanEntry) => boolean
     logs: { workouts: WorkoutLog[]; conditioning: ConditioningLog[]; lastWeekVolume: number }
@@ -2662,7 +2213,8 @@ function WeekTotals({
     return (
         <section aria-label="This week">
             <FigureStrip
-                figures={[
+                cols={cols}
+                figures={([
                     {
                         label: 'Sessions',
                         value: String(done),
@@ -2695,400 +2247,14 @@ function WeekTotals({
                         unit: thisAvg !== null ? 'kg' : undefined,
                         note: weightSub,
                     },
-                ]}
+                ] as Figure[]).map((f) => (compact ? { ...f, note: undefined } : f))}
             />
         </section>
     )
 }
 
-/** A small round warning / status button in a day card's header. */
-function DayAlertButton({
-    tone,
-    icon,
-    label,
-    count,
-    onClick,
-}: {
-    tone: 'amber' | 'violet' | 'sky' | 'quiet'
-    icon: string
-    label: string
-    count?: number
-    onClick: () => void
-}) {
-    const cls =
-        tone === 'amber'
-            ? 'bg-amber-50 text-amber-600 hover:bg-amber-100'
-            : tone === 'violet'
-              ? 'bg-violet-50 text-violet-600 hover:bg-violet-100'
-              : tone === 'sky'
-                ? 'bg-sky-50 text-sky-600 hover:bg-sky-100'
-                : 'text-neutral-300 hover:bg-neutral-100 hover:text-neutral-500'
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-label={label}
-            title={label}
-            className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold transition-colors ${cls}`}
-        >
-            <i className={`${icon} text-[11px]`} aria-hidden="true" />
-            {count !== undefined && count > 1 && <span>{count}</span>}
-        </button>
-    )
-}
 
-function DayCard({
-    date,
-    compact = false,
-    className = '',
-    isToday,
-    entries,
-    note,
-    clashCount,
-    acceptedClashCount,
-    overloadCount,
-    acceptedOverloadCount,
-    isDone,
-    clearable,
-    onAdd,
-    onOpen,
-    onTick,
-    onRowMenu,
-    onSlotMenu,
-    dragActive,
-    draggedId,
-    dropForDay,
-    onEntryDragStart,
-    onEntryDragEnd,
-    onTarget,
-    onClearTarget,
-    onDropEntry,
-    onEditFlag,
-    onClear,
-    onShowClashes,
-    onShowOverloads,
-    calendarEvents,
-    onShowEvents,
-}: {
-    date: string
-    /** A narrow column in the week board: stacked header, slots one under another. */
-    compact?: boolean
-    className?: string
-    isToday: boolean
-    entries: FitnessPlanEntry[]
-    note: FitnessPlanNote | null
-    /** How many of this day's planned items clash with a calendar event, unaccepted. */
-    clashCount: number
-    /** How many of its clashes have been accepted, so they no longer warn. */
-    acceptedClashCount: number
-    /** How many of this day's slots stack three or more hard sessions, unaccepted. */
-    overloadCount: number
-    /** How many of its overloaded slots have been accepted, so they no longer warn. */
-    acceptedOverloadCount: number
-    /** Whether a planned item has a matching completion log on its day. */
-    isDone: (entry: FitnessPlanEntry) => boolean
-    clearable: (entry: FitnessPlanEntry) => boolean
-    onAdd: (part: FitnessPlanPart) => void
-    onOpen: (entry: FitnessPlanEntry) => void
-    onTick: (entry: FitnessPlanEntry) => void
-    onRowMenu: (ev: { clientX: number; clientY: number }, entry: FitnessPlanEntry) => void
-    onSlotMenu: (ev: { clientX: number; clientY: number }, part: FitnessPlanPart) => void
-    /** True while any row (this day's or another's) is being dragged. */
-    dragActive: boolean
-    /** The id of the row in flight, so it never targets itself. */
-    draggedId: string | null
-    /** Where the drop would land in this day, or null when it targets elsewhere. */
-    dropForDay: { part: FitnessPlanPart; refId: string | null; after: boolean } | null
-    onEntryDragStart: (id: string) => void
-    onEntryDragEnd: () => void
-    /** Pin the drop before/after `refId` in this day's `part` (null appends). */
-    onTarget: (part: FitnessPlanPart, refId: string | null, after: boolean) => void
-    onClearTarget: (part: FitnessPlanPart) => void
-    onDropEntry: () => void
-    onEditFlag: () => void
-    onClear: () => void
-    onShowClashes: () => void
-    onShowOverloads: () => void
-    /** The calendar events in this day's morning, afternoon or evening. */
-    calendarEvents: Event[]
-    onShowEvents: () => void
-}) {
-    const { year, month, day } = parseDateKey(date)
-    const weekday = WEEKDAYS_LONG[new Date(year, month, day).getDay()]
-    const total = entries.length
-    const doneCount = entries.filter(isDone).length
-    // Skipped sessions drop out of what the day is measured against.
-    const skippedCount = entries.filter((e) => e.skipped && !isDone(e)).length
-    const toDo = total - skippedCount
-    const rest = total === 0
-    const calendar = calendarPill(calendarEvents, date)
-    const tone = note ? FLAG_TONE[note.color] : null
 
-    // Minutes across the day: sessions carry a duration; workouts use the same
-    // estimate as their detail view.
-    const minutes = entries.reduce((sum, e) => {
-        if (e.kind === 'workout') return sum + (e.workout ? estimateWorkoutMinutes(e.workout) : 0)
-        return sum + (e.session?.duration ?? 0)
-    }, 0)
-
-    // A slot's items in display (order) sequence.
-    const slotItems = (part: FitnessPlanPart) =>
-        entries.filter((e) => partOf(e) === part).sort((a, b) => a.order - b.order)
-
-    // What the day holds, with a thin bar filling as sessions are logged.
-    const summary = rest ? (
-        <p className="text-[13px] text-neutral-500">
-            Rest day
-        </p>
-    ) : (
-        <div className="flex flex-col gap-1.5">
-            <p className="flex items-baseline justify-between gap-2 text-[12px] text-neutral-500">
-                <span className="truncate">
-                    {doneCount}/{toDo} done
-                    {skippedCount > 0 && <span> · {skippedCount} skipped</span>}
-                </span>
-                {/* The day's load: planned minutes across its sessions. */}
-                {minutes > 0 && (
-                    <span className="shrink-0 text-neutral-700" title="Planned minutes">
-                        <span className="tabular-nums">{minutes}</span> min
-                    </span>
-                )}
-            </p>
-            <div className="h-0.5 overflow-hidden bg-hairline">
-                <div
-                    className="h-full bg-neutral-900 transition-[width] duration-500"
-                    style={{ width: `${toDo > 0 ? (doneCount / toDo) * 100 : 0}%` }}
-                />
-            </div>
-        </div>
-    )
-
-    // The day's ⋯ menu: its flag, warnings that have been accepted (so they can
-    // be taken back), and clearing what's still to do.
-    const canClear = entries.some(clearable)
-    const dayMenu: MenuEntry[] = [
-        {
-            label: note ? 'Edit flag…' : 'Flag day…',
-            icon: 'fa-solid fa-flag',
-            onClick: onEditFlag,
-        },
-        ...(clashCount === 0 && acceptedClashCount > 0
-            ? [
-                  {
-                      label: `Accepted clash${acceptedClashCount === 1 ? '' : 'es'}…`,
-                      icon: 'fa-solid fa-calendar-check',
-                      onClick: onShowClashes,
-                  },
-              ]
-            : []),
-        ...(overloadCount === 0 && acceptedOverloadCount > 0
-            ? [
-                  {
-                      label: `Accepted overload${acceptedOverloadCount === 1 ? '' : 's'}…`,
-                      icon: 'fa-solid fa-gauge-high',
-                      onClick: onShowOverloads,
-                  },
-              ]
-            : []),
-        ...(canClear
-            ? [
-                  'divider' as const,
-                  { label: 'Clear day', icon: 'fa-solid fa-broom', danger: true, onClick: onClear },
-              ]
-            : []),
-    ]
-
-    const actions = (
-        <>
-            {clashCount > 0 && (
-                <DayAlertButton
-                    tone="amber"
-                    icon="fa-solid fa-triangle-exclamation"
-                    count={clashCount}
-                    label={`${clashCount} calendar clash${clashCount === 1 ? '' : 'es'} — view`}
-                    onClick={onShowClashes}
-                />
-            )}
-            {overloadCount > 0 && (
-                <DayAlertButton
-                    tone="violet"
-                    icon="fa-solid fa-gauge-high"
-                    count={overloadCount}
-                    label={`${overloadCount} overloaded slot${overloadCount === 1 ? '' : 's'} — view`}
-                    onClick={onShowOverloads}
-                />
-            )}
-            <DayMenu label={`${weekday} options`} items={dayMenu} />
-        </>
-    )
-
-    return (
-        <DayCardShell
-            id={dayCardId('plan', date)}
-            isToday={isToday}
-            compact={compact}
-            className={className}
-        >
-            {/* A flagged day wears a coloured strip down its left edge. */}
-            {tone && (
-                <span className={`absolute inset-y-0 left-0 w-1 rounded-l-2xl ${tone.bar}`} aria-hidden="true" />
-            )}
-
-            <header className="flex flex-col gap-2">
-                <DayTitle date={date} compact={compact} isToday={isToday} actions={actions}>
-                    <WorkChip date={date} />
-                    {note && tone && (
-                        <button
-                            type="button"
-                            onClick={onEditFlag}
-                            aria-label="Edit day flag"
-                            className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${tone.chip}`}
-                        >
-                            <i className="fa-solid fa-flag text-[9px]" aria-hidden="true" />
-                            <span className="truncate">{note.label || 'Flagged'}</span>
-                        </button>
-                    )}
-                </DayTitle>
-                {/* What's on the calendar that day — a heads-up whether or not it
-                    clashes with anything planned. Solid when the whole day is taken. */}
-                {calendar && (
-                    <button
-                        type="button"
-                        onClick={onShowEvents}
-                        aria-label={`On the calendar ${weekday}: ${calendar.when}, ${calendar.what} — view`}
-                        className={`inline-flex max-w-full self-start items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${
-                            calendar.full ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200'
-                        }`}
-                    >
-                        <i className="fa-regular fa-calendar text-[9px]" aria-hidden="true" />
-                        <span className="shrink-0">{calendar.when}</span>
-                        <span className="truncate font-medium opacity-80">· {calendar.what}</span>
-                    </button>
-                )}
-                {summary}
-            </header>
-
-            <div className="flex flex-col">
-                {FITNESS_PLAN_PARTS.map((part) => (
-                    <SlotSection
-                        key={part}
-                        compact={compact}
-                        part={part}
-                        entries={slotItems(part)}
-                        isDone={isDone}
-                        onAdd={() => onAdd(part)}
-                        onOpen={onOpen}
-                        onTick={onTick}
-                        onRowMenu={onRowMenu}
-                        onSlotMenu={(ev) => onSlotMenu(ev, part)}
-                        dragActive={dragActive}
-                        draggedId={draggedId}
-                        drop={dropForDay && dropForDay.part === part ? dropForDay : null}
-                        onEntryDragStart={onEntryDragStart}
-                        onEntryDragEnd={onEntryDragEnd}
-                        onTarget={(refId, after) => onTarget(part, refId, after)}
-                        onClearTarget={() => onClearTarget(part)}
-                        onDropEntry={onDropEntry}
-                    />
-                ))}
-            </div>
-        </DayCardShell>
-    )
-}
-
-/**
- * One slot (morning / afternoon / evening) of a day: its name and a + beside
- * its sessions (or over them in a board column). Sessions of any category sit
- * together, each in its own colour; they tick off as they're done, open for a
- * closer look, and drag to another slot or day on a wide screen.
- */
-function SlotSection({
-    compact = false,
-    part,
-    entries,
-    isDone,
-    onAdd,
-    onOpen,
-    onTick,
-    onRowMenu,
-    onSlotMenu,
-    dragActive,
-    draggedId,
-    drop,
-    onEntryDragStart,
-    onEntryDragEnd,
-    onTarget,
-    onClearTarget,
-    onDropEntry,
-}: {
-    /** A narrow board column: rows one under another, never side by side. */
-    compact?: boolean
-    part: FitnessPlanPart
-    entries: FitnessPlanEntry[]
-    /** Whether a planned item has a matching completion log on its day. */
-    isDone: (entry: FitnessPlanEntry) => boolean
-    onAdd: () => void
-    onOpen: (entry: FitnessPlanEntry) => void
-    onTick: (entry: FitnessPlanEntry) => void
-    /** Right-click on a session: copy, open, remove. */
-    onRowMenu: (ev: { clientX: number; clientY: number }, entry: FitnessPlanEntry) => void
-    /** Right-click on the slot: paste a copied session, or add. */
-    onSlotMenu: (ev: { clientX: number; clientY: number }) => void
-    /** True while an item is being dragged, so slots show as drop targets. */
-    dragActive: boolean
-    /** The id of the row in flight, if any — it never acts as its own drop target. */
-    draggedId: string | null
-    /** Where the drop would land in this slot, or null when it targets elsewhere. */
-    drop: { refId: string | null; after: boolean } | null
-    onEntryDragStart: (id: string) => void
-    onEntryDragEnd: () => void
-    /** Pin the drop before/after `refId` (null appends to the slot's end). */
-    onTarget: (refId: string | null, after: boolean) => void
-    onClearTarget: () => void
-    onDropEntry: () => void
-}) {
-    const meta = PART_META[part]
-    return (
-        <PlanSlot
-            compact={compact}
-            marker={
-                <i
-                    className={`${meta.icon} w-3 shrink-0 text-center text-[11px] text-neutral-500`}
-                    aria-hidden="true"
-                />
-            }
-            label={meta.label}
-            empty={entries.length === 0}
-            onAdd={onAdd}
-            onContextMenu={onSlotMenu}
-            dragActive={dragActive}
-            draggedId={draggedId}
-            drop={drop}
-            onTarget={onTarget}
-            onClearTarget={onClearTarget}
-            onDrop={onDropEntry}
-        >
-            {entries.map((e) => (
-                <PlannedRow
-                    key={e._id}
-                    compact={compact}
-                    entry={e}
-                    done={isDone(e)}
-                    onOpen={() => onOpen(e)}
-                    onTick={() => onTick(e)}
-                    onContextMenu={(ev) => {
-                        ev.preventDefault()
-                        ev.stopPropagation()
-                        onRowMenu(ev, e)
-                    }}
-                    onDragStart={() => onEntryDragStart(e._id)}
-                    onDragEnd={onEntryDragEnd}
-                    dropEdge={drop && drop.refId === e._id ? (drop.after ? 'bottom' : 'top') : null}
-                />
-            ))}
-        </PlanSlot>
-    )
-}
 
 /** The week's Garmin states by entry id, for each conditioning row to read. */
 const GarminStatesContext = createContext<Record<string, GarminEntryState>>({})
@@ -3099,140 +2265,9 @@ const GarminStatesContext = createContext<Record<string, GarminEntryState>>({})
  */
 const WorkDayContext = createContext<(date: string) => boolean>(() => false)
 
-/** A small "Work" / "Off" chip beside a day's name. */
-function WorkChip({ date, dark = false }: { date: string; dark?: boolean }) {
-    const working = useContext(WorkDayContext)(date)
-    const tone = working
-        ? dark
-            ? 'bg-white/15 text-white'
-            : 'bg-neutral-100 text-neutral-700'
-        : dark
-          ? 'bg-[#8fa79a] text-neutral-900'
-          : 'bg-[#8fa79a]/30 text-[#2f5240]'
-    return (
-        <span
-            title={working ? 'A work day' : 'Not working'}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}
-        >
-            <i className={`fa-solid ${working ? 'fa-briefcase' : 'fa-umbrella-beach'} text-[9px]`} aria-hidden="true" />
-            {working ? 'Work' : 'Off'}
-        </span>
-    )
-}
 
-/** What a row adds about Garmin — nothing until it's been sent. */
-const GARMIN_ROW_NOTE: Record<GarminState, string | null> = {
-    not_sent: null,
-    sent: 'On Garmin',
-    out_of_date: 'Garmin out of date',
-    moved: 'Moved — resend to Garmin',
-}
 
-/** The one-line summary under a planned item's name. */
-function plannedMeta(entry: FitnessPlanEntry, group?: ConditioningGroup): string {
-    if (entry.kind === 'workout' && entry.workout) {
-        const n = entry.workout.main.length
-        const mins = estimateWorkoutMinutes(entry.workout)
-        return [`${n} ${n === 1 ? 'exercise' : 'exercises'}`, mins > 0 ? `~${mins} min` : '']
-            .filter(Boolean)
-            .join(' · ')
-    }
-    if (entry.kind === 'conditioning' && entry.session)
-        return `${sessionKind(entry, group)} · ${minutesLabel(entry.session.duration)}`
-    return KIND_META[entry.kind].label
-}
 
-function PlannedRow({
-    compact = false,
-    entry,
-    done = false,
-    onOpen,
-    onTick,
-    onDragStart,
-    onDragEnd,
-    dropEdge = null,
-    onContextMenu,
-}: {
-    /** Tighter, for a narrow board column: smaller tick, no drag grip. */
-    compact?: boolean
-    entry: FitnessPlanEntry
-    /** When true the item has a matching completion log — the tick shows green. */
-    done?: boolean
-    onOpen: () => void
-    /** The tick: a quick log, or the way back from one. */
-    onTick: () => void
-    onDragStart: () => void
-    onDragEnd: () => void
-    /** Which edge to mark as the pending drop spot — an overlay, so the row never shifts. */
-    dropEdge?: 'top' | 'bottom' | null
-    /** Right-click on the row. */
-    onContextMenu: (ev: MouseEvent) => void
-}) {
-    const name = planItemName(entry) ?? KIND_META[entry.kind].noun
-    const group = useEntryGroup(entry)
-    // A logged session counts as done even if it was skipped first.
-    const skipped = !done && entry.skipped === true
-    const garmin = useContext(GarminStatesContext)[entry._id]
-    const garminNote = garmin?.activity
-        ? garmin.activity.distanceM
-            ? `${runDistance(garmin.activity.distanceM)} on Garmin`
-            : 'Run on Garmin'
-        : garmin?.state
-          ? GARMIN_ROW_NOTE[garmin.state]
-          : null
-
-    const trailing = skipped ? (
-        <span
-            className={`grid shrink-0 place-items-center rounded-full bg-red-50 text-red-500 ${rowButtonSize(compact)}`}
-            aria-label="Skipped"
-            title={entry.skipReason ? `Skipped — ${entry.skipReason}` : 'Skipped'}
-        >
-            <i className="fa-solid fa-ban text-[11px]" aria-hidden="true" />
-        </span>
-    ) : (
-        <RowTick
-            done={done}
-            compact={compact}
-            label={done ? `Mark ${name} as not done` : `Mark ${name} as done`}
-            title={done ? 'Done' : 'Mark as done'}
-            onClick={onTick}
-        />
-    )
-
-    return (
-        <PlanRow
-            compact={compact}
-            bar={skipped ? 'bg-neutral-300' : toneOf(entry).dot}
-            tint={skipped || done ? 'bg-neutral-50' : toneOf(entry).block}
-            title={name}
-            titleTone={
-                skipped
-                    ? 'text-neutral-500 line-through decoration-neutral-300'
-                    : done
-                      ? 'text-neutral-500'
-                      : 'text-neutral-900'
-            }
-            meta={
-                skipped
-                    ? entry.skipReason
-                        ? `Skipped · ${entry.skipReason}`
-                        : 'Skipped'
-                    : garminNote
-                      ? `${plannedMeta(entry, group)} · ${garminNote}`
-                      : plannedMeta(entry, group)
-            }
-            name={name}
-            onOpen={onOpen}
-            trailing={trailing}
-            draggable
-            onDragStart={onDragStart}
-            onDragEnd={onDragEnd}
-            dropId={entry._id}
-            dropEdge={dropEdge}
-            onContextMenu={onContextMenu}
-        />
-    )
-}
 
 /** Quick reasons offered when skipping a session. */
 const SKIP_SUGGESTIONS = ['Injured', 'Ill', 'Tired', 'Too busy', 'Travelling', 'Weather']
@@ -3349,116 +2384,102 @@ function AddDrawer({
               ? 'No sessions yet — build some in Conditioning.'
               : 'No sessions found.'
 
+    const longDay = view
+        ? new Date(`${view.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })
+        : ''
+    const pickRow = (key: string, title: string, detail: string, color: string, onClick: () => void) => (
+        <li key={key}>
+            <button
+                type="button"
+                disabled={busy}
+                onClick={onClick}
+                className="grid min-h-[60px] w-full grid-cols-[5px_minmax(0,1fr)_28px] items-center gap-3 bg-[#f4f4f4] pr-3.5 text-left hover:bg-[#ededed] disabled:opacity-50"
+            >
+                <span className="self-stretch" style={{ background: color }} aria-hidden="true" />
+                <RowText title={title} meta={detail} />
+                <span aria-hidden="true" className="text-[20px] leading-none">+</span>
+            </button>
+        </li>
+    )
+    const sessionColor = (cat?: string) => (cat === 'Recovery' || cat === 'Mobility' ? '#8fa79a' : cat === 'HIIT' ? '#b58c93' : '#8c9bb5')
+
     return (
-        <Drawer
-            open={!!target}
-            onClose={onClose}
-            title={`Add to ${PART_META[part].label.toLowerCase()}`}
-            badge={view ? shortDayLabel(view.date) : undefined}
-        >
+        <BottomSheet open={!!target} onClose={onClose} eyebrow="Add to" title={longDay}>
             {view && (
-                <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Segmented
-                            value={part}
-                            options={FITNESS_PLAN_PARTS.map(
-                                (p) => [p, PART_META[p].label] as [FitnessPlanPart, string]
-                            )}
-                            onChange={setPart}
-                        />
-                        <Segmented
-                            value={kind}
-                            options={FITNESS_PLAN_KINDS.map(
-                                (k) => [k, KIND_META[k].label] as [FitnessPlanKind, string]
-                            )}
-                            onChange={(k) => {
-                                setKind(k)
-                                setPage(1)
-                            }}
-                        />
+                <div className="flex flex-col gap-3">
+                    <div role="group" aria-label="Part of day" className="grid grid-cols-3 gap-1">
+                        {FITNESS_PLAN_PARTS.map((p) => (
+                            <button
+                                key={p}
+                                type="button"
+                                aria-pressed={part === p}
+                                onClick={() => setPart(p)}
+                                className={`h-11 ${part === p ? 'bg-neutral-900 font-medium text-white' : 'bg-[#f4f4f4] hover:bg-[#ebebeb]'}`}
+                            >
+                                {PART_META[p].label}
+                            </button>
+                        ))}
                     </div>
+                    <Input
+                        type="search"
+                        aria-label={`Search ${meta.noun}s`}
+                        placeholder="Search workouts and sessions"
+                        value={query}
+                        onChange={(e) => {
+                            setQuery(e.target.value)
+                            setPage(1)
+                        }}
+                    />
+                    <TextTabs
+                        label="Kind"
+                        size={15}
+                        value={kind}
+                        options={FITNESS_PLAN_KINDS.map((k) => ({ value: k, label: KIND_META[k].label }))}
+                        onChange={(k) => {
+                            setKind(k)
+                            setPage(1)
+                        }}
+                    />
 
-                    <div className="flex flex-col gap-5">
-                        <Input
-                            icon="fa-solid fa-magnifying-glass"
-                            type="search"
-                            placeholder={`Search ${meta.noun}s…`}
-                            value={query}
-                            onChange={(e) => {
-                                setQuery(e.target.value)
-                                setPage(1)
-                            }}
-                        />
+                    {copied && !q && (
+                        <ul className="flex flex-col gap-1">
+                            {pickRow('paste', `Paste ${planItemName(copied) ?? 'session'}`, 'The session you copied', hexOf(copied), () => void run(() => onPaste(date, part)))}
+                        </ul>
+                    )}
 
-                        {copied && !q && (
-                            <ul>
-                                <PickRow
-                                    title={`Paste ${planItemName(copied) ?? 'session'}`}
-                                    detail="The session you copied"
-                                    icon="fa-solid fa-paste"
-                                    disabled={busy}
-                                    onClick={() => run(() => onPaste(date, part))}
-                                />
+                    {pinned.length > 0 && (
+                        <section className="flex flex-col gap-1">
+                            <p className="label-caps mb-1 text-[10px] text-neutral-600">Pinned</p>
+                            <ul className="flex flex-col gap-1">
+                                {pinned.map((w) => pickRow(w._id, w.name, workoutDetail(w), '#a08cb5', () => void add(w._id)))}
+                            </ul>
+                        </section>
+                    )}
+
+                    <section className="flex flex-col gap-1">
+                        <p className="label-caps mb-1 text-[10px] text-neutral-600">
+                            {q ? `${meta.label} results` : kind === 'workout' ? 'All workouts' : 'All sessions'}
+                        </p>
+                        {total === 0 ? (
+                            <p className="bg-[#f7f7f7] px-4 py-4 text-neutral-600">{empty}</p>
+                        ) : (
+                            <ul className="flex flex-col gap-1">
+                                {kind === 'workout'
+                                    ? workoutResults.slice(from, to).map((w) => pickRow(w._id, w.name, workoutDetail(w), '#a08cb5', () => void add(w._id)))
+                                    : sessionResults
+                                          .slice(from, to)
+                                          .map((s) => pickRow(s._id, s.name, `${s.category} · ${minutesLabel(s.duration)}`, sessionColor(s.category), () => void add(s._id)))}
                             </ul>
                         )}
-
-                        {pinned.length > 0 && (
-                            <section className="flex flex-col gap-2">
-                                <p className={PICK_LABEL}>Pinned</p>
-                                <ul className="flex flex-col gap-1.5">
-                                    {pinned.map((w) => (
-                                        <PickRow
-                                            key={w._id}
-                                            title={w.name}
-                                            detail={workoutDetail(w)}
-                                            icon="fa-solid fa-plus"
-                                            disabled={busy}
-                                            onClick={() => add(w._id)}
-                                        />
-                                    ))}
-                                </ul>
-                            </section>
+                        {pageCount > 1 && (
+                            <div className="mt-2">
+                                <Pagination page={current} pageCount={pageCount} onChange={setPage} />
+                            </div>
                         )}
-
-                        <section className="flex flex-col gap-2">
-                            <p className={PICK_LABEL}>
-                                {q ? `${meta.label} results` : kind === 'workout' ? 'All workouts' : 'All sessions'}
-                            </p>
-                            {total === 0 ? (
-                                <p className="rounded-xl bg-neutral-50 px-3 py-3 text-center text-sm text-neutral-500">
-                                    {empty}
-                                </p>
-                            ) : (
-                                <ul className="flex flex-col gap-1.5">
-                                    {kind === 'workout'
-                                        ? workoutResults.slice(from, to).map((w) => (
-                                              <PickRow
-                                                  key={w._id}
-                                                  title={w.name}
-                                                  detail={workoutDetail(w)}
-                                                  icon="fa-solid fa-plus"
-                                                  disabled={busy}
-                                                  onClick={() => add(w._id)}
-                                              />
-                                          ))
-                                        : sessionResults.slice(from, to).map((s) => (
-                                              <PickRow
-                                                  key={s._id}
-                                                  title={s.name}
-                                                  detail={`${s.category} · ${minutesLabel(s.duration)}`}
-                                                  icon="fa-solid fa-plus"
-                                                  disabled={busy}
-                                                  onClick={() => add(s._id)}
-                                              />
-                                          ))}
-                                </ul>
-                            )}
-                            <Pagination page={current} pageCount={pageCount} onChange={setPage} />
-                        </section>
-                    </div>
+                    </section>
                 </div>
             )}
-        </Drawer>
+        </BottomSheet>
     )
 }
 
@@ -3486,7 +2507,10 @@ function PlannedDetailDrawer({
     onStartSession,
     onGarminSent,
     onRunLinked,
+    onMove,
 }: {
+    /** Open the move sheet for it. */
+    onMove: (entry: FitnessPlanEntry) => void
     entry: FitnessPlanEntry | null
     exercisesById: Map<string, Exercise>
     /** Whether this item already has a completion log on its day. */
@@ -3538,6 +2562,9 @@ function PlannedDetailDrawer({
     const isSession = !!e && e.kind === 'conditioning' && !!e.session
     // Sub-list steps ticked off on this device, whatever the kind.
     const steps = useStepTicks(stepTicksKey(e))
+    // The last time this workout was done before its planned day: the weights
+    // on each line and the "last done" note under the title.
+    const lastLog = useLastWorkoutLog(e?.kind === 'workout' ? e.workout?._id : null, e?.date)
 
     // A done item reads as its log — the same read-out its category's log opens —
     // rather than the plan. Fetched fresh on each open so edits made in the
@@ -3650,6 +2677,17 @@ function PlannedDetailDrawer({
                 onClose={onClose}
                 size="2xl"
                 title={title}
+                eyebrow={
+                    e
+                        ? [
+                              KIND_META[e.kind].label,
+                              e.kind === 'workout' && e.workout ? `${e.workout.main.length} exercises` : null,
+                              entryMinutes(e) ? `${entryMinutes(e)} min` : null,
+                          ]
+                              .filter(Boolean)
+                              .join(' · ')
+                        : undefined
+                }
                 footer={
                     skipping ? (
                         <div className="flex w-full items-center justify-end gap-3">
@@ -3687,6 +2725,7 @@ function PlannedDetailDrawer({
                                                   },
                                               ]
                                             : []),
+                                        ...(!done ? [{ label: 'Move…', icon: 'fa-solid fa-arrows-up-down-left-right', onClick: () => onMove(e) }] : []),
                                         { label: 'Copy', icon: 'fa-solid fa-copy', onClick: () => onCopy(e) },
                                         ...(canMarkDone
                                             ? [
@@ -3713,13 +2752,13 @@ function PlannedDetailDrawer({
                                             type="button"
                                             aria-label="More actions"
                                             disabled={logging}
-                                            className="grid h-11 w-11 place-items-center rounded-xl border border-neutral-200 bg-white text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50"
+                                            className="grid h-[52px] w-12 place-items-center bg-[#ededed] text-neutral-900 transition-colors hover:bg-[#e2e2e2] disabled:opacity-50 sm:h-11 sm:w-11"
                                         >
                                             <LineIcon name="more" className="h-4 w-4" />
                                         </button>
                                     }
                                 />
-                                <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                                <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-sm:[&>button]:h-[52px] max-sm:[&>button]:flex-1 max-sm:[&>button:last-child]:flex-[2]">
                                     {skipped && (
                                         <Button
                                             variant="secondary"
@@ -3731,15 +2770,18 @@ function PlannedDetailDrawer({
                                         </Button>
                                     )}
                                     {canMarkDone && (
-                                        <Button variant="secondary" onClick={markDone} disabled={logging}>
-                                            {logging ? 'Logging…' : 'Mark as done'}
+                                        <Button variant="secondary" onClick={markDone} disabled={logging} className="sm:mr-auto">
+                                            {logging ? 'Logging…' : (
+                                                <>
+                                                    Log past<span className="hidden sm:inline">&nbsp;session</span>
+                                                </>
+                                            )}
                                         </Button>
                                     )}
                                     {!skipped && (e.kind === 'workout' ? !!e.workout : isSession) && (
                                         <Button
                                             variant={done ? 'secondary' : 'primary'}
-                                            icon={done ? 'fa-solid fa-pen' : 'fa-solid fa-play'}
-                                            className="grow"
+                                            className="sm:grow-0"
                                             disabled={logging || (done && loadingLog)}
                                             onClick={() => {
                                                 if (e.kind === 'workout') {
@@ -3762,7 +2804,7 @@ function PlannedDetailDrawer({
                                                 )
                                             }}
                                         >
-                                            {done ? (e.kind === 'workout' ? 'Edit log' : 'Open log') : 'Start'}
+                                            {done ? (e.kind === 'workout' ? 'Edit log' : 'Open log') : 'Start session'}
                                         </Button>
                                     )}
                                 </div>
@@ -3773,9 +2815,9 @@ function PlannedDetailDrawer({
             >
                 {e && (
                     <div className="flex flex-col gap-6">
-                        <PlannedMeta entry={e} done={done} />
+                        <PlannedMeta entry={e} done={done} lastDone={lastLog?.date ?? null} />
                         {skipping && (
-                            <div className="flex flex-col gap-3 rounded-xl bg-neutral-50 p-4">
+                            <div className="flex flex-col gap-3 bg-[#f7f7f7] p-4">
                                 <Textarea
                                     label="Why are you skipping it?"
                                     hint="Optional — it shows on the plan beside the no-entry sign."
@@ -3792,10 +2834,8 @@ function PlannedDetailDrawer({
                                             key={r}
                                             type="button"
                                             onClick={() => setSkipReason(r)}
-                                            className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors ${
-                                                skipReason === r
-                                                    ? 'bg-neutral-900 text-white ring-neutral-900'
-                                                    : 'bg-white text-neutral-600 ring-neutral-900/[0.08] hover:text-neutral-900'
+                                            className={`h-9 px-3 text-[13px] transition-colors ${
+                                                skipReason === r ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-700 hover:text-neutral-900'
                                             }`}
                                         >
                                             {r}
@@ -3806,14 +2846,14 @@ function PlannedDetailDrawer({
                         )}
                         {skipped && !skipping && (
                             // The meta line's badge already says Skipped; this is the why.
-                            <p className="whitespace-pre-line rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
+                            <p className="whitespace-pre-line bg-[#f7f7f7] px-4 py-3 text-neutral-600">
                                 {e.skipReason || 'No reason given.'}
                             </p>
                         )}
                         {isSession && !done && !skipped && (
                             // Getting ready: the watch, the route, and the run once
                             // it's synced — one list, one row each.
-                            <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
+                            <div className="flex flex-col gap-1 [&>*]:bg-[#f7f7f7]">
                                 <GarminRunPanel entry={e} done={done} onLinked={(logId) => onRunLinked(e, logId)} />
                                 <GarminSendPanel entryId={e._id} onSent={onGarminSent} />
                                 <RouteCard entry={e} />
@@ -3840,7 +2880,7 @@ function PlannedDetailDrawer({
                                 packKey={e._id}
                                 stepTicks={steps.ticks}
                                 onToggleStep={steps.toggle}
-                                stats={false}
+                                lastLog={lastLog}
                             />
                         ) : e.kind === 'conditioning' && e.session ? (
                             <ConditioningSessionDetail session={e.session} overview stats={false} />
@@ -3883,24 +2923,37 @@ function stepTicksKey(entry: FitnessPlanEntry | null): string | null {
  * Strength), its day and slot, and a badge when it's done or skipped. It stands
  * in for the stat tiles, so each fact shows once.
  */
-function PlannedMeta({ entry, done }: { entry: FitnessPlanEntry; done: boolean }) {
+function PlannedMeta({ entry, done, lastDone }: { entry: FitnessPlanEntry; done: boolean; lastDone?: string | null }) {
     const group = useEntryGroup(entry)
     const what =
         entry.kind === 'conditioning' && entry.session
-            ? [sessionKind(entry, group), minutesLabel(entry.session.duration)]
-            : [KIND_META[entry.kind].label]
+            ? [sessionKind(entry, group), minutesLabel(entry.session.duration)].join(' · ') + '. '
+            : ''
+    const day = relativeDay(entry.date)
+    const part = PART_META[entry.part].label.toLowerCase()
+    const when =
+        day === 'today' ? (entry.part === 'evening' ? 'tonight' : `this ${part}`) : `${day} ${part}`
+    const ago = lastDone ? daysBetween(lastDone, todayKey()) : null
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="min-w-0 flex-1 text-sm text-neutral-500">
-                {[...what, shortDayLabel(entry.date), PART_META[entry.part].label].join(' · ')}
+        <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="min-w-0 flex-1 text-neutral-600">
+                {what}
+                {done ? 'Done' : entry.skipped ? 'Was planned' : 'Planned'} for {when}.
+                {ago !== null && ago >= 0 && ` Last done ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`}.`}
             </p>
-            {done ? (
-                <Badge variant="success">Done</Badge>
-            ) : (
-                entry.skipped && <Badge variant="danger">Skipped</Badge>
-            )}
+            {done ? <Tag tone="done">Done</Tag> : entry.skipped && <Tag tone="grey">Skipped</Tag>}
         </div>
     )
+}
+
+
+/** "today", "tomorrow", "yesterday", or "Thu 10 Dec". */
+function relativeDay(date: string): string {
+    const d = daysBetween(todayKey(), date)
+    if (d === 0) return 'today'
+    if (d === 1) return 'tomorrow'
+    if (d === -1) return 'yesterday'
+    return shortDayLabel(date)
 }
 
 // ─── Flag editor drawer ─────────────────────────────────────────────────────────
@@ -4061,17 +3114,6 @@ function entryMinutes(entry: FitnessPlanEntry): number {
     return 0
 }
 
-/** The tile's one line of detail: minutes, then what it is. */
-function tileMeta(entry: FitnessPlanEntry, group?: ConditioningGroup): string {
-    const mins = entryMinutes(entry)
-    const what =
-        entry.kind === 'workout' && entry.workout
-            ? `${entry.workout.main.length} exercises`
-            : entry.kind === 'conditioning' && entry.session
-              ? sessionKind(entry, group)
-              : ''
-    return [mins > 0 ? `${mins} min` : null, what || null].filter(Boolean).join(' · ')
-}
 
 /** Problems with the week, each with a way to sort it, above the grid. */
 function ToSort({
@@ -4115,8 +3157,8 @@ function ToSort({
                 <div
                     key={it.key}
                     className={`grid grid-cols-1 items-center gap-x-4 gap-y-2 py-3 sm:min-h-[52px] sm:grid-cols-[120px_minmax(0,1fr)_auto] ${
-                        i > 0 ? 'border-t border-hairline' : ''
-                    }`}
+ i > 0 ? 'border-t border-hairline' : ''
+ }`}
                 >
                     <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">
                         {i === 0 ? `${items.length} to sort` : ''}
@@ -4141,14 +3183,174 @@ function ToSort({
     )
 }
 
-/** One planned item on the grid: its kind's tint, name, a line of detail and a done mark. */
-function PlanTile({
+
+
+
+// ─── AdminLife 3.0: the week as day panels, the phone's day strip ─────────────
+
+/** An entry's area colour for bars and card edges: strength purple, conditioning by its type. */
+function hexOf(entry: FitnessPlanEntry): string {
+    if (entry.kind === 'workout') return '#a08cb5'
+    const c = entry.session?.category
+    if (c === 'Recovery' || c === 'Mobility') return '#8fa79a'
+    if (c === 'HIIT') return '#b58c93'
+    return '#8c9bb5'
+}
+
+/** "85 min", "1 h 30". */
+function minsLabel(m: number): string {
+    if (m < 60) return `${m} min`
+    const h = Math.floor(m / 60)
+    const r = m % 60
+    return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`
+}
+
+/** Day order: morning, afternoon, evening, then each slot's own order. */
+function dayOrder(a: FitnessPlanEntry, b: FitnessPlanEntry): number {
+    const pa = FITNESS_PLAN_PARTS.indexOf(partOf(a))
+    const pb = FITNESS_PLAN_PARTS.indexOf(partOf(b))
+    return pa !== pb ? pa - pb : a.order - b.order
+}
+
+/** The load bar's parts for a day: each live session's minutes against two hours. */
+function loadParts(dayEntries: FitnessPlanEntry[], isDone: (e: FitnessPlanEntry) => boolean) {
+    return dayEntries
+        .filter((e) => !(e.skipped && !isDone(e)))
+        .sort(dayOrder)
+        .map((e) => ({ pct: (entryMinutes(e) / 120) * 100, color: hexOf(e) }))
+}
+
+function liveMinutes(dayEntries: FitnessPlanEntry[], isDone: (e: FitnessPlanEntry) => boolean): number {
+    return dayEntries.filter((e) => !(e.skipped && !isDone(e))).reduce((s, e) => s + entryMinutes(e), 0)
+}
+
+/** The page head: which week, its title, and the week's actions. */
+function WeekHero3({
+    weekStart,
+    today,
+    rangeLabel,
+    weekNote,
+    menu,
+    done,
+    total,
+    onStep,
+    onPick,
+    onAdd,
+    onCopy,
+    onEditFlag,
+}: {
+    weekStart: string
+    today: string
+    rangeLabel: string
+    weekNote: FitnessPlanNote | null
+    menu: MenuEntry[]
+    done: number
+    total: number
+    onStep: (dir: -1 | 1) => void
+    onPick: (date: string) => void
+    onAdd: () => void
+    onCopy: () => void
+    onEditFlag: () => void
+}) {
+    const isThisWeek = mondayOf(today) === weekStart
+    const eyebrow = (
+        <span className="flex flex-wrap items-center gap-x-3">
+            {weekNote && (
+                <button type="button" onClick={onEditFlag} className="inline-flex items-center gap-2 hover:text-neutral-900">
+                    <span className={`h-2.5 w-2.5 ${FLAG_TONE[weekNote.color].dot}`} aria-hidden="true" />
+                    {weekNote.label || 'Flagged week'}
+                </button>
+            )}
+            <span>{isThisWeek ? rangeLabel : relativeWeekLabel(weekStart, mondayOf(today))}</span>
+        </span>
+    )
+    return (
+        <div className="flex flex-col gap-3">
+            <PageHero
+                eyebrow={eyebrow}
+                title={isThisWeek ? 'This week' : rangeLabel}
+                meta={total > 0 ? `${done} of ${total} done` : undefined}
+                actions={
+                    <>
+                        {!isThisWeek && <BarButton onClick={() => onPick(today)}>This week</BarButton>}
+                        <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
+                        <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
+                        <BarButton onClick={onCopy}>Copy week</BarButton>
+                        <HeroMenu items={menu} />
+                        <BarButton solid onClick={onAdd}>
+                            <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add session
+                        </BarButton>
+                    </>
+                }
+            />
+            {/* Phones: step weeks from under the title. */}
+            <div className="flex items-center gap-2 sm:hidden">
+                <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
+                <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
+                {!isThisWeek && (
+                    <BarButton onClick={() => onPick(today)} className="flex-1">
+                        This week
+                    </BarButton>
+                )}
+                <span className="ml-auto">
+                    <HeroMenu items={menu} />
+                </span>
+            </div>
+        </div>
+    )
+}
+
+/** The next session in black: on today, the first one not yet done. */
+function NextSession({
+    entry,
+    label,
+    onOpen,
+    onTick,
+    onMove,
+}: {
+    entry: FitnessPlanEntry
+    label?: string
+    onOpen: (e: FitnessPlanEntry) => void
+    onTick: (e: FitnessPlanEntry) => void
+    onMove: (e: FitnessPlanEntry) => void
+}) {
+    const group = useEntryGroup(entry)
+    const mins = entryMinutes(entry)
+    const what =
+        entry.kind === 'workout' && entry.workout
+            ? `${entry.workout.main.length} exercises`
+            : entry.kind === 'conditioning'
+              ? sessionKind(entry, group)
+              : ''
+    return (
+        <NextBlock
+            label={label ?? `Next · ${PART_META[partOf(entry)].label}`}
+            meta={[KIND_META[entry.kind].label, mins ? `${mins} min` : null].filter(Boolean).join(' · ')}
+            title={planItemName(entry) ?? KIND_META[entry.kind].noun}
+            body={what || undefined}
+            actions={
+                <>
+                    <NextAction primary onClick={() => onOpen(entry)}>
+                        Start <span aria-hidden="true">→</span>
+                    </NextAction>
+                    <NextAction onClick={() => onMove(entry)}>Move</NextAction>
+                    <span className="hidden sm:block">
+                        <NextAction onClick={() => onTick(entry)}>Mark done</NextAction>
+                    </span>
+                </>
+            }
+        />
+    )
+}
+
+/** One session card inside a day panel. */
+function SessionCard({
     entry,
     done,
     flag,
     flagNote,
     dragging,
-    dropBefore = false,
+    dropBefore,
     onOpen,
     onTick,
     onContextMenu,
@@ -4158,11 +3360,9 @@ function PlanTile({
     entry: FitnessPlanEntry
     done: boolean
     flag: string | null
-    /** What the flag is about, for the tooltip — the clashing event's name. */
     flagNote?: string
     dragging: boolean
-    /** A drag would land just above this tile — marked by a line, so nothing shifts. */
-    dropBefore?: boolean
+    dropBefore: boolean
     onOpen: () => void
     onTick: () => void
     onContextMenu: (ev: MouseEvent) => void
@@ -4170,8 +3370,8 @@ function PlanTile({
     onDragEnd: () => void
 }) {
     const name = planItemName(entry) ?? KIND_META[entry.kind].noun
-    const group = useEntryGroup(entry)
     const skipped = !done && entry.skipped === true
+    const mins = entryMinutes(entry)
     return (
         <div
             draggable
@@ -4183,28 +3383,25 @@ function PlanTile({
             onDragEnd={onDragEnd}
             onContextMenu={onContextMenu}
             data-plan-tile={entry._id}
-            className={`relative ${skipped ? 'bg-tint-skipped text-neutral-600' : `${toneOf(entry).block} text-neutral-900`} ${
-                dragging ? 'opacity-40' : ''
-            }`}
+            className={`relative cursor-grab bg-white active:cursor-grabbing ${dragging ? 'opacity-40' : ''} ${skipped || done ? 'text-neutral-600' : ''}`}
+            style={{ boxShadow: `inset 3px 0 0 ${skipped ? '#dce3de' : hexOf(entry)}` }}
         >
-            {dropBefore && (
-                <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 -top-[4px] z-10 h-0.5 bg-coral-500"
-                />
-            )}
+            {dropBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-1 z-10 h-0.5 bg-neutral-900" />}
             <button
                 type="button"
                 onClick={onOpen}
                 title={skipped && entry.skipReason ? `Skipped — ${entry.skipReason}` : flagNote ? `${name} — ${flagNote}` : name}
-                className="flex w-full flex-col gap-1 px-2 pb-2.5 pt-2 text-left text-[14px] leading-[1.25]"
+                className="flex w-full flex-col py-2.5 pl-3 pr-2.5 text-left"
             >
-                <span className={`line-clamp-2 font-medium ${skipped ? 'line-through' : ''}`}>{name}</span>
-                <span className="block truncate pr-5 text-[12px]">{tileMeta(entry, group)}</span>
-                {skipped && <span className="text-[11px] font-semibold uppercase tracking-[0.1em]">Skipped</span>}
+                <span className="flex justify-between gap-1.5 text-[12px] text-neutral-600">
+                    <span className="font-medium text-neutral-900">{PART_META[partOf(entry)].label}</span>
+                    <span>{mins > 0 ? `${mins} min` : ''}</span>
+                </span>
+                <span className={`mt-1 line-clamp-2 pr-5 font-medium leading-[1.25] ${skipped || done ? 'line-through decoration-neutral-400' : ''}`}>{name}</span>
+                {skipped && <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.1em]">Skipped</span>}
                 {flag && (
-                    <span className="mt-1 self-start whitespace-nowrap bg-neutral-900 px-1.5 py-[3px] text-[10px] font-semibold uppercase tracking-[0.1em] text-white">
-                        {flag}
+                    <span className="mt-2 self-start">
+                        <Tag tone="clash">{flag === 'Clash' ? 'Clash' : flag}</Tag>
                     </span>
                 )}
             </button>
@@ -4214,94 +3411,59 @@ function PlanTile({
                     onClick={onTick}
                     aria-label={done ? `Mark ${name} as not done` : `Mark ${name} as done`}
                     title={done ? 'Done' : 'Mark as done'}
-                    className="absolute bottom-2 right-2 grid h-4 w-4 place-items-center"
+                    className="absolute bottom-1.5 right-1.5 grid h-6 w-6 place-items-center"
                 >
-                    {done ? <DoneTick /> : <span className="block h-3.5 w-3.5 border border-neutral-900/40 hover:border-neutral-900" />}
+                    {done ? <DoneTick size={16} /> : <span className="block h-4 w-4 bg-white shadow-[inset_0_0_0_1px_#9e9e9e] hover:shadow-[inset_0_0_0_1px_#111111]" />}
                 </button>
             )}
         </div>
     )
 }
 
-/** The week as one grid: parts of the day down the side, the seven days across. */
-function PartsGrid({
+/** The week as seven day panels: date, load bar, the day's sessions in order, and Add. */
+function DayPanels({
     weekStart,
     today,
     entries,
     isDone,
     clashesByDate,
     overloadsByDate,
-    libraryDrag,
-    onDropLibrary,
     onAdd,
     onOpen,
     onTick,
     onRowMenu,
-    onSlotMenu,
     onReorder,
-    calendarByDate,
-    onShowEvents,
 }: {
     weekStart: string
     today: string
     entries: FitnessPlanEntry[]
     isDone: (entry: FitnessPlanEntry) => boolean
-    /** What's on the calendar each day, for the pill under each day's heading. */
-    calendarByDate: Map<string, Event[]>
-    onShowEvents: (date: string) => void
     clashesByDate: Map<string, Clash[]>
     overloadsByDate: Map<string, SlotOverload[]>
-    libraryDrag: LibraryDrag<FitnessPlanKind> | null
-    onDropLibrary: (date: string, part: FitnessPlanPart, item: LibraryDrag<FitnessPlanKind>) => void
     onAdd: (date: string, part: FitnessPlanPart) => void
     onOpen: (entry: FitnessPlanEntry) => void
     onTick: (entry: FitnessPlanEntry) => void
     onRowMenu: (ev: { clientX: number; clientY: number }, entry: FitnessPlanEntry) => void
-    onSlotMenu: (ev: { clientX: number; clientY: number }, date: string, part: FitnessPlanPart) => void
     onReorder: (date: string, part: FitnessPlanPart, ids: string[]) => void
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const [dragId, setDragId] = useState<string | null>(null)
-    // Where a drag would land: a day + part, and the tile to go above (null = the end).
-    const [dropAt, setDropAt] = useState<{ date: string; part: FitnessPlanPart; refId: string | null } | null>(null)
-    const dragging = dragId !== null || libraryDrag !== null
+    const [dropAt, setDropAt] = useState<{ date: string; refId: string | null } | null>(null)
+    const dragging = dragId !== null
 
+    const dayItems = (date: string) => entries.filter((e) => e.date === date).sort(dayOrder)
     const slotItems = (date: string, part: FitnessPlanPart) =>
         entries.filter((e) => e.date === date && partOf(e) === part).sort((a, b) => a.order - b.order)
 
-    const dayMinutes = days.map((d) =>
-        entries.filter((e) => e.date === d && !(e.skipped && !isDone(e))).reduce((sum, e) => sum + entryMinutes(e), 0)
-    )
-    const maxMinutes = Math.max(90, ...dayMinutes)
-
-    const clashNote = (entry: FitnessPlanEntry): string | undefined => {
+    const flagFor = (entry: FitnessPlanEntry): { flag: string | null; note?: string } => {
         const clash = (clashesByDate.get(entry.date) ?? []).find((c) => c.entry._id === entry._id && !c.acknowledged)
-        return clash ? `clashes with ${clash.events.map((e) => e.title).join(', ')}` : undefined
-    }
-    const flagFor = (entry: FitnessPlanEntry): string | null => {
-        const clash = (clashesByDate.get(entry.date) ?? []).find((c) => c.entry._id === entry._id && !c.acknowledged)
-        if (clash) return 'Clash'
-        const over = (overloadsByDate.get(entry.date) ?? []).find(
-            (o) => !o.acknowledged && o.entries.some((e) => e._id === entry._id)
-        )
-        return over ? (isWorkAfternoon(over) ? 'Work afternoon' : 'Three hard sessions') : null
+        if (clash) return { flag: 'Clash', note: `clashes with ${clash.events.map((e) => e.title).join(', ')}` }
+        const over = (overloadsByDate.get(entry.date) ?? []).find((o) => !o.acknowledged && o.entries.some((e) => e._id === entry._id))
+        return { flag: over ? (isWorkAfternoon(over) ? 'Work afternoon' : 'Three hard sessions') : null }
     }
 
-    // The slot's new top-to-bottom order if the dragged tile lands at `target`,
-    // or null when that changes nothing (dropped back where it already sits).
-    function landing(target: { date: string; part: FitnessPlanPart; refId: string | null }): string[] | null {
-        if (!dragId) return null
-        const current = slotItems(target.date, target.part).map((e) => e._id)
-        const ids = current.filter((id) => id !== dragId)
-        const at = target.refId === null ? -1 : ids.indexOf(target.refId)
-        ids.splice(at === -1 ? ids.length : at, 0, dragId)
-        return ids.join() === current.join() ? null : ids
-    }
-
-    // The tile the cursor is above, by each tile's midpoint — skipping the one
-    // in flight — or null for the end of the cell.
-    function refIdForY(cell: HTMLElement, clientY: number): string | null {
-        for (const tile of Array.from(cell.querySelectorAll<HTMLElement>('[data-plan-tile]'))) {
+    function refIdForY(panel: HTMLElement, clientY: number): string | null {
+        for (const tile of Array.from(panel.querySelectorAll<HTMLElement>('[data-plan-tile]'))) {
             const id = tile.getAttribute('data-plan-tile')
             if (id === dragId) continue
             const rect = tile.getBoundingClientRect()
@@ -4310,213 +3472,387 @@ function PartsGrid({
         return null
     }
 
+    /** Where a drop lands: the part of the card it goes above, else the part of the day's last card. */
+    function targetPart(date: string, refId: string | null, fallback: FitnessPlanPart): FitnessPlanPart {
+        const items = dayItems(date).filter((e) => e._id !== dragId)
+        if (refId) {
+            const ref = items.find((e) => e._id === refId)
+            if (ref) return partOf(ref)
+        }
+        return items.length ? partOf(items[items.length - 1]) : fallback
+    }
+
     function drop() {
         const target = dropAt
         const dragged = dragId ? entries.find((e) => e._id === dragId) : null
         setDragId(null)
         setDropAt(null)
         if (!target) return
-        if (!dragged && libraryDrag) return onDropLibrary(target.date, target.part, libraryDrag)
         if (!dragged) return
-        const ids = landing(target)
-        if (ids) onReorder(target.date, target.part, ids)
+        const part = targetPart(target.date, target.refId, partOf(dragged))
+        const ids = slotItems(target.date, part)
+            .map((e) => e._id)
+            .filter((id) => id !== dragged._id)
+        const at = target.refId ? ids.indexOf(target.refId) : -1
+        ids.splice(at === -1 ? ids.length : at, 0, dragged._id)
+        onReorder(target.date, part, ids)
     }
 
     return (
-        <div className="overflow-x-auto">
-            <div role="table" aria-label="Training plan" className="min-w-[860px]">
-                <div role="row" className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-neutral-900">
-                    <span role="columnheader" className="self-end py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                        Part
-                    </span>
-                    {days.map((date, i) => {
-                        const isToday = date === today
-                        const dayEntries = entries.filter((e) => e.date === date)
-                        const live = dayEntries.filter((e) => !(e.skipped && !isDone(e)))
-                        const doneN = dayEntries.filter(isDone).length
-                        const skippedN = dayEntries.length - live.length
-                        const summary =
-                            dayEntries.length === 0
-                                ? 'Rest'
-                                : live.length === 0
-                                  ? `${skippedN} skipped`
-                                  : doneN === live.length
-                                    ? 'Done'
-                                    : `${doneN} of ${live.length}${skippedN ? ` · ${skippedN} skipped` : ''}`
-                        const d = new Date(`${date}T00:00:00`)
-                        const calendar = calendarPill(calendarByDate.get(date) ?? [], date)
-                        return (
-                            <span
-                                role="columnheader"
-                                key={date}
-                                className={`px-2.5 py-3 font-normal ${isToday ? 'bg-neutral-900 text-white' : ''}`}
-                            >
-                                <span className="flex items-baseline justify-between">
-                                    <span className="text-[11px] font-medium uppercase tracking-[0.12em]">
-                                        {d.toLocaleDateString('en-GB', { weekday: 'short' })}
-                                    </span>
-                                    <span className={`text-[12px] ${isToday ? 'text-neutral-300' : 'text-neutral-600'}`}>
-                                        {dayMinutes[i] > 0 ? `${dayMinutes[i]} min` : ''}
-                                    </span>
-                                </span>
-                                <span className="mt-0.5 flex items-center justify-between gap-1">
-                                    <span className="text-[26px] leading-none tracking-[-0.03em]">{d.getDate()}</span>
-                                    <WorkChip date={date} dark={isToday} />
-                                </span>
-                                <Bar
-                                    pct={(dayMinutes[i] / maxMinutes) * 100}
-                                    color={isToday ? '#ffffff' : '#6f57a0'}
-                                    track={isToday ? 'bg-neutral-700' : 'bg-[#ededed]'}
-                                    className="mt-2.5"
+        <div className="grid grid-cols-7 gap-2">
+            {days.map((date) => {
+                const isToday = date === today
+                const items = dayItems(date)
+                const mins = liveMinutes(items, isDone)
+                const live = items.filter((e) => !(e.skipped && !isDone(e)))
+                const d = new Date(`${date}T00:00:00`)
+                const isTarget = dropAt?.date === date
+                return (
+                    <section
+                        key={date}
+                        aria-label={d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+                        onDragOver={(e) => {
+                            if (!dragging) return
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = 'move'
+                            const refId = dragId ? refIdForY(e.currentTarget, e.clientY) : null
+                            if (!isTarget || dropAt.refId !== refId) setDropAt({ date, refId })
+                        }}
+                        onDragLeave={(e) => {
+                            if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null)
+                        }}
+                        onDrop={(e) => {
+                            e.preventDefault()
+                            drop()
+                        }}
+                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'} ${
+                            isTarget ? 'shadow-[inset_0_0_0_2px_#111111]' : ''
+                        }`}
+                    >
+                        <div className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}>
+                            <p className="flex items-center justify-between">
+                                <span className="label-caps">{d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+                                {isToday && <span className="label-caps text-[10px] text-[#bdbdbd]">Today</span>}
+                            </p>
+                            <p className="mt-1.5 text-[36px] font-light leading-none tracking-[-0.04em]">{d.getDate()}</p>
+                            <div className="mt-3.5">
+                                <LoadBar
+                                    parts={loadParts(items, isDone)}
+                                    track={isToday ? '#444444' : '#e2e2e2'}
+                                    label={`${mins} minutes planned`}
                                 />
-                                <span className={`mt-1.5 block text-[12px] ${isToday ? 'text-neutral-300' : 'text-neutral-600'}`}>{summary}</span>
-                                {calendar && (
-                                    <button
-                                        type="button"
-                                        onClick={() => onShowEvents(date)}
-                                        title={`${calendar.when} · ${calendar.what}`}
-                                        aria-label={`On the calendar: ${calendar.when}, ${calendar.what} — view`}
-                                        className={`mt-2 flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${
-                                            calendar.full
-                                                ? 'bg-sky-600 text-white'
-                                                : 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200'
-                                        }`}
-                                    >
-                                        <i className="fa-regular fa-calendar shrink-0 text-[9px]" aria-hidden="true" />
-                                        <span className="truncate">{calendar.full ? calendar.what : calendar.when}</span>
-                                    </button>
-                                )}
-                            </span>
-                        )
-                    })}
-                </div>
-                {FITNESS_PLAN_PARTS.map((part) => (
-                    <div role="row" key={part} className="grid min-h-[100px] grid-cols-[96px_repeat(7,minmax(0,1fr))] border-b border-hairline">
-                        <span role="rowheader" className="py-3.5 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                            {PART_META[part].label}
-                        </span>
-                        {days.map((date) => {
-                            const items = slotItems(date, part)
-                            const isTarget = dropAt?.date === date && dropAt.part === part
-                            // A moved tile shows where it would land; a no-op shows nothing.
-                            const moves = isTarget && (libraryDrag !== null || landing(dropAt) !== null)
-                            const markBefore = moves ? dropAt.refId : null
-                            const markEnd = moves && dropAt.refId === null
-                            return (
-                                <div
-                                    role="cell"
-                                    key={date}
-                                    onDragOver={(e) => {
-                                        if (!dragging) return
-                                        e.preventDefault()
-                                        e.dataTransfer.dropEffect = 'move'
-                                        const refId = dragId ? refIdForY(e.currentTarget, e.clientY) : null
-                                        if (!isTarget || dropAt.refId !== refId) setDropAt({ date, part, refId })
-                                    }}
-                                    onDragLeave={(e) => {
-                                        if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null)
-                                    }}
-                                    onDrop={(e) => {
-                                        e.preventDefault()
-                                        drop()
-                                    }}
-                                    onContextMenu={(e) => {
-                                        e.preventDefault()
-                                        onSlotMenu(e, date, part)
-                                    }}
-                                    className={`group/cell flex min-w-0 flex-col gap-1.5 border-l border-[#eeeeee] p-1.5 ${
-                                        date === today ? 'bg-neutral-50' : ''
-                                    }`}
-                                >
-                                    {items.map((entry) => (
-                                        <PlanTile
-                                            key={entry._id}
-                                            entry={entry}
-                                            done={isDone(entry)}
-                                            flag={flagFor(entry)}
-                                            flagNote={clashNote(entry)}
-                                            dragging={dragId === entry._id}
-                                            dropBefore={markBefore === entry._id}
-                                            onOpen={() => onOpen(entry)}
-                                            onTick={() => onTick(entry)}
-                                            onContextMenu={(ev) => {
-                                                ev.preventDefault()
-                                                ev.stopPropagation()
-                                                onRowMenu(ev, entry)
-                                            }}
-                                            onDragStart={() => setDragId(entry._id)}
-                                            onDragEnd={() => {
-                                                setDragId(null)
-                                                setDropAt(null)
-                                            }}
-                                        />
-                                    ))}
-                                    {markEnd ? (
-                                        <GridDropHere />
-                                    ) : (
-                                        <GridCellAdd
-                                            label={`Add to ${shortDayLabel(date)} ${PART_META[part].label.toLowerCase()}`}
-                                            onClick={() => onAdd(date, part)}
-                                        />
-                                    )}
-                                </div>
-                            )
-                        })}
-                    </div>
-                ))}
-            </div>
+                            </div>
+                            <p className={`mt-1.5 text-[12px] ${isToday ? 'text-[#bdbdbd]' : 'text-neutral-600'}`}>
+                                {items.length === 0 ? 'Rest' : `${minsLabel(mins)} · ${live.length} session${live.length === 1 ? '' : 's'}`}
+                            </p>
+                        </div>
+                        <div className="flex flex-1 flex-col gap-1.5 p-2">
+                            {items.map((entry) => {
+                                const f = flagFor(entry)
+                                return (
+                                    <SessionCard
+                                        key={entry._id}
+                                        entry={entry}
+                                        done={isDone(entry)}
+                                        flag={f.flag}
+                                        flagNote={f.note}
+                                        dragging={dragId === entry._id}
+                                        dropBefore={isTarget && dropAt.refId === entry._id}
+                                        onOpen={() => onOpen(entry)}
+                                        onTick={() => onTick(entry)}
+                                        onContextMenu={(ev) => {
+                                            ev.preventDefault()
+                                            ev.stopPropagation()
+                                            onRowMenu(ev, entry)
+                                        }}
+                                        onDragStart={() => setDragId(entry._id)}
+                                        onDragEnd={() => {
+                                            setDragId(null)
+                                            setDropAt(null)
+                                        }}
+                                    />
+                                )
+                            })}
+                            {isTarget && dropAt.refId === null && <span aria-hidden="true" className="h-0.5 bg-neutral-900" />}
+                            <button
+                                type="button"
+                                onClick={() => onAdd(date, items.length ? partOf(items[items.length - 1]) : DEFAULT_PART)}
+                                aria-label={`Add to ${shortDayLabel(date)}`}
+                                className="mt-auto flex h-10 items-center justify-center gap-1.5 text-[13px] text-neutral-600 hover:bg-white/70 hover:text-neutral-900"
+                            >
+                                <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add
+                            </button>
+                        </div>
+                    </section>
+                )
+            })}
         </div>
     )
 }
 
-/** Planned minutes by day, stacked by kind: strength purple, conditioning slate. */
-function MinutesByDay({
+/** Phones and tablets: a strip of the seven days, then the chosen day (or the whole week as a list). */
+function DayFeed({
     weekStart,
+    selected,
+    today,
     entries,
     isDone,
+    clashesByDate,
+    onSelect,
+    onAdd,
+    onOpen,
+    onTick,
+    onMove,
+    totals,
 }: {
     weekStart: string
+    selected: string
+    today: string
     entries: FitnessPlanEntry[]
     isDone: (entry: FitnessPlanEntry) => boolean
+    clashesByDate: Map<string, Clash[]>
+    onSelect: (date: string) => void
+    onAdd: (date: string, part: FitnessPlanPart) => void
+    onOpen: (entry: FitnessPlanEntry) => void
+    onTick: (entry: FitnessPlanEntry) => void
+    onMove: (entry: FitnessPlanEntry) => void
+    totals: ReactNode
 }) {
+    const [list, setList] = useState(false)
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-    const SHADE: Record<FitnessPlanKind, string> = { workout: '#6f57a0', conditioning: '#56698c' }
-    const perDay = days.map((d) =>
-        entries
-            .filter((e) => e.date === d)
-            .sort((a, b) => a.order - b.order)
-            .map((e) => ({ id: e._id, mins: entryMinutes(e), color: SHADE[e.kind], skipped: !!e.skipped && !isDone(e) }))
-            .filter((x) => x.mins > 0)
-    )
-    const totals = perDay.map((list) => list.reduce((s, x) => s + x.mins, 0))
-    const max = Math.max(90, ...totals)
-    if (totals.every((t) => t === 0)) return null
-    const label = days
-        .map((d, i) => `${new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short' })} ${totals[i]} min`)
-        .join(', ')
-    return (
-        <section aria-labelledby="minutes-by-day" className="mt-14">
-            <h2 id="minutes-by-day" className="text-[26px] font-normal leading-[1.15] tracking-[-0.02em]">
-                Minutes by day
-            </h2>
-            <div
-                role="img"
-                aria-label={`Planned minutes by day: ${label}.`}
-                className="mt-5 grid h-[140px] grid-cols-[96px_repeat(7,minmax(0,1fr))] items-end border-b border-neutral-900"
+    const dayItems = (date: string) => entries.filter((e) => e.date === date).sort(dayOrder)
+    const clashed = (e: FitnessPlanEntry) => (clashesByDate.get(e.date) ?? []).some((c) => c.entry._id === e._id && !c.acknowledged)
+
+    const row = (entry: FitnessPlanEntry) => {
+        const done = isDone(entry)
+        const skipped = !done && !!entry.skipped
+        const mins = entryMinutes(entry)
+        return (
+            <AreaRow
+                key={entry._id}
+                color={skipped || done ? '#dce3de' : hexOf(entry)}
+                muted={skipped || done}
+                cols="grid-cols-[5px_minmax(0,1fr)_auto_44px] pr-0"
             >
-                <span className="self-start text-[12px] text-neutral-600">{max} min</span>
-                {perDay.map((list, i) => (
-                    <div key={days[i]} className="flex h-full flex-col-reverse px-[18px]">
-                        {list.map((x) => (
-                            <span
-                                key={x.id}
-                                className="block"
-                                style={{ height: `${(x.mins / max) * 100}%`, background: x.color, opacity: x.skipped ? 0.35 : 1 }}
-                            />
+                <button type="button" onClick={() => onOpen(entry)} className="min-w-0 py-2.5 text-left">
+                    <RowText
+                        title={planItemName(entry) ?? KIND_META[entry.kind].noun}
+                        meta={`${PART_META[partOf(entry)].label} · ${KIND_META[entry.kind].label}${skipped ? ' · skipped' : ''}`}
+                        strike={skipped || done}
+                    />
+                </button>
+                <span className="flex items-center gap-2 text-[13px] text-neutral-600">
+                    {clashed(entry) && <Tag tone="clash">Clash</Tag>}
+                    {mins > 0 ? `${mins} min` : ''}
+                </span>
+                {skipped ? <span /> : <TickBox done={done} label={done ? `Mark ${planItemName(entry)} as not done` : `Mark ${planItemName(entry)} as done`} onToggle={() => onTick(entry)} />}
+            </AreaRow>
+        )
+    }
+
+    const sel = dayItems(selected)
+    const live = sel.filter((e) => !(e.skipped && !isDone(e)))
+    const next = selected === today ? sel.find((e) => !isDone(e) && !e.skipped) : undefined
+    const rest = sel.filter((e) => e !== next)
+    const dayName = selected === today ? 'Today' : new Date(`${selected}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })
+    const tomorrow = addDays(selected, 1)
+    const tomorrowFirst = tomorrow <= days[6] ? dayItems(tomorrow)[0] : undefined
+
+    return (
+        <div className="flex flex-col gap-3">
+            <div role="tablist" aria-label="Day" className="grid grid-cols-7 gap-1">
+                {days.map((date) => {
+                    const on = date === selected && !list
+                    const items = dayItems(date)
+                    const d = new Date(`${date}T00:00:00`)
+                    return (
+                        <button
+                            key={date}
+                            type="button"
+                            role="tab"
+                            aria-selected={on}
+                            aria-label={d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })}
+                            onClick={() => {
+                                setList(false)
+                                onSelect(date)
+                            }}
+                            className={`relative flex h-[76px] flex-col px-1.5 pb-[7px] pt-2 text-left ${on ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4]'}`}
+                        >
+                            <span className={`text-[11px] font-medium ${on ? 'text-[#bdbdbd]' : 'text-neutral-600'}`}>
+                                {d.toLocaleDateString('en-GB', { weekday: 'narrow' })}
+                            </span>
+                            <span className="mt-0.5 text-[22px] font-light leading-none tracking-[-0.04em]">{d.getDate()}</span>
+                            <span className="mt-auto">
+                                <LoadBar parts={loadParts(items, isDone)} track={on ? '#444444' : '#e2e2e2'} height={4} gap={1} />
+                            </span>
+                            {date === today && !on && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-[5px] w-[5px] bg-neutral-900" />}
+                        </button>
+                    )
+                })}
+            </div>
+
+            <div className="mt-1 flex items-baseline justify-between">
+                <p className="label-caps text-[10px] text-neutral-600">
+                    {list ? 'The whole week' : `${dayName} · ${live.length} session${live.length === 1 ? '' : 's'}${liveMinutes(sel, isDone) ? ` · ${minsLabel(liveMinutes(sel, isDone))}` : ''}`}
+                </p>
+                <button type="button" onClick={() => setList((v) => !v)} className="label-caps text-[10px] text-neutral-900">
+                    {list ? 'One day ›' : 'Week list ›'}
+                </button>
+            </div>
+
+            {list ? (
+                <div className="flex flex-col gap-4">
+                    {days.map((date) => {
+                        const items = dayItems(date)
+                        if (!items.length) return null
+                        const d = new Date(`${date}T00:00:00`)
+                        return (
+                            <section key={date}>
+                                <p className="mb-1.5 flex justify-between text-[13px]">
+                                    <span className="font-semibold">{date === today ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })}</span>
+                                    <span className="text-neutral-600">{minsLabel(liveMinutes(items, isDone))}</span>
+                                </p>
+                                <div className="flex flex-col gap-1">{items.map(row)}</div>
+                            </section>
+                        )
+                    })}
+                    {entries.length === 0 && <p className="bg-[#f7f7f7] p-5 text-neutral-600">Nothing planned this week.</p>}
+                </div>
+            ) : (
+                <>
+                    {next && <NextSession entry={next} onOpen={onOpen} onTick={onTick} onMove={onMove} />}
+                    {rest.length > 0 && <div className="flex flex-col gap-1">{rest.map(row)}</div>}
+                    {sel.length === 0 && (
+                        <div className="bg-[#f7f7f7] p-5">
+                            <p className="text-[17px] font-medium">Nothing planned</p>
+                            <p className="mt-1 text-neutral-600">A rest day, or add a session.</p>
+                        </div>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => onAdd(selected, sel.length ? partOf(sel[sel.length - 1]) : 'evening')}
+                        className="flex min-h-11 items-center gap-2 text-[14px] text-neutral-600"
+                    >
+                        <span aria-hidden="true" className="text-[18px] leading-none">+</span> Add to {dayName === 'Today' ? 'today' : dayName}
+                    </button>
+                    <div className="mt-1">{totals}</div>
+                    {tomorrowFirst && (
+                        <>
+                            <p className="label-caps mt-2 text-[10px] text-neutral-600">
+                                {selected === today ? 'Tomorrow' : new Date(`${tomorrow}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}
+                            </p>
+                            {row(tomorrowFirst)}
+                        </>
+                    )}
+                </>
+            )}
+        </div>
+    )
+}
+
+
+/** Move a session: pick a day this week and a part of it, warned about clashes and doubles first. */
+function MoveSheet({
+    entry,
+    weekStart,
+    today,
+    entries,
+    events,
+    onMove,
+    onSkip,
+    onClose,
+}: {
+    entry: FitnessPlanEntry | null
+    weekStart: string
+    today: string
+    entries: FitnessPlanEntry[]
+    events: Event[]
+    onMove: (entry: FitnessPlanEntry, date: string, part: FitnessPlanPart) => void
+    onSkip: (entry: FitnessPlanEntry) => void
+    onClose: () => void
+}) {
+    const [view, setView] = useState(entry)
+    const [date, setDate] = useState(entry?.date ?? today)
+    const [part, setPart] = useState<FitnessPlanPart>(entry ? partOf(entry) : 'evening')
+    if (entry && entry !== view) {
+        setView(entry)
+        const next = addDays(entry.date, 1)
+        setDate(next <= addDays(weekStart, 6) ? next : entry.date)
+        setPart(partOf(entry))
+    }
+    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+    const moved = view ? { ...view, date, part } : null
+    const clashes = moved ? eventsClashingWith(moved, events) : []
+    const dayClash = (d: string) => (view ? FITNESS_PLAN_PARTS.some((p) => eventsClashingWith({ ...view, date: d, part: p }, events).length > 0) : false)
+    const already = view ? entries.filter((e) => e.date === date && e._id !== view._id && !e.skipped) : []
+    const wd = (d: string, opts: Intl.DateTimeFormatOptions) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', opts)
+    const notes = [
+        clashes.length ? `${wd(date, { weekday: 'long' })} ${PART_META[part].label.toLowerCase()} clashes with ${clashes.map((c) => c.title).join(', ')}.` : null,
+        already.length
+            ? `${wd(date, { weekday: 'long' })} already has ${already.map((e) => planItemName(e) ?? 'a session').join(' and ')}, so this makes it a ${already.length === 1 ? 'double' : 'busy day'}.`
+            : null,
+    ].filter(Boolean)
+    const same = !!view && view.date === date && partOf(view) === part
+    return (
+        <BottomSheet
+            open={!!entry}
+            onClose={onClose}
+            eyebrow="Move"
+            title={view ? (planItemName(view) ?? KIND_META[view.kind].noun) : ''}
+            footer={
+                view && (
+                    <>
+                        <Button variant="secondary" onClick={() => onSkip(view)}>
+                            Skip it
+                        </Button>
+                        <Button disabled={same} onClick={() => onMove(view, date, part)}>
+                            {same ? 'Pick a new day' : `Move to ${wd(date, { weekday: 'short' })} ${PART_META[part].label.toLowerCase()}`}
+                        </Button>
+                    </>
+                )
+            }
+        >
+            {view && (
+                <div className="flex flex-col gap-3">
+                    <div role="group" aria-label="Day" className="grid grid-cols-7 gap-1">
+                        {days.map((d) => {
+                            const past = d < today
+                            const on = d === date
+                            const clash = !on && dayClash(d)
+                            return (
+                                <button
+                                    key={d}
+                                    type="button"
+                                    disabled={past}
+                                    aria-pressed={on}
+                                    aria-label={wd(d, { weekday: 'long', day: 'numeric' })}
+                                    onClick={() => setDate(d)}
+                                    className={`flex h-14 flex-col items-center justify-center ${
+                                        on ? 'bg-neutral-900 text-white' : clash ? 'bg-[#f3e1d9] text-[#8a3b1e]' : 'bg-[#f4f4f4]'
+                                    } disabled:text-neutral-400`}
+                                >
+                                    <span className={`text-[11px] ${on ? 'text-[#bdbdbd]' : ''}`}>{wd(d, { weekday: 'narrow' })}</span>
+                                    <span className="text-[17px]">{new Date(`${d}T00:00:00`).getDate()}</span>
+                                </button>
+                            )
+                        })}
+                    </div>
+                    {notes.length > 0 && <p className="text-[13px] text-neutral-600">{notes.join(' ')}</p>}
+                    <div role="group" aria-label="Part of day" className="grid grid-cols-3 gap-1">
+                        {FITNESS_PLAN_PARTS.map((p) => (
+                            <button
+                                key={p}
+                                type="button"
+                                aria-pressed={part === p}
+                                onClick={() => setPart(p)}
+                                className={`h-11 ${part === p ? 'bg-neutral-900 font-medium text-white' : 'bg-[#f4f4f4] hover:bg-[#ebebeb]'}`}
+                            >
+                                {PART_META[p].label}
+                            </button>
                         ))}
                     </div>
-                ))}
-            </div>
-        </section>
+                </div>
+            )}
+        </BottomSheet>
     )
 }

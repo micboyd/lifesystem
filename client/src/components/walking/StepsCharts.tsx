@@ -69,7 +69,7 @@ export function LastTwelveWeeks({ days, today, goal = 10000 }: { days: DaySteps[
             <div
                 role="img"
                 aria-label={`Daily steps for the last 12 weeks, darker for more. ${hit} of ${counted.length} days over ${fmt(goal)}.`}
-                className="mt-5 grid max-w-[340px] grid-flow-col grid-cols-12 grid-rows-7 gap-1"
+                className="mt-5 grid max-w-[520px] grid-flow-col grid-cols-12 grid-rows-7 gap-1.5"
             >
                 {cells.map((c) => (
                     <span

@@ -11,6 +11,7 @@ interface DrawerProps {
     side?: 'left' | 'right'
     title?: string
     badge?: string
+    eyebrow?: string
     children: ReactNode
     footer?: ReactNode
     size?: DrawerSize
@@ -35,6 +36,7 @@ export default function Drawer({
     side = 'right',
     title,
     badge,
+    eyebrow,
     children,
     footer,
     size = 'md',
@@ -57,13 +59,13 @@ export default function Drawer({
                 aria-hidden={!open}
                 className={[
                     'absolute inset-y-0 flex w-full flex-col overflow-hidden bg-white transition-transform duration-300 ease-out',
-                    side === 'right' ? 'right-0 sm:border-l sm:border-neutral-900' : 'left-0 sm:border-r sm:border-neutral-900',
+                    side === 'right' ? 'right-0' : 'left-0',
                     sizeClasses[size],
                     open ? 'translate-x-0' : hiddenTransform,
                     className,
                 ].join(' ')}
             >
-                <OverlayHeader title={title} badge={badge} onClose={onClose} />
+                <OverlayHeader title={title} badge={badge} eyebrow={eyebrow} onClose={onClose} />
                 <OverlayBody>{children}</OverlayBody>
                 {footer && <OverlayFooter>{footer}</OverlayFooter>}
             </div>

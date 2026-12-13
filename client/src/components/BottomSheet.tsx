@@ -16,6 +16,7 @@ export default function BottomSheet({
     onClose,
     title,
     onBack,
+    eyebrow,
     children,
     footer,
 }: {
@@ -24,6 +25,7 @@ export default function BottomSheet({
     title?: ReactNode
     /** Shows a back arrow in place of nothing — for a second step inside the sheet. */
     onBack?: () => void
+    eyebrow?: ReactNode
     children: ReactNode
     footer?: ReactNode
 }) {
@@ -36,16 +38,16 @@ export default function BottomSheet({
                 role="dialog"
                 aria-modal="true"
                 aria-hidden={!open}
-                className={`absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col overflow-hidden border-t border-neutral-900 bg-white transition-transform duration-200 ease-out sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-h-[85vh] sm:w-full sm:max-w-lg sm:border sm:border-neutral-900 ${
-                    open
-                        ? 'translate-y-0 sm:-translate-x-1/2 sm:-translate-y-1/2'
-                        : 'translate-y-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:opacity-0'
-                }`}
+                className={`absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col overflow-hidden bg-white transition-transform duration-200 ease-out sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-h-[85vh] sm:w-full sm:max-w-lg ${
+ open
+ ? 'translate-y-0 sm:-translate-x-1/2 sm:-translate-y-1/2'
+ : 'translate-y-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:opacity-0'
+ }`}
             >
-                <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-neutral-200 sm:hidden" aria-hidden="true" />
-                <OverlayHeader title={title} onBack={onBack} onClose={onClose} />
+                <div className="mx-auto mt-2 h-1 w-10 shrink-0 bg-[#d9d9d9] sm:hidden" aria-hidden="true" />
+                <OverlayHeader title={title} eyebrow={eyebrow} onBack={onBack} onClose={onClose} />
                 <OverlayBody>{children}</OverlayBody>
-                {footer && <OverlayFooter className="[&>*]:w-full">{footer}</OverlayFooter>}
+                {footer && <OverlayFooter className="[&>*]:flex-1 sm:[&>*]:flex-none">{footer}</OverlayFooter>}
             </div>
         </div>,
         document.body

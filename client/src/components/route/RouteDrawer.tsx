@@ -46,6 +46,7 @@ type Kind = 'loop' | 'outback'
 const FAILURE_TEXT: Partial<Record<RouteFailure['code'], string>> = {
     quota: "Today's route quota is used up. It resets at midnight (UTC).",
     down: "The routing service isn't responding right now.",
+    config: 'The routing service rejected the API key. Check ORS_API_KEY on account.heigit.org.',
     no_route: 'No walkable route from this start point. Try moving the start onto a street or path.',
     location_denied: LOCATION_DENIED,
 }
@@ -511,10 +512,10 @@ export default function RouteDrawer({
                                     {view.openingM !== undefined && (
                                         <p
                                             className={`text-sm ${
-                                                view.startPref && view.startPref !== 'any' && Math.sign(view.openingM) !== (view.startPref === 'uphill' ? 1 : -1)
-                                                    ? 'text-amber-800'
-                                                    : 'text-neutral-600'
-                                            }`}
+ view.startPref && view.startPref !== 'any' && Math.sign(view.openingM) !== (view.startPref === 'uphill' ? 1 : -1)
+ ? 'text-amber-800'
+ : 'text-neutral-600'
+ }`}
                                         >
                                             <i
                                                 className={`fa-solid ${view.openingM >= 3 ? 'fa-arrow-trend-up' : view.openingM <= -3 ? 'fa-arrow-trend-down' : 'fa-minus'} mr-1.5 text-xs`}

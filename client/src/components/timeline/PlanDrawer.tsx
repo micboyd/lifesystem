@@ -51,7 +51,7 @@ export default function PlanDrawer({
                                     ? '/fitness?tab=plans'
                                     : `/nutrition?tab=plans&plan=${open.phase._id}`
                             }
-                            className="inline-flex h-11 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-[18px] text-sm font-medium text-neutral-900 transition-colors hover:border-neutral-300 hover:bg-neutral-50"
+                            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#f4f4f4] px-[18px] text-sm font-medium text-neutral-900 transition-colors hover:bg-[#ededed]"
                         >
                             {open.type === 'training' ? 'Open in Fitness' : 'Edit in Nutrition'}
                             <i className="fa-solid fa-arrow-right text-[0.9em]" aria-hidden="true" />
@@ -174,7 +174,7 @@ function InTimeline({
 
 function Change({ label, from, to, delta }: { label: string; from: string; to: string; delta: string }) {
     return (
-        <div className="min-w-0 rounded-xl bg-white p-4 ring-1 ring-neutral-900/[0.06]">
+        <div className="min-w-0 rounded-xl bg-white p-4">
             <p className="truncate text-[12px] text-neutral-500">{label}</p>
             <p className="nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-neutral-950">
                 <span className="text-neutral-500">{from} → </span>
@@ -220,7 +220,7 @@ function PhaseDetail({ phase, today }: { phase: NutritionPhase; today: string })
 
             {(goal || rate) && (
                 <Block title="Goal">
-                    <dl className="divide-y divide-neutral-200 border-y border-neutral-200">
+                    <dl className="divide-y divide-[#ededed] border-y border-neutral-200">
                         {goal?.targetWeightKg && <Row label="Weight" value={`${fmtNum(goal.targetWeightKg, 1)} kg`} />}
                         {goal?.targetBodyFatPct && <Row label="Body fat" value={`${fmtNum(goal.targetBodyFatPct, 1)}%`} />}
                         {goal?.targetDate && <Row label="By" value={fmtDate(goal.targetDate, true)} />}

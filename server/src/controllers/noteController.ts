@@ -1,6 +1,7 @@
 import { Response } from 'express'
 import bcrypt from 'bcryptjs'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import Note, { INote } from '../models/Note'
 import NoteCategory, { NOTE_CATEGORY_COLORS, NoteCategoryColor } from '../models/NoteCategory'
 import User from '../models/User'
@@ -162,6 +163,21 @@ export async function deleteNote(req: AuthRequest, res: Response) {
     }
     await note.deleteOne()
     res.json({ message: 'Deleted', data: null })
+}
+
+/**
+ * POST /api/notes/bulk-delete — remove several notes. Locked ones need their
+ * own password, so they're left alone and counted as skipped.
+ */
+export async function bulkDeleteNotes(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const skipped = await Note.countDocuments({ user: req.userId, _id: { $in: ids }, locked: true })
+    const { deletedCount } = await Note.deleteMany({ user: req.userId, _id: { $in: ids }, locked: { $ne: true } })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0, skipped } })
 }
 
 // ── Locking ───────────────────────────────────────────────────────────────────

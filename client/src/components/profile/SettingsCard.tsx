@@ -127,7 +127,7 @@ export default function SettingsCard() {
                     </div>
 
                     {/* Working hours — within the day */}
-                    <div className="rounded-xl border border-neutral-100 bg-white p-4">
+                    <div className="rounded-xl bg-[#f4f4f4] p-4">
                         <p className="mb-1 text-sm font-medium text-neutral-700">Working hours</p>
                         <p className="mb-3 text-[11px] text-neutral-500">
                             Sits within your wake and bed times.
@@ -216,7 +216,7 @@ export default function SettingsCard() {
                     </div>
 
                     {/* Finance start date */}
-                    <div className="border-t border-neutral-100 pt-6">
+                    <div className=" pt-6">
                         <p className="text-sm font-semibold text-neutral-700">Finance start date</p>
                         <p className="mt-0.5 mb-3 text-xs text-neutral-500">
                             Hide all financial data before this date. Useful for starting fresh from a specific point.
@@ -230,7 +230,7 @@ export default function SettingsCard() {
                     </div>
 
                     {/* Nutrition — daily macro goals */}
-                    <div className="border-t border-neutral-100 pt-6">
+                    <div className=" pt-6">
                         <p className="text-sm font-semibold text-neutral-700">Daily macro goals</p>
                         <p className="mt-0.5 mb-3 text-xs text-neutral-500">
                             Per-day targets, tracked against your weekly meal plan. Leave a field
@@ -281,7 +281,7 @@ export default function SettingsCard() {
                     </div>
 
                     {/* Steps — the dashboard widget's target */}
-                    <div id="steps" ref={stepsAnchor} className="scroll-mt-6 border-t border-neutral-100 pt-6">
+                    <div id="steps" ref={stepsAnchor} className="scroll-mt-6 pt-6">
                         <p className="text-sm font-semibold text-neutral-700">Daily step target</p>
                         <p className="mt-0.5 mb-3 text-xs text-neutral-500">
                             Your Garmin steps are measured against this on the dashboard. Leave blank
@@ -303,7 +303,7 @@ export default function SettingsCard() {
                     </div>
 
                     {/* Body — for the Timeline's projection */}
-                    <div className="border-t border-neutral-100 pt-6">
+                    <div className=" pt-6">
                         <p className="text-sm font-semibold text-neutral-700">Body</p>
                         <p className="mt-0.5 mb-3 text-xs text-neutral-500">
                             The Timeline uses these to project your weight. Calories out come from your
@@ -344,7 +344,7 @@ export default function SettingsCard() {
                     </div>
 
                     {/* Calendar */}
-                    <div className="flex items-start justify-between gap-4 border-t border-neutral-100 pt-6">
+                    <div className="flex items-start justify-between gap-4 pt-6">
                         <div>
                             <p className="text-sm font-semibold text-neutral-700">Totals</p>
                             <p className="mt-0.5 text-xs text-neutral-500">

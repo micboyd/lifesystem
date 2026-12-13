@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
 import { BringChecklist } from '../BringList'
-import PhaseHeading from '../PhaseHeading'
 import { VideoButton } from '../ExerciseVideo'
-import { ItemCue, LeadText, StatStrip, StepChecklist } from './SessionUI'
+import { FigureStrip, type Figure } from '../Blok'
+import { ItemCue, StepChecklist } from './SessionUI'
 import { flattenPhases } from '../../lib/phases'
-import { SESSION_PHASES } from '../../types'
-import type { Exercise, SessionPhase, Workout, WorkoutExercise } from '../../types'
+import { listLogs } from '../../services/workoutLogs'
+import { logVolume } from '../../lib/trainingLoad'
+import { SESSION_PHASES, SESSION_PHASE_LABELS } from '../../types'
+import type { Exercise, SessionPhase, Workout, WorkoutExercise, WorkoutLog } from '../../types'
 
 /** Compact "3 × 8-12" / "3 sets" / "8-12 reps" label, or '' when neither is set. */
 function formatSetsReps(e: { sets?: number; reps?: string }): string {
@@ -16,9 +19,68 @@ function formatSetsReps(e: { sets?: number; reps?: string }): string {
     return ''
 }
 
+/** "2 min", "90s", "1:30" → seconds, or null when it can't be read. */
+export function restSeconds(raw?: string): number | null {
+    const s = raw?.trim().toLowerCase()
+    if (!s) return null
+    const clock = s.match(/^(\d+):(\d{1,2})/)
+    if (clock) return Number(clock[1]) * 60 + Number(clock[2])
+    const m = s.match(/(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds|m|min|mins|minutes)?\b/)
+    if (!m) return null
+    const n = Number(m[1])
+    const unit = m[2] ?? (n <= 10 ? 'm' : 's')
+    return unit.startsWith('s') ? n : n * 60
+}
+
+/** The rest most lines ask for, as a figure: 2 min, 90 s. */
+function restFigure(items: WorkoutExercise[]): Figure | null {
+    const counts = new Map<number, number>()
+    for (const it of items) {
+        const secs = restSeconds(it.rest)
+        if (secs) counts.set(secs, (counts.get(secs) ?? 0) + 1)
+    }
+    if (!counts.size) return null
+    const [secs] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (secs >= 60 && secs % 30 === 0) return { label: 'Rest', value: String(secs / 60), unit: 'min' }
+    return { label: 'Rest', value: String(secs), unit: 's' }
+}
+
+/** Heaviest set of a logged line, "105 kg", or null when no weight was kept. */
+function topWeight(log: WorkoutLog | null, name: string): string | null {
+    const line = log?.exercises.find((x) => x.name === name)
+    const weights = (line?.loggedSets ?? []).map((s) => s.weight ?? 0).filter((w) => w > 0)
+    if (!weights.length) return null
+    return `${Math.max(...weights).toLocaleString('en-GB')} kg`
+}
+
 /**
- * A strength workout laid out for the gym: stats, description, what to bring,
- * then each phase's exercises with sets × reps, cues, sub-list steps and video.
+ * The last time this workout was logged before `before` (a day key), fetched
+ * once per workout. Null until loaded, or when it has never been done.
+ */
+export function useLastWorkoutLog(workoutId: string | null | undefined, before?: string): WorkoutLog | null {
+    const [log, setLog] = useState<WorkoutLog | null>(null)
+    useEffect(() => {
+        if (!workoutId) return
+        let live = true
+        listLogs()
+            .then((logs) => {
+                const past = logs
+                    .filter((l) => l.workout === workoutId && (!before || l.date < before))
+                    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+                if (live) setLog(past[0] ?? null)
+            })
+            .catch(() => {})
+        return () => {
+            live = false
+        }
+    }, [workoutId, before])
+    return workoutId ? log : null
+}
+
+/**
+ * A strength workout laid out for the gym: three figures (last volume, working
+ * sets, rest), then each part as numbered grey rows with sets × reps and the
+ * weight lifted last time, cues and steps under their line, kit and notes last.
  * Shared by the planner's item drawer and the workout library's view drawer.
  */
 export default function WorkoutDetail({
@@ -27,7 +89,7 @@ export default function WorkoutDetail({
     packKey,
     stepTicks,
     onToggleStep,
-    stats = true,
+    lastLog = null,
 }: {
     workout: Workout
     exercisesById: Map<string, Exercise>
@@ -36,8 +98,9 @@ export default function WorkoutDetail({
     /** Ticked sub-list steps, by the line's position across all three phases. */
     stepTicks: Record<number, number[]>
     onToggleStep: (index: number, step: number) => void
-    /** The headline tiles. Off, the working-set total moves onto the main
-     *  phase's heading, beside its exercise count, so nothing shows twice. */
+    /** The last log of this workout, for the "last time" weights. */
+    lastLog?: WorkoutLog | null
+    /** Kept for callers; figures always show. */
     stats?: boolean
 }) {
     // Pair each workout line with its resolved library exercise and its position
@@ -45,96 +108,92 @@ export default function WorkoutDetail({
     // logger uses), dropping any since deleted from the library.
     const lines = flattenPhases(workout)
         .map(({ phase, item }) => ({ phase, item, ex: exercisesById.get(item.exercise) }))
-        .filter(
-            (r): r is { phase: SessionPhase; item: WorkoutExercise; ex: Exercise } => !!r.ex
-        )
+        .filter((r): r is { phase: SessionPhase; item: WorkoutExercise; ex: Exercise } => !!r.ex)
         .map((r, index) => ({ ...r, index }))
     const main = lines.filter((l) => l.phase === 'main')
     const sets = main.reduce((n, { item }) => n + (item.sets && item.sets > 0 ? item.sets : 0), 0)
+    const volume = lastLog ? logVolume(lastLog) : 0
+    const rest = restFigure(main.map((l) => l.item))
+    const figures: Figure[] = [
+        { label: 'Last volume', value: volume ? Math.round(volume).toLocaleString('en-GB') : '–', unit: volume ? 'kg' : undefined },
+        { label: 'Working sets', value: String(sets || '–') },
+        ...(rest ? [rest] : []),
+    ]
+    const phases = SESSION_PHASES.filter((p) => p === 'main' || lines.some((l) => l.phase === p))
+    const many = phases.length > 1
 
     return (
-        <div className="flex flex-col gap-8">
-            {(stats || workout.description) && (
-            <div className="flex flex-col gap-5">
-                {stats && (
-                <StatStrip
-                    stats={[
-                        { icon: 'fa-solid fa-dumbbell', label: 'Exercises', value: main.length },
-                        ...(sets > 0
-                            ? [{ icon: 'fa-solid fa-layer-group', label: 'Working sets', value: sets }]
-                            : []),
-                    ]}
-                />
-                )}
-                <LeadText>{workout.description}</LeadText>
-            </div>
-            )}
+        <div className="flex flex-col gap-7">
+            <FigureStrip figures={figures} cols={3} />
 
             <BringChecklist items={workout.bring} packKey={packKey} />
 
-            {SESSION_PHASES.map((phase) => {
+            {phases.map((phase) => {
                 const rows = lines.filter((l) => l.phase === phase)
-                if (rows.length === 0 && phase !== 'main') return null
                 return (
-                    <section key={phase} className="flex flex-col gap-3">
-                        <PhaseHeading
-                            phase={phase}
-                            meta={
-                                rows.length
-                                    ? `${rows.length} ${rows.length === 1 ? 'exercise' : 'exercises'}${
-                                          !stats && phase === 'main' && sets > 0
-                                              ? ` · ${sets} ${sets === 1 ? 'set' : 'sets'}`
-                                              : ''
-                                      }`
-                                    : undefined
-                            }
-                        />
-                        {rows.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-5 text-center text-xs text-neutral-500">
-                                No main-session exercises in this workout yet.
+                    <section key={phase} aria-label={SESSION_PHASE_LABELS[phase]}>
+                        {many && (
+                            <p className="label-caps mb-2 text-[11px] text-neutral-600">
+                                {SESSION_PHASE_LABELS[phase]} · {rows.length} {rows.length === 1 ? 'exercise' : 'exercises'}
                             </p>
+                        )}
+                        <div
+                            className="label-caps hidden grid-cols-[28px_minmax(0,1fr)_90px_110px] gap-3.5 px-3.5 pb-2 text-[11px] text-neutral-600 sm:grid"
+                            aria-hidden="true"
+                        >
+                            <span>#</span>
+                            <span>Exercise</span>
+                            <span>Sets</span>
+                            <span className="text-right">Last time</span>
+                        </div>
+                        {rows.length === 0 ? (
+                            <p className="bg-[#f4f4f4] px-3.5 py-5 text-neutral-600">No exercises in this part yet.</p>
                         ) : (
-                            <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-                                {rows.map(({ item, ex, index }, n) => (
-                                    <li key={index} className="flex flex-col gap-3 px-4 py-3.5">
-                                        <div className="flex items-center gap-3">
-                                            <span className="w-4 shrink-0 text-right text-xs font-semibold tabular-nums text-neutral-500">
-                                                {n + 1}
-                                            </span>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="font-semibold leading-snug text-neutral-900">
-                                                    {ex.name}
-                                                </p>
-                                                {item.rest?.trim() && (
-                                                    <p className="mt-0.5 text-xs text-neutral-500">
-                                                        Rest {item.rest.trim()}
-                                                    </p>
-                                                )}
-                                            </div>
-                                            {formatSetsReps(item) && (
-                                                <span className="shrink-0 rounded-lg bg-neutral-100 px-2.5 py-1 text-sm font-semibold tabular-nums text-neutral-900">
-                                                    {formatSetsReps(item)}
+                            <ol className="flex flex-col gap-1">
+                                {rows.map(({ item, ex, index }, n) => {
+                                    const last = topWeight(lastLog, ex.name)
+                                    const sr = formatSetsReps(item)
+                                    return (
+                                        <li key={index} className="bg-[#f4f4f4]">
+                                            <div className="grid min-h-14 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2 sm:min-h-[60px] sm:grid-cols-[28px_minmax(0,1fr)_90px_110px] sm:gap-3.5">
+                                                <span className="text-neutral-600 tabular-nums">{n + 1}</span>
+                                                <span className="flex min-w-0 items-center gap-2">
+                                                    <span className="min-w-0">
+                                                        <span className="block font-medium leading-snug">{ex.name}</span>
+                                                        {sr && <span className="block text-[12px] text-neutral-600 sm:hidden">{sr}</span>}
+                                                    </span>
+                                                    <VideoButton url={ex.videoUrl} title={ex.name} />
                                                 </span>
-                                            )}
-                                            <VideoButton url={ex.videoUrl} title={ex.name} />
-                                        </div>
-                                        {(item.notes || item.steps?.length) && (
-                                            <div className="flex flex-col gap-3 pl-7">
-                                                <ItemCue>{item.notes}</ItemCue>
-                                                <StepChecklist
-                                                    steps={item.steps}
-                                                    ticked={stepTicks[index]}
-                                                    onToggle={(step) => onToggleStep(index, step)}
-                                                />
+                                                <span className="hidden tabular-nums sm:block">{sr || '–'}</span>
+                                                <span className="text-right text-[14px] tabular-nums sm:text-[15px]">
+                                                    {last ?? <span className="text-neutral-500">–</span>}
+                                                </span>
                                             </div>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
+                                            {(item.notes || item.steps?.length) && (
+                                                <div className="flex flex-col gap-3 px-3.5 pb-3.5 pl-[50px] sm:pl-[56px]">
+                                                    <ItemCue>{item.notes}</ItemCue>
+                                                    <StepChecklist
+                                                        steps={item.steps}
+                                                        ticked={stepTicks[index]}
+                                                        onToggle={(step) => onToggleStep(index, step)}
+                                                    />
+                                                </div>
+                                            )}
+                                        </li>
+                                    )
+                                })}
+                            </ol>
                         )}
                     </section>
                 )
             })}
+
+            {workout.description?.trim() && (
+                <section>
+                    <p className="mb-1.5 text-[13px] text-neutral-600">Notes</p>
+                    <p className="whitespace-pre-wrap">{workout.description}</p>
+                </section>
+            )}
         </div>
     )
 }

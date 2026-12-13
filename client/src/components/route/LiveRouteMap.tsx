@@ -368,10 +368,10 @@ export default function LiveRouteMap({
         <p
             role="status"
             className={`mx-auto w-fit max-w-full rounded-xl px-3 py-2 text-sm font-medium shadow-md ${
-                offM !== null
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-white text-neutral-700 ring-1 ring-neutral-900/10'
-            }`}
+ offM !== null
+ ? 'bg-amber-500 text-white'
+ : 'bg-white text-neutral-700 ring-1 ring-neutral-900/10'
+ }`}
         >
             {offM !== null ? `Off the route by ${Math.round(offM)} m` : status}
         </p>
@@ -433,7 +433,7 @@ export default function LiveRouteMap({
                         aria-label="Route, full screen"
                     >
                         {/* Where you are in the session */}
-                        <div className="flex items-center gap-3 border-b border-neutral-100 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+                        <div className="flex items-center gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
                             <div className="min-w-0 flex-1">
                                 {progress?.where && (
                                     <p className="truncate text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
@@ -479,7 +479,7 @@ export default function LiveRouteMap({
                             )}
                         </div>
 
-                        <div className="flex flex-col gap-3 border-t border-neutral-100 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+                        <div className="flex flex-col gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
                             <div className="grid grid-cols-3 gap-2 text-center">
                                 {[
                                     { label: 'To go', value: formatKm(toGoM) },

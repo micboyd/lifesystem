@@ -28,7 +28,7 @@ export function RepFacts({ effort }: { effort: RepEffort }) {
             {facts.map((f) => (
                 <span
                     key={f.kind}
-                    className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-xs font-medium tabular-nums text-neutral-700 ring-1 ring-inset ring-neutral-200"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#f4f4f4] px-1.5 py-0.5 text-xs font-medium tabular-nums text-neutral-700 "
                 >
                     {FACT_ICON[f.kind] && (
                         <i className={`${FACT_ICON[f.kind]} text-[10px] text-neutral-400`} aria-hidden="true" />
@@ -56,12 +56,12 @@ function EffortLine({ effort, rest = false }: { effort: RepEffort; rest?: boolea
                 )}
                 <span
                     className={`text-sm leading-snug ${
-                        rest
-                            ? 'text-neutral-600'
-                            : plain
-                              ? 'text-neutral-700'
-                              : 'font-semibold text-neutral-900'
-                    }`}
+ rest
+ ? 'text-neutral-600'
+ : plain
+ ? 'text-neutral-700'
+ : 'font-semibold text-neutral-900'
+ }`}
                 >
                     {effort.do}
                 </span>
@@ -143,7 +143,7 @@ export function RepList({ part }: { part: SessionPart }) {
                                 {g.times}×
                             </span>
                         ) : numbered ? (
-                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white text-[11px] font-semibold tabular-nums text-neutral-500 ring-1 ring-inset ring-neutral-200">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#f4f4f4] text-[11px] font-semibold tabular-nums text-neutral-500 ">
                                 {n + 1}
                             </span>
                         ) : null}

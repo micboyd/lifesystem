@@ -34,24 +34,24 @@ export function StepRow({
             >
                 <span
                     className={`text-right text-[13px] tabular-nums tracking-tight ${
-                        dark
-                            ? 'pt-[5px] font-bold text-white'
-                            : 'pt-[3px] font-medium text-neutral-400'
-                    }`}
+ dark
+ ? 'pt-[5px] font-bold text-white'
+ : 'pt-[3px] font-medium text-neutral-400'
+ }`}
                 >
                     {step.at !== undefined ? mark(step.at) : ''}
                 </span>
                 <span className="relative flex justify-center" aria-hidden="true">
                     <span
                         className={`relative z-10 h-1.5 w-1.5 rounded-full ${dark ? 'mt-[11px]' : 'mt-[9px]'} ${
-                            step.rest
-                                ? dark
-                                    ? 'bg-emerald-400'
-                                    : 'bg-emerald-400/70'
-                                : dark
-                                  ? 'bg-white'
-                                  : 'bg-neutral-300'
-                        }`}
+ step.rest
+ ? dark
+ ? 'bg-emerald-400'
+ : 'bg-emerald-400/70'
+ : dark
+ ? 'bg-white'
+ : 'bg-neutral-300'
+ }`}
                     />
                     {!last && (
                         <span

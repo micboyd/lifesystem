@@ -35,8 +35,8 @@ export function DayEventPill({
             onClick={onOpen}
             aria-label={`On the calendar ${weekday}: ${pill.when}, ${pill.what} — view`}
             className={`inline-flex max-w-full self-start items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${
-                pill.full ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200'
-            }`}
+ pill.full ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200'
+ }`}
         >
             <i className="fa-regular fa-calendar text-[9px]" aria-hidden="true" />
             <span className="shrink-0">{pill.when}</span>

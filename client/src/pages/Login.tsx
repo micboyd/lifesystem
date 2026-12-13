@@ -4,7 +4,7 @@ import { useNavigate, useLocation, Navigate } from 'react-router-dom'
 import axios from 'axios'
 import { useAuth } from '../context/AuthContext'
 import Input from '../components/Input'
-import Button from '../components/Button'
+import { Eyebrow } from '../components/Blok'
 import Alert from '../components/Alert'
 
 export default function Login() {
@@ -41,27 +41,27 @@ export default function Login() {
     }
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 sm:px-6">
-            <div className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
-                <div className="mb-6 text-center">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">
-                        Welcome back
-                    </h1>
-                    <p className="mt-2 max-w-2xl text-[16px] leading-[24px] sm:text-[18px] sm:leading-[26px] tracking-[-0.01em] text-neutral-600">Sign in to your account</p>
-                </div>
-
-                {error && (
-                    <Alert variant="danger" className="mb-5">
-                        {error}
-                    </Alert>
-                )}
-
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <div className="grid min-h-screen bg-white md:grid-cols-2">
+            <section
+                aria-label="AdminLife"
+                className="flex flex-col justify-between gap-10 bg-neutral-900 px-6 py-8 text-white sm:p-12"
+            >
+                <span className="text-[22px] font-medium tracking-[-0.03em]">AdminLife</span>
+                <p className="max-w-[520px] text-[34px] font-normal leading-[1.05] tracking-[-0.035em] sm:text-[56px]">
+                    Your day, training, food and money in one calm place.
+                </p>
+                <span className="hidden text-[13px] text-[#bdbdbd] md:block">Private to you.</span>
+            </section>
+            <main className="grid place-items-center px-6 py-10 sm:p-12">
+                <form onSubmit={handleSubmit} className="flex w-full max-w-[380px] flex-col gap-5">
+                    <div>
+                        <Eyebrow>Welcome back</Eyebrow>
+                        <h1 className="mt-2.5 text-[36px] font-normal leading-[1.1] tracking-[-0.03em]">Sign in</h1>
+                    </div>
+                    {error && <Alert variant="danger">{error}</Alert>}
                     <Input
                         label="Email"
                         type="email"
-                        icon="fa-solid fa-envelope"
-                        placeholder="you@example.com"
                         autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -70,23 +70,20 @@ export default function Login() {
                     <Input
                         label="Password"
                         type="password"
-                        icon="fa-solid fa-lock"
-                        placeholder="••••••••"
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
                     />
-                    <Button
+                    <button
                         type="submit"
-                        fullWidth
                         disabled={submitting || loading}
-                        className="mt-2"
+                        className="label-caps h-[52px] bg-neutral-900 text-[11px] text-white transition-colors hover:bg-black disabled:opacity-50"
                     >
                         {submitting ? 'Signing in…' : 'Sign in'}
-                    </Button>
+                    </button>
                 </form>
-            </div>
-        </main>
+            </main>
+        </div>
     )
 }

@@ -108,7 +108,11 @@ export interface YourDayInputs {
     selection?: PerfectDaySelection
 }
 
-/** Where each part of the day ends, in minutes since midnight. */
+/**
+ * The parts of the day: morning 05:00–12:00, afternoon 12:00–17:00, evening
+ * 17:00–05:00 (the small hours still count as the evening before).
+ */
+const MORNING_START = 5 * 60
 const PART_ENDS: Record<Exclude<DayPart, 'evening'>, number> = { morning: 12 * 60, afternoon: 17 * 60 }
 
 /** Snacks have no part of the day — they sit with the any-time things, not as a fixed meal. */
@@ -142,6 +146,7 @@ const RANK: Record<StepKind, number> = {
 }
 
 export function partAt(minutes: number): DayPart {
+    if (minutes < MORNING_START) return 'evening'
     if (minutes < PART_ENDS.morning) return 'morning'
     if (minutes < PART_ENDS.afternoon) return 'afternoon'
     return 'evening'
@@ -314,7 +319,7 @@ function targetSteps(goals: MacroGoals | null, eaten: Macros, counts: (key: stri
     return steps
 }
 
-/** The next thing to do: now, then later today, then anything missed earlier, then all day. */
+/** The next thing to do: now, then later today, then all day. Earlier parts are over — never next. */
 function pickNext(steps: DayStep[], now: DayPart): DayStep | null {
     const todo = steps.filter((s) => s.state === 'todo' && s.kind !== 'calories')
     const at = (s: DayStep) => (s.part ? DAY_PARTS.indexOf(s.part) : -1)
@@ -322,7 +327,6 @@ function pickNext(steps: DayStep[], now: DayPart): DayStep | null {
     return (
         todo.find((s) => at(s) === nowIndex) ??
         todo.find((s) => at(s) > nowIndex) ??
-        todo.find((s) => s.part !== null) ??
         todo.find((s) => s.part === null) ??
         null
     )

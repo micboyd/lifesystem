@@ -218,8 +218,8 @@ function WeekBars({ weeks }: { weeks: WeekLoad[] }) {
                     >
                         <div
                             className={`w-full rounded-t-sm ${
-                                week.volumeKg > 0 ? 'bg-coral-500' : 'bg-neutral-200'
-                            }`}
+ week.volumeKg > 0 ? 'bg-coral-500' : 'bg-neutral-200'
+ }`}
                             style={{
                                 height:
                                     week.volumeKg > 0

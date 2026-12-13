@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth'
 import {
+    bulkDeleteNotes,
     listCategories, createCategory, updateCategory, deleteCategory,
     listNotes, createNote, updateNote, deleteNote,
     lockNote, revealNote, unlockNote, resetNoteLock,
@@ -25,6 +26,7 @@ router.post('/:id/reveal', revealNote)
 router.post('/:id/unlock', unlockNote)
 router.post('/:id/reset-lock', resetNoteLock)
 
+router.post('/bulk-delete', bulkDeleteNotes)
 router.put('/:id', updateNote)
 router.delete('/:id', deleteNote)
 

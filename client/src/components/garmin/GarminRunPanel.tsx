@@ -179,7 +179,7 @@ export default function GarminRunPanel({
                 <GarminErrorBlock code={phase.code} message={phase.message} onRetry={() => void look(true)} />
             )}
             {phase.kind === 'none' && phase.candidates.length > 0 && (
-                <ul className="flex flex-col divide-y divide-neutral-100">
+                <ul className="flex flex-col divide-y divide-[#ededed]">
                     {phase.candidates.map((c) => (
                         <li key={c.activityId} className="flex min-w-0 items-center justify-between gap-3 py-2.5">
                             <div className="min-w-0">
@@ -331,7 +331,7 @@ function RunView({
                             The watch saved its own laps, so this is the run cut by the plan's times.
                         </p>
                     )}
-                    <ol className="flex flex-col divide-y divide-neutral-100">
+                    <ol className="flex flex-col divide-y divide-[#ededed]">
                         {rows.map((r) => (
                             <li key={r.key} className="flex min-w-0 items-start justify-between gap-3 py-2">
                                 <div className="min-w-0">
@@ -411,7 +411,7 @@ function RunView({
                     href={connectUrl(run.activityId)}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-900 hover:border-neutral-300 hover:bg-neutral-50"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-[#f4f4f4] px-3.5 text-[13px] font-medium text-neutral-900 hover:bg-[#ededed]"
                 >
                     <i className="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true" />
                     Open in Garmin Connect

@@ -1,42 +1,45 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BringInput } from './BringList'
 import PhaseHeading, { phaseSpan } from './PhaseHeading'
-import { Card } from './Card'
 import Spinner from './Spinner'
 import Button from './Button'
 import Input from './Input'
-import LibraryToolbar from './LibraryToolbar'
-import { useLibraryView, useLibrarySort } from '../lib/librarySort'
+import Library, { type LibraryCategory, type LibraryColumn } from './Library'
+import { bulkDeleteExercises, bulkDeleteWorkouts } from '../services/bulkDelete'
 import Textarea from './Textarea'
 import Select from './Select'
 import Switch from './Switch'
-import EmptyState from './EmptyState'
-import DropdownMenu from './DropdownMenu'
 import Drawer from './Drawer'
-import Tabs from './Tabs'
-import Pagination from './Pagination'
-import LineIcon from './LineIcon'
 import JsonImportPanel from './JsonImportPanel'
 import WorkoutImportPanel from './WorkoutImportPanel'
 import {
     listExercises,
     createExercise,
     updateExercise,
-    deleteExercise,
     importExercises,
     type ExerciseInput,
 } from '../services/exercises'
 import {
     listWorkouts,
-    listWorkoutsPage,
     createWorkout,
     updateWorkout,
     deleteWorkout,
     type WorkoutInput,
 } from '../services/workouts'
 import WorkoutsLog from './WorkoutsLog'
-import WorkoutDetail from './session/WorkoutDetail'
-import { createLog as createWorkoutLog } from '../services/workoutLogs'
+import WorkoutDetail, { useLastWorkoutLog } from './session/WorkoutDetail'
+import { createLog as createWorkoutLog, listLogs as listWorkoutLogs } from '../services/workoutLogs'
+import { BarButton, PageHero, Segmented } from './Blok'
+import {
+    agoLabel,
+    bodySplit,
+    latestByWorkout,
+    SPLIT_LABEL,
+    STRENGTH_TINT,
+    StrengthFigures,
+    topLift,
+    workoutMins,
+} from './strength/StrengthParts'
 import { useToast } from '../context/ToastContext'
 import { todayKey } from '../lib/calendar'
 import { MUSCLE_GROUPS, EQUIPMENT, resolveTags } from '../lib/exerciseSwap'
@@ -44,8 +47,8 @@ import { StepsInput, useStepTicks, workoutStepsKey } from './session/SessionUI'
 import { VideoButton } from './ExerciseVideo'
 import { parseVideo } from '../lib/video'
 import { SESSION_PHASES } from '../types'
-import type { Exercise, Phased, SessionPhase, Workout, WorkoutExercise } from '../types'
-import { emptyPhases, estimateWorkoutMinutes, mapPhases } from '../lib/phases'
+import type { Exercise, Phased, SessionPhase, Workout, WorkoutExercise, WorkoutLog } from '../types'
+import { emptyPhases, mapPhases } from '../lib/phases'
 
 // ─── Import templates ─────────────────────────────────────────────────────────
 
@@ -79,63 +82,117 @@ const EQUIPMENT_OPTIONS = [
     ...EQUIPMENT.map((e) => ({ label: e, value: e })),
 ]
 
-const SUB_TABS = ['Workouts Library', 'Exercises', 'Workouts'] as const
-type SubTab = (typeof SUB_TABS)[number]
-
-const PAGE_SIZE = 9
-
 /**
- * The Strength area holds two linked libraries: reusable exercises, and workouts
- * that are built from them. The exercise library is loaded in full up front so
- * the workout builder and the workout cards can resolve exercise names without a
- * second round-trip; workouts are fetched a page at a time by the grid itself.
+ * The Strength area: the workout library with its figures and recent sessions,
+ * and two pages behind it, the exercise library and the full session log. The
+ * exercise library is loaded up front so workouts can resolve exercise names.
  */
 export default function StrengthLibraries() {
-    const [sub, setSub] = useState<SubTab>('Workouts Library')
+    const [view, setView] = useState<'home' | 'exercises'>('home')
     const [loading, setLoading] = useState(true)
     const [exercises, setExercises] = useState<Exercise[]>([])
+    const [logs, setLogs] = useState<WorkoutLog[]>([])
 
     // Refetch the exercise library. Used after a bulk import — a workout import
     // can create new exercises too, so it runs for either library's import.
     const reload = useCallback(async () => {
         setExercises(await listExercises())
     }, [])
+    const reloadLogs = useCallback(() => {
+        listWorkoutLogs()
+            .then(setLogs)
+            .catch(() => {})
+    }, [])
 
     useEffect(() => {
         reload().finally(() => setLoading(false))
+        listWorkoutLogs()
+            .then(setLogs)
+            .catch(() => {})
     }, [reload])
 
-    return (
-        <div className="flex flex-col gap-6">
-            <Tabs
-                tabs={[...SUB_TABS]}
-                value={sub}
-                onChange={(t) => setSub(t as SubTab)}
-                className="self-start"
-            />
+    if (loading)
+        return (
+            <div className="grid place-items-center py-16">
+                <Spinner />
+            </div>
+        )
 
-            {loading ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
+    if (view !== 'home')
+        return (
+            <div className="flex flex-col gap-6">
+                <div className="-mb-4">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setView('home')
+                            reloadLogs()
+                        }}
+                        className="label-caps -ml-1 mb-2 inline-flex h-11 items-center gap-2 px-1 text-[11px] text-neutral-600 hover:text-neutral-900"
+                    >
+                        ‹ Strength
+                    </button>
                 </div>
-            ) : sub === 'Exercises' ? (
                 <ExerciseLibrary
                     exercises={exercises}
                     setExercises={setExercises}
                     reload={reload}
                 />
-            ) : sub === 'Workouts Library' ? (
-                <WorkoutLibrary exercises={exercises} reload={reload} />
-            ) : (
-                <WorkoutsLog />
-            )}
-        </div>
+            </div>
+        )
+
+    return (
+        <WorkoutLibrary
+            exercises={exercises}
+            reload={reload}
+            logs={logs}
+            onLogged={reloadLogs}
+            onExercises={() => setView('exercises')}
+        />
     )
 }
 
 // ─── Exercise library ───────────────────────────────────────────────────────────
 
 type ExerciseDrawered = { mode: 'create' } | { mode: 'edit'; exercise: Exercise } | null
+
+const EXERCISE_TINT = '#A08CB5'
+
+/** Exercises by muscle group — set, or read from the name. */
+const EXERCISE_CATEGORIES: LibraryCategory<Exercise>[] = [
+    ...MUSCLE_GROUPS.map((g) => ({
+        value: g,
+        label: g,
+        match: (e: Exercise) => resolveTags(e).muscleGroup === g,
+    })),
+    { value: 'none', label: 'Other', match: (e: Exercise) => !resolveTags(e).muscleGroup },
+]
+
+const EXERCISE_COLUMNS: LibraryColumn<Exercise>[] = [
+    {
+        head: 'Muscle group',
+        width: 'minmax(0,1fr)',
+        render: (e) => resolveTags(e).muscleGroup ?? <span className="text-neutral-500">–</span>,
+    },
+    {
+        head: 'Equipment',
+        width: 'minmax(0,1fr)',
+        render: (e) => resolveTags(e).equipment ?? <span className="text-neutral-500">–</span>,
+    },
+    {
+        head: 'Video',
+        width: '64px',
+        render: (e) =>
+            e.videoUrl ? (
+                <span onClick={(ev) => ev.stopPropagation()}>
+                    <VideoButton url={e.videoUrl} title={e.name} />
+                </span>
+            ) : null,
+    },
+]
+
+const exerciseText = (e: Exercise) =>
+    `${e.name} ${e.description ?? ''} ${resolveTags(e).muscleGroup ?? ''} ${resolveTags(e).equipment ?? ''}`
 
 function ExerciseLibrary({
     exercises,
@@ -148,29 +205,6 @@ function ExerciseLibrary({
 }) {
     const [drawer, setDrawer] = useState<ExerciseDrawered>(null)
     const [importing, setImporting] = useState(false)
-    const [search, setSearch] = useState('')
-    const [page, setPage] = useState(1)
-
-    // Filter by name/description, then paginate the matches 9 at a time.
-    const searched = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        if (!q) return exercises
-        return exercises.filter(
-            (e) =>
-                e.name.toLowerCase().includes(q) || (e.description ?? '').toLowerCase().includes(q)
-        )
-    }, [exercises, search])
-    const view = useLibraryView('exercises', searched)
-    const filtered = view.shown
-
-    const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-
-    // A new search or a shrinking list can leave `page` past the end — pull it back.
-    useEffect(() => {
-        if (page > pageCount) setPage(pageCount)
-    }, [page, pageCount])
-
-    const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
     if (importing) {
         return (
@@ -224,119 +258,51 @@ function ExerciseLibrary({
         setExercises((prev) => prev.map((e) => (e._id === id ? updated : e)))
     }
 
-    async function handleDelete(id: string) {
-        setExercises((prev) => prev.filter((e) => e._id !== id))
-        // The exercise is pulled from any workouts server-side. The workout grid
-        // fetches its own page on mount, so it picks that up when the user
-        // switches back to it — nothing to mirror locally.
-        await deleteExercise(id)
+    async function handleBulkDelete(ids: string[]) {
+        // Each is pulled from any workouts server-side too.
+        await bulkDeleteExercises(ids)
+        const gone = new Set(ids)
+        setExercises((prev) => prev.filter((e) => !gone.has(e._id)))
     }
 
     return (
         <>
-            <LibraryToolbar
-                search={search}
-                onSearch={(v) => {
-                    setSearch(v)
-                    setPage(1)
-                }}
-                placeholder="Search exercises…"
-                count={exercises.length ? filtered.length : undefined}
-                noun="exercise"
-                onImport={() => setImporting(true)}
-                newLabel="New exercise"
-                onNew={() => setDrawer({ mode: 'create' })}
-                sort={exercises.length ? view.sort : undefined}
-                onSort={
-                    exercises.length
-                        ? (v) => {
-                              view.onSort(v)
-                              setPage(1)
-                          }
-                        : undefined
-                }
-                newCount={view.newCount}
-                newOnly={view.newOnly}
-                onNewOnly={(v) => {
-                    view.onNewOnly(v)
-                    setPage(1)
-                }}
+            <PageHero
+                phone
+                eyebrow={`${exercises.length} in the library`}
+                title="Exercises"
+                actions={<BarButton onClick={() => setImporting(true)}>Import</BarButton>}
             />
 
-            {exercises.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-dumbbell"
-                    title="No exercises yet"
-                    description="Build a library of movements you can drop into workouts."
-                    action={
-                        <Button
-                            icon="fa-solid fa-plus"
-                            onClick={() => setDrawer({ mode: 'create' })}
-                        >
+            <Library
+                id="exercises"
+                action={
+                    <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                        New exercise
+                    </BarButton>
+                }
+                noun="exercise"
+                items={exercises}
+                searchText={exerciseText}
+                categories={EXERCISE_CATEGORIES}
+                categoryLabel="Muscle group"
+                color={() => EXERCISE_TINT}
+                meta={(e) => e.description}
+                columns={EXERCISE_COLUMNS}
+                onOpen={(exercise) => setDrawer({ mode: 'edit', exercise })}
+                openLabel="Edit"
+                onDelete={handleBulkDelete}
+                deleteNote="They come out of any workouts that use them. Logged sessions keep their names and numbers."
+                empty={{
+                    title: 'No exercises yet',
+                    body: 'Build a library of movements you can drop into workouts.',
+                    actions: (
+                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
                             New exercise
-                        </Button>
-                    }
-                />
-            ) : filtered.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-magnifying-glass"
-                    title="No matches"
-                    description={search.trim() ? `No exercises match “${search.trim()}”.` : "Nothing added this week."}
-                />
-            ) : (
-                <>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {pageItems.map((exercise) => (
-                            <Card key={exercise._id} as="div" className="flex flex-col gap-2">
-                                <div className="flex items-start justify-between gap-2">
-                                    <p className="min-w-0 flex-1 truncate font-semibold text-neutral-900">
-                                        {exercise.name}
-                                    </p>
-                                    <VideoButton url={exercise.videoUrl} title={exercise.name} />
-                                    <DropdownMenu
-                                        align="right"
-                                        className="-mr-1 -mt-1 shrink-0"
-                                        trigger={
-                                            <span
-                                                aria-label="Exercise actions"
-                                                className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                                            >
-                                                <LineIcon name="more" className="h-4 w-4" />
-                                            </span>
-                                        }
-                                        items={[
-                                            {
-                                                label: 'Edit',
-                                                icon: 'fa-solid fa-pen',
-                                                onClick: () =>
-                                                    setDrawer({ mode: 'edit', exercise }),
-                                            },
-                                            {
-                                                label: 'Delete',
-                                                icon: 'fa-solid fa-trash-can',
-                                                danger: true,
-                                                onClick: () => handleDelete(exercise._id),
-                                            },
-                                        ]}
-                                    />
-                                </div>
-                                {exercise.description && (
-                                    <p className="text-sm text-neutral-500">
-                                        {exercise.description}
-                                    </p>
-                                )}
-                                <ExerciseTagChips exercise={exercise} />
-                            </Card>
-                        ))}
-                    </div>
-                    <Pagination
-                        page={page}
-                        pageCount={pageCount}
-                        onChange={setPage}
-                        className="mt-6 justify-center"
-                    />
-                </>
-            )}
+                        </BarButton>
+                    ),
+                }}
+            />
 
             <ExerciseFormDrawer
                 form={drawer}
@@ -345,40 +311,6 @@ function ExerciseLibrary({
                 onSave={handleSave}
             />
         </>
-    )
-}
-
-/**
- * The muscle group and equipment an exercise carries. Inferred values are shown
- * in a lighter style — they're what a swap will match on either way, so it's
- * worth seeing the guess and being able to correct it.
- */
-function ExerciseTagChips({ exercise }: { exercise: Exercise }) {
-    const tags = resolveTags(exercise)
-    const chips = [
-        { value: tags.muscleGroup, exact: tags.taggedGroup },
-        { value: tags.equipment, exact: tags.taggedEquipment },
-    ].filter((c): c is { value: string; exact: boolean } => !!c.value)
-
-    if (chips.length === 0) return null
-
-    return (
-        <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
-            {chips.map((chip) => (
-                <span
-                    key={chip.value}
-                    title={chip.exact ? undefined : 'Read from the name — edit to set it exactly'}
-                    className={[
-                        'inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em]',
-                        chip.exact
-                            ? 'bg-neutral-100 text-neutral-600'
-                            : 'border border-dashed border-neutral-200 text-neutral-500',
-                    ].join(' ')}
-                >
-                    {chip.value}
-                </span>
-            ))}
-        </div>
     )
 }
 
@@ -537,6 +469,16 @@ function ExerciseFormDrawer({
 
 // ─── Workout library ────────────────────────────────────────────────────────────
 
+/** Workouts by body split, read from the name. */
+const WORKOUT_CATEGORIES: LibraryCategory<Workout>[] = [
+    ...(['upper', 'lower', 'full'] as const).map((k) => ({
+        value: k,
+        label: SPLIT_LABEL[k],
+        match: (w: Workout) => bodySplit(w) === k,
+    })),
+    { value: 'other', label: 'Other', match: (w: Workout) => !bodySplit(w) },
+]
+
 type WorkoutDrawered =
     | { mode: 'view'; workout: Workout }
     | { mode: 'create' }
@@ -548,105 +490,57 @@ type WorkoutDrawered =
  * imported plan usually says), otherwise the estimate above. `estimated` drives
  * whether the label is hedged with a "~".
  */
-function workoutMinutes(workout: Workout): { minutes: number; estimated: boolean } {
-    if (workout.duration > 0) return { minutes: workout.duration, estimated: false }
-    return { minutes: estimateWorkoutMinutes(workout), estimated: true }
-}
 
 function WorkoutLibrary({
     exercises,
     reload,
+    logs,
+    onLogged,
+    onExercises,
 }: {
     exercises: Exercise[]
     reload: () => Promise<void>
+    logs: WorkoutLog[]
+    onLogged: () => void
+    onExercises: () => void
 }) {
     const toast = useToast()
     const [drawer, setDrawer] = useState<WorkoutDrawered>(null)
     const [importing, setImporting] = useState(false)
-    const [openingImport, setOpeningImport] = useState(false)
-    const [search, setSearch] = useState('')
-    const [debouncedSearch, setDebouncedSearch] = useState('')
-    const [page, setPage] = useState(1)
-    const [sort, setSort] = useLibrarySort('workouts')
-    const [newOnly, setNewOnly] = useState(false)
-    const [newCount, setNewCount] = useState(0)
-    // One server page of the library (20 workouts), plus the page count and the
-    // matching total — the total tells "no workouts yet" apart from "no matches".
-    const [lib, setLib] = useState<{ workouts: Workout[]; pages: number; total: number }>({
-        workouts: [],
-        pages: 1,
-        total: 0,
-    })
+    const [workouts, setWorkouts] = useState<Workout[]>([])
     const [libLoading, setLibLoading] = useState(true)
-    // The whole library, pulled only when the import panel opens — it needs
-    // every name to spot clashes against what's already there.
-    const [allWorkouts, setAllWorkouts] = useState<Workout[]>([])
+    const [sub, setSub] = useState<'Library' | 'Sessions'>('Library')
 
-    // Fast id → exercise lookup for rendering workout contents. Declared before
-    // any early return so the hook order stays stable.
+    // Fast id → exercise lookup for rendering workout contents.
     const byId = useMemo(() => {
         const m = new Map<string, Exercise>()
         for (const e of exercises) m.set(e._id, e)
         return m
     }, [exercises])
+    const lastByWorkout = useMemo(() => latestByWorkout(logs), [logs])
 
-    // Debounce the search box so we query the server ~300ms after typing stops.
-    // A new term resets to page 1 so matches aren't hidden past the end.
-    useEffect(() => {
-        const id = setTimeout(() => {
-            setDebouncedSearch(search.trim())
-            setPage(1)
-        }, 300)
-        return () => clearTimeout(id)
-    }, [search])
-
-    // Fetch the current page. The server matches `search` against the workout's
-    // name and description and the names of the exercises it contains, which is
-    // what the grid used to filter on locally.
-    const reloadPage = useCallback(() => {
-        // No spinner on refetch — the grid keeps the cards it has until the new
-        // page lands, so paging and searching never flash. The first paint is
-        // covered by `libLoading` starting true.
-        return listWorkoutsPage(page, debouncedSearch, { sort, newOnly })
-            .then((r) => {
-                setLib({ workouts: r.workouts, pages: r.pages, total: r.total })
-                setNewCount(r.newCount)
-                // Deletes can leave `page` past the end — step back onto a real one.
-                if (page > r.pages) setPage(r.pages)
-            })
+    // The whole library: it's small, and the filter and search run on it here.
+    const reloadAll = useCallback(() => {
+        return listWorkouts()
+            .then(setWorkouts)
+            .catch(() => toast.show('Could not load the workout library.'))
             .finally(() => setLibLoading(false))
-    }, [page, debouncedSearch, sort, newOnly])
-
+    }, [toast])
     useEffect(() => {
-        reloadPage()
-    }, [reloadPage])
+        reloadAll()
+    }, [reloadAll])
 
-    // After an import (or its undo): exercises may have been created too, and the
-    // full list the clash check reads from is now stale.
+    // After an import (or its undo): exercises may have been created too.
     const refreshAll = useCallback(async () => {
-        const [, wk] = await Promise.all([reload(), listWorkouts()])
-        setAllWorkouts(wk)
-        await reloadPage()
-    }, [reload, reloadPage])
-
-    async function openImport() {
-        setOpeningImport(true)
-        try {
-            setAllWorkouts(await listWorkouts())
-            setImporting(true)
-        } catch {
-            toast.show('Could not load the workout library.')
-        } finally {
-            setOpeningImport(false)
-        }
-    }
+        await Promise.all([reload(), reloadAll()])
+    }, [reload, reloadAll])
 
     if (importing) {
         return (
             <WorkoutImportPanel
                 onBack={() => setImporting(false)}
                 onLibraryChanged={refreshAll}
-                existingWorkouts={allWorkouts}
+                existingWorkouts={workouts}
                 onImported={async () => {
                     await refreshAll()
                     setImporting(false)
@@ -656,14 +550,8 @@ function WorkoutLibrary({
     }
 
     async function handleAdd(fields: WorkoutInput) {
-        const created = await createWorkout(fields)
-        const r = await listWorkoutsPage(page, debouncedSearch, { sort, newOnly })
-        setLib({ workouts: r.workouts, pages: r.pages, total: r.total })
-        setNewCount(r.newCount)
-        // New workouts are appended to the end of the library, so once a page is
-        // full the new one lands on the last page — follow it there rather than
-        // leave the user looking at a page that seems unchanged.
-        if (!debouncedSearch && sort === 'library' && !r.workouts.some((w) => w._id === created._id)) setPage(r.pages)
+        await createWorkout(fields)
+        await reloadAll()
     }
 
     async function handleSave(id: string, fields: WorkoutInput) {
@@ -672,179 +560,127 @@ function WorkoutLibrary({
         setDrawer((d) =>
             d?.mode === 'view' && d.workout._id === id ? { mode: 'view', workout: updated } : d
         )
-        await reloadPage()
+        await reloadAll()
     }
 
     async function handleDelete(id: string) {
         setDrawer((d) => (d && d.mode !== 'create' && d.workout._id === id ? null : d))
         await deleteWorkout(id)
-        await reloadPage()
+        await reloadAll()
+    }
+
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteWorkouts(ids)
+        await reloadAll()
     }
 
     // Record a completed workout — snapshotted server-side from the library
-    // workout, dated today. Surfaces in the "Workouts" log tab.
+    // workout, dated today. Surfaces in the session log.
     async function handleDone(workout: Workout) {
         await createWorkoutLog({ workout: workout._id, date: todayKey() })
         toast.show(`Logged “${workout.name}”.`, 'success')
+        onLogged()
     }
+
+    const actions = (
+        <>
+            <BarButton onClick={onExercises}>Exercises</BarButton>
+            <BarButton onClick={() => setImporting(true)}>Import</BarButton>
+        </>
+    )
 
     return (
         <>
-            <LibraryToolbar
-                search={search}
-                onSearch={setSearch}
-                placeholder="Search workouts…"
-                count={libLoading && lib.workouts.length === 0 ? undefined : lib.total}
-                noun="workout"
-                onImport={openImport}
-                importDisabled={openingImport}
-                newLabel="New workout"
-                onNew={() => setDrawer({ mode: 'create' })}
-                sort={sort}
-                onSort={(v) => {
-                    setSort(v)
-                    setPage(1)
-                }}
-                newCount={newCount}
-                newOnly={newOnly}
-                onNewOnly={(v) => {
-                    setNewOnly(v)
-                    setPage(1)
-                }}
+            <PageHero
+                eyebrow={`${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'} · ${exercises.length} exercises`}
+                phone
+                title="Strength"
+                meta={`${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'}`}
+                actions={actions}
             />
 
-            {libLoading && lib.workouts.length === 0 ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
-                </div>
-            ) : lib.total === 0 && !debouncedSearch && !newOnly ? (
-                <EmptyState
-                    icon="fa-solid fa-list-check"
-                    title="No workouts yet"
-                    description="Combine exercises from your library into a repeatable workout."
-                    action={
-                        <Button
-                            icon="fa-solid fa-plus"
-                            onClick={() => setDrawer({ mode: 'create' })}
-                        >
-                            New workout
-                        </Button>
-                    }
-                />
-            ) : lib.total === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-magnifying-glass"
-                    title="No matches"
-                    description={
-                        debouncedSearch
-                            ? `No workouts match “${debouncedSearch}”.`
-                            : 'Nothing added this week.'
-                    }
-                />
-            ) : (
-                <>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {lib.workouts.map((workout) => (
-                            <Card
-                                key={workout._id}
-                                as="div"
-                                className="relative flex flex-col gap-3"
-                            >
-                                {/* Stretched overlay: clicking the card opens the workout.
-                                Interactive children (the actions menu) sit above it. */}
-                                <button
-                                    type="button"
-                                    aria-label={`View ${workout.name}`}
-                                    onClick={() => setDrawer({ mode: 'view', workout })}
-                                    className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500"
-                                />
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2">
-                                            <p className="min-w-0 truncate font-semibold text-neutral-900">
-                                                {workout.name}
-                                            </p>
-                                            {workout.showInPlanner && (
-                                                <i
-                                                    className="fa-solid fa-thumbtack shrink-0 text-xs text-coral-500"
-                                                    aria-hidden="true"
-                                                    title="Pinned to week planner"
-                                                />
-                                            )}
-                                        </div>
-                                        <p className="mt-0.5 text-xs text-neutral-500">
-                                            {workout.main.length}{' '}
-                                            {workout.main.length === 1 ? 'exercise' : 'exercises'}
-                                            {workout.warmUp.length > 0 && ' + warm-up'}
-                                            {workout.main.length > 0 &&
-                                                ` · ${workoutMinutes(workout).estimated ? '~' : ''}${workoutMinutes(workout).minutes} min`}
-                                        </p>
-                                    </div>
-                                    <DropdownMenu
-                                        align="right"
-                                        className="relative z-20 -mr-1 -mt-1 shrink-0"
-                                        trigger={
-                                            <span
-                                                aria-label="Workout actions"
-                                                className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                                            >
-                                                <LineIcon name="more" className="h-4 w-4" />
-                                            </span>
-                                        }
-                                        items={[
-                                            {
-                                                label: 'Edit',
-                                                icon: 'fa-solid fa-pen',
-                                                onClick: () => setDrawer({ mode: 'edit', workout }),
-                                            },
-                                            {
-                                                label: 'Delete',
-                                                icon: 'fa-solid fa-trash-can',
-                                                danger: true,
-                                                onClick: () => handleDelete(workout._id),
-                                            },
-                                        ]}
-                                    />
-                                </div>
+            <div className="mt-6 sm:mt-8">
+                <StrengthFigures logs={logs} />
+            </div>
 
-                                {workout.description && (
-                                    <p className="text-sm text-neutral-500">
-                                        {workout.description}
-                                    </p>
-                                )}
+            <div className="mt-10 sm:mt-12">
+                <Segmented
+                    label="View"
+                    value={sub}
+                    onChange={(v) => {
+                        setSub(v)
+                        // The log can be edited there — refresh the figures on the way back.
+                        if (v === 'Library') onLogged()
+                    }}
+                    options={[
+                        { value: 'Library', label: 'Workout library' },
+                        { value: 'Sessions', label: 'Logged sessions' },
+                    ]}
+                />
+            </div>
 
-                                {workout.main.length > 0 && (
-                                    <div className="mt-auto flex flex-wrap gap-1.5 border-t border-neutral-100 pt-3">
-                                        {workout.main.slice(0, 4).map((item, i) => {
-                                            const ex = byId.get(item.exercise)
-                                            if (!ex) return null
-                                            return (
-                                                <span
-                                                    key={`${item.exercise}-${i}`}
-                                                    className="inline-flex items-center rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600"
-                                                >
-                                                    {ex.name}
-                                                </span>
-                                            )
-                                        })}
-                                        {workout.main.length > 4 && (
-                                            <span className="inline-flex items-center rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500">
-                                                +{workout.main.length - 4}
-                                            </span>
-                                        )}
-                                    </div>
-                                )}
-                            </Card>
-                        ))}
-                    </div>
-                    <Pagination
-                        page={page}
-                        pageCount={lib.pages}
-                        onChange={setPage}
-                        className="mt-6 justify-center"
+            <div className="mt-6">
+                {sub === 'Sessions' ? (
+                    <WorkoutsLog />
+                ) : (
+                    <Library
+                        id="workouts"
+                        action={
+                            <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                New workout
+                            </BarButton>
+                        }
+                        noun="workout"
+                        items={workouts}
+                        loading={libLoading}
+                        searchText={(w) =>
+                            `${w.name} ${w.description} ${w.main.map((it) => byId.get(it.exercise)?.name ?? '').join(' ')}`
+                        }
+                        categories={WORKOUT_CATEGORIES}
+                        categoryLabel="Split"
+                        color={() => STRENGTH_TINT}
+                        meta={(w) => {
+                            const n = w.main.length
+                            const mins = workoutMins(w)
+                            return `${n} ${n === 1 ? 'exercise' : 'exercises'}${mins ? ` · ${mins} min` : ''}`
+                        }}
+                        columns={[
+                            {
+                                head: 'Last done',
+                                width: 'minmax(0,1fr)',
+                                render: (w) => {
+                                    const l = lastByWorkout.get(w._id)
+                                    return l ? (
+                                        agoLabel(l.date)
+                                    ) : (
+                                        <span className="text-neutral-500">Not done yet</span>
+                                    )
+                                },
+                            },
+                            {
+                                head: 'Top lift',
+                                width: 'minmax(0,1fr)',
+                                render: (w) =>
+                                    topLift(lastByWorkout.get(w._id)) ?? (
+                                        <span className="text-neutral-500">–</span>
+                                    ),
+                            },
+                        ]}
+                        onOpen={(w) => setDrawer({ mode: 'view', workout: w })}
+                        onDelete={handleBulkDelete}
+                        deleteNote="Logged sessions keep their names and numbers."
+                        empty={{
+                            title: 'No workouts yet',
+                            body: 'Combine exercises from your library into a repeatable workout.',
+                            actions: (
+                                <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                    New workout
+                                </BarButton>
+                            ),
+                        }}
                     />
-                </>
-            )}
+                )}
+            </div>
 
             <WorkoutViewDrawer
                 workout={drawer?.mode === 'view' ? drawer.workout : null}
@@ -902,6 +738,8 @@ function WorkoutViewDrawer({
     // Steps ticked here are today's for this workout — the same ticks the
     // planner and the logger read on the day.
     const steps = useStepTicks(w ? workoutStepsKey(w._id, todayKey()) : null)
+    const lastLog = useLastWorkoutLog(w?._id)
+    const mainCount = w?.main.length ?? 0
 
     async function markDone() {
         if (!w) return
@@ -920,31 +758,22 @@ function WorkoutViewDrawer({
             onClose={onClose}
             size="2xl"
             title={w?.name ?? 'Workout'}
+            eyebrow={
+                w
+                    ? `Strength · ${mainCount} ${mainCount === 1 ? 'exercise' : 'exercises'}${w.duration ? ` · ${w.duration} min` : ''}`
+                    : undefined
+            }
             footer={
                 w && (
                     <div className="flex w-full flex-wrap items-center justify-end gap-3">
-                        <Button
-                            variant="ghost"
-                            icon="fa-solid fa-trash-can"
-                            className="mr-auto"
-                            onClick={() => onDelete(w._id)}
-                        >
+                        <Button variant="ghost" className="mr-auto" onClick={() => onDelete(w._id)}>
                             Delete
                         </Button>
-                        <Button
-                            variant="secondary"
-                            icon="fa-solid fa-pen"
-                            onClick={() => onEdit(w)}
-                        >
+                        <Button variant="secondary" onClick={() => onEdit(w)}>
                             Edit
                         </Button>
-                        <Button
-                            variant="secondary"
-                            icon="fa-solid fa-check"
-                            onClick={markDone}
-                            disabled={logging}
-                        >
-                            {logging ? 'Logging…' : 'Mark as done'}
+                        <Button variant="secondary" onClick={markDone} disabled={logging}>
+                            {logging ? 'Logging…' : 'Log past session'}
                         </Button>
                     </div>
                 )
@@ -957,6 +786,7 @@ function WorkoutViewDrawer({
                     packKey={w._id}
                     stepTicks={steps.ticks}
                     onToggleStep={steps.toggle}
+                    lastLog={lastLog}
                 />
             )}
         </Drawer>
@@ -1255,13 +1085,13 @@ function ExercisePicker({
 
             {exercises.length === 0 ? (
                 phase === 'main' && (
-                    <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-4 text-center text-xs text-neutral-500">
+                    <p className="rounded-xl bg-[#f4f4f4] px-3 py-4 text-center text-xs text-neutral-500">
                         No exercises yet — add some in the Exercises library first.
                     </p>
                 )
             ) : !browsing ? (
                 selected.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-3 text-center text-xs text-neutral-500">
+                    <p className="rounded-xl bg-[#f4f4f4] px-3 py-3 text-center text-xs text-neutral-500">
                         {phase === 'warmUp'
                             ? 'No warm-up — the time estimate assumes 8 minutes.'
                             : 'No cool-down.'}
@@ -1269,7 +1099,7 @@ function ExercisePicker({
                 )
             ) : (
                 <div className="rounded-xl border border-neutral-200">
-                    <div className="border-b border-neutral-100 p-2">
+                    <div className=" p-2">
                         <Input
                             icon="fa-solid fa-magnifying-glass"
                             placeholder="Search to add…"

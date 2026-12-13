@@ -348,7 +348,7 @@ function TomorrowBrief({
                     <div className="lg:px-8">
                         <BannerLabel>Get ready</BannerLabel>
                         {day && info ? (
-                            <ul className="divide-y divide-hairline">
+                            <ul className="divide-y divide-[#ededed]">
                                 {/* What to wear leads — it's the thing you sort out the night before. */}
                                 <PrepRow icon="fa-solid fa-shirt" label="What to wear" text={whatToWear(day)} />
                                 {insight && <PrepRow icon="fa-solid fa-lightbulb" label="Worth knowing" text={insight} />}
@@ -358,7 +358,7 @@ function TomorrowBrief({
                                 ))}
                             </ul>
                         ) : prep.length > 0 ? (
-                            <ul className="divide-y divide-hairline">
+                            <ul className="divide-y divide-[#ededed]">
                                 {prep.map((item) => (
                                     <PrepRow key={item.id} icon={item.icon} label="Tonight" text={item.text} accent />
                                 ))}
@@ -388,7 +388,7 @@ function TomorrowBrief({
                         {nothingOn ? (
                             <p className="py-3 text-[15px] text-neutral-500">Nothing scheduled — a clear day ahead.</p>
                         ) : (
-                            <ul className="divide-y divide-hairline">
+                            <ul className="divide-y divide-[#ededed]">
                                 {allDay.map((e) => (
                                     <OnRow
                                         key={e._id}

@@ -35,7 +35,9 @@ import type {
     Workout,
     WorkoutExercise,
     WorkoutLog,
+    WorkoutFeel,
 } from '../types'
+import { WORKOUT_FEELS } from '../types'
 import { flattenPhases, phaseOf } from '../lib/phases'
 import { listLogs, updateLog, type WorkoutLogInput } from '../services/workoutLogs'
 import { formatLogDate } from '../lib/logFilters'
@@ -218,6 +220,7 @@ export default function WorkoutLogWeightsDrawer({
     const [view, setView] = useState<Workout | null>(workout)
     const [date, setDate] = useState(defaultDate ?? todayISO())
     const [notes, setNotes] = useState('')
+    const [feel, setFeel] = useState<WorkoutFeel | null>(null)
     const [drafts, setDrafts] = useState<ExerciseDraft[]>([])
     const [step, setStep] = useState<Step>(0)
     /** Finish is mid-save. */
@@ -287,6 +290,7 @@ export default function WorkoutLogWeightsDrawer({
         setView(workout)
         setDate(draft?.date ?? (fromLog ? log!.date : undefined) ?? defaultDate ?? todayISO())
         setNotes(draft?.notes ?? (fromLog ? (log!.notes ?? '') : ''))
+        setFeel(log?.feel ?? null)
         setDrafts(rows)
         // A finished session opens on its wrap-up: everything at a glance, tap to change.
         setStep(log ? 'summary' : resumeStep(rows))
@@ -364,6 +368,7 @@ export default function WorkoutLogWeightsDrawer({
             date,
             // Always a string on the update path, so clearing the notes clears them.
             notes: notes.trim(),
+            feel,
             loggedSets,
             ...(swapped ? { substitutions } : {}),
             ...(omitted.length ? { omitted } : {}),
@@ -409,7 +414,7 @@ export default function WorkoutLogWeightsDrawer({
             setSaveState('error')
             return false
         }
-    }, [view, drafts, date, notes, logId, onSubmit, onSaved, draftOf])
+    }, [view, drafts, date, notes, feel, logId, onSubmit, onSaved, draftOf])
 
     /** One save at a time: a second waits for the first rather than racing it. */
     const save = useCallback(async (): Promise<boolean> => {
@@ -432,7 +437,7 @@ export default function WorkoutLogWeightsDrawer({
         return () => clearTimeout(timer)
         // `save` is rebuilt on every edit, which already restarts the timer.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [view, unsaved, worthSaving, drafts, notes, date, retick])
+    }, [view, unsaved, worthSaving, drafts, notes, feel, date, retick])
 
     /** Save one last time and close. */
     async function finish() {
@@ -549,10 +554,13 @@ export default function WorkoutLogWeightsDrawer({
     }
 
     const current = typeof step === 'number' ? drafts[step] : undefined
+    // After a set is logged: a quiet black screen until you tap on. No timers.
+    const [between, setBetween] = useState<{ ei: number; si: number } | null>(null)
     const onSummary = !current || current.removed
     /** Where the stepper stands among today's exercises; the wrap-up comes after them all. */
     const pos = onSummary ? active.length : active.indexOf(step as number)
     const isLast = pos === active.length - 1
+    const currentNextSet = current ? current.sets.findIndex((x) => !x.done) : -1
 
     function goNext() {
         goTo(pos + 1 < active.length ? active[pos + 1] : 'summary')
@@ -802,29 +810,56 @@ export default function WorkoutLogWeightsDrawer({
                         </Button>
                     )}
                     {onSummary ? (
+                        <Button onClick={finish} disabled={finishing}>
+                            {finishing ? 'Saving…' : log ? 'Done' : 'Save and finish'}
+                        </Button>
+                    ) : currentNextSet !== -1 && !isWarmUp(current!) ? (
                         <Button
-                            icon="fa-solid fa-flag-checkered"
-                            onClick={finish}
-                            disabled={finishing}
+                            className="grow sm:grow-0"
+                            onClick={() => {
+                                toggleSet(step as number, currentNextSet)
+                                setBetween({ ei: step as number, si: currentNextSet })
+                            }}
                         >
-                            {finishing ? 'Saving…' : log ? 'Done' : 'Finish workout'}
+                            Log set {currentNextSet + 1}
                         </Button>
                     ) : (
-                        <Button onClick={goNext}>
+                        <Button onClick={goNext} className="grow sm:grow-0">
                             {isLast ? 'Wrap up' : 'Next exercise'}
-                            <i
-                                className="fa-solid fa-arrow-right ml-2 text-xs"
-                                aria-hidden="true"
-                            />
                         </Button>
                     )}
                 </div>
             }
         >
+            {w && between && drafts[between.ei] && (
+                <BetweenSets
+                    workout={w.name}
+                    position={`${active.indexOf(between.ei) + 1} of ${active.length}`}
+                    ex={drafts[between.ei]}
+                    si={between.si}
+                    rest={lines[between.ei]?.rest?.trim()}
+                    nextLabel={(() => {
+                        const ex = drafts[between.ei]
+                        const ns = ex.sets.findIndex((x) => !x.done)
+                        if (ns !== -1) return `${ex.name} · set ${ns + 1}${ex.sets[ns].weight ? ` · ${ex.sets[ns].weight} × ${ex.sets[ns].reps || '—'}` : ''}`
+                        const nextIdx = active[active.indexOf(between.ei) + 1]
+                        return nextIdx !== undefined ? `${drafts[nextIdx].name} · ${drafts[nextIdx].prescription || 'next exercise'}` : 'Wrap up'
+                    })()}
+                    onEdit={() => {
+                        toggleSet(between.ei, between.si)
+                        setBetween(null)
+                    }}
+                    onNext={() => {
+                        const ex = drafts[between.ei]
+                        setBetween(null)
+                        if (ex.sets.every((x) => x.done)) goNext()
+                    }}
+                />
+            )}
             {w && (
                 <div ref={top} className="flex scroll-mt-5 flex-col gap-6">
                     {restoredFrom !== null && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-marigold-200 bg-marigold-50 px-3 py-2 text-xs text-amber-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#f7f7f7] px-3.5 py-2.5 text-[13px] text-neutral-700">
                             <span className="inline-flex items-center gap-2">
                                 <i
                                     className="fa-solid fa-clock-rotate-left text-[11px]"
@@ -840,7 +875,7 @@ export default function WorkoutLogWeightsDrawer({
                                 <button
                                     type="button"
                                     onClick={discardDraft}
-                                    className="font-semibold text-amber-900 underline-offset-2 transition-colors hover:underline"
+                                    className="font-medium text-neutral-900 underline underline-offset-4"
                                 >
                                     Start fresh
                                 </button>
@@ -849,7 +884,7 @@ export default function WorkoutLogWeightsDrawer({
                     )}
 
                     {drafts.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-4 text-center text-xs text-neutral-500">
+                        <p className="rounded-xl bg-[#f4f4f4] px-3 py-4 text-center text-xs text-neutral-500">
                             This workout has no exercises to record.
                         </p>
                     ) : (
@@ -891,6 +926,11 @@ export default function WorkoutLogWeightsDrawer({
                                     setsDone={setsDone}
                                     volume={volume}
                                     notes={notes}
+                                    feel={feel}
+                                    onFeel={(v) => {
+                                        markDirty()
+                                        setFeel(v)
+                                    }}
                                     date={date}
                                     onNotes={(v) => {
                                         markDirty()
@@ -994,15 +1034,15 @@ function StepperBar({
                         className="group flex flex-1 items-center py-2"
                     >
                         <span
-                            className={`h-1.5 w-full rounded-full transition-colors ${
-                                here
-                                    ? 'bg-neutral-900'
-                                    : p === 'all'
-                                      ? 'bg-emerald-600'
-                                      : p === 'some'
-                                        ? 'bg-emerald-100'
-                                        : 'bg-neutral-200 group-hover:bg-neutral-300'
-                            }`}
+                            className={`h-1 w-full transition-colors ${
+ p === 'all'
+ ? 'bg-neutral-900'
+ : here
+ ? 'bg-[#a08cb5]'
+ : p === 'some'
+ ? 'bg-[#9e9e9e]'
+ : 'bg-[#e6e6e6] group-hover:bg-[#d0d0d0]'
+ }`}
                         />
                     </button>
                 )
@@ -1013,11 +1053,9 @@ function StepperBar({
                 aria-label="Add an exercise to this session"
                 aria-pressed={adding}
                 title="Add an exercise to this session"
-                className={`ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] transition-colors ${
-                    adding
-                        ? 'bg-neutral-900 text-white'
-                        : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200'
-                }`}
+                className={`ml-1 grid h-9 w-9 shrink-0 place-items-center text-[11px] transition-colors ${
+ adding ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
+ }`}
             >
                 <i className="fa-solid fa-plus" aria-hidden="true" />
             </button>
@@ -1026,10 +1064,8 @@ function StepperBar({
                 onClick={() => onGo('summary')}
                 aria-label="Wrap up"
                 aria-current={step === 'summary' ? 'step' : undefined}
-                className={`ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] transition-colors ${
-                    step === 'summary'
-                        ? 'bg-neutral-900 text-white'
-                        : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200'
+                className={`ml-1 grid h-9 w-9 shrink-0 place-items-center text-[11px] transition-colors ${
+                    step === 'summary' ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
                 }`}
             >
                 <i className="fa-solid fa-flag-checkered" aria-hidden="true" />
@@ -1041,7 +1077,7 @@ function StepperBar({
 // ─── One exercise ───────────────────────────────────────────────────────────────
 
 const inputCls =
-    'h-12 w-full min-w-0 border bg-white px-2 text-center text-base font-semibold tabular-nums text-neutral-900 outline-none transition-[border-color,box-shadow] placeholder:font-normal placeholder:text-neutral-500 hover:border-neutral-900 focus:border-neutral-900 focus:shadow-[inset_0_0_0_1px_#111111] focus-visible:outline-none'
+    'h-11 w-full min-w-0 border bg-white px-2 text-center text-base font-semibold tabular-nums text-neutral-900 outline-none transition-[border-color,box-shadow] placeholder:font-normal placeholder:text-neutral-500 hover:border-neutral-900 focus:border-neutral-900 focus:shadow-[inset_0_0_0_1px_#111111] focus-visible:outline-none'
 
 function ExerciseStep({
     ex,
@@ -1110,13 +1146,14 @@ function ExerciseStep({
         <div className="flex flex-col gap-6">
             <header className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
+                    <span className="label-caps text-[10px] text-neutral-600 sm:text-[11px]">
                         Exercise {number} of {total}
+                        {!warmUp && nextSet !== -1 ? ` · set ${nextSet + 1} of ${ex.sets.length}` : ''}
                     </span>
                     <PhaseChip phase={phaseOf(ex)} />
                 </div>
                 <div>
-                    <h3 className="text-2xl font-semibold leading-tight tracking-[-0.02em] text-neutral-900">
+                    <h3 className="text-[34px] font-normal leading-[1.05] tracking-[-0.035em] text-neutral-900">
                         {ex.name}
                     </h3>
                     {warmUp ? (
@@ -1152,7 +1189,7 @@ function ExerciseStep({
                             <button
                                 type="button"
                                 onClick={onUndoSwap}
-                                className="font-medium text-coral-600 transition-colors hover:text-coral-700"
+                                className="font-medium text-neutral-900 underline underline-offset-4"
                             >
                                 Undo
                             </button>
@@ -1206,15 +1243,22 @@ function ExerciseStep({
                 </div>
             )}
 
+            {!warmUp && nextSet !== -1 && (
+                <CurrentSet
+                    set={ex.sets[nextSet]}
+                    fallbackWeight={nextSet > 0 ? ex.sets[nextSet - 1].weight : (prev[nextSet]?.weight != null ? String(prev[nextSet]!.weight) : '')}
+                    fallbackReps={prev[nextSet]?.reps != null ? String(prev[nextSet]!.reps) : ''}
+                    onSet={(patch) => onSet(nextSet, patch)}
+                />
+            )}
+
             {warmUp ? (
                 <button
                     type="button"
                     onClick={() => onWarmUpDone(!warmedUp)}
                     aria-pressed={warmedUp}
-                    className={`flex h-14 w-full items-center justify-center gap-2.5 rounded-xl text-[15px] font-semibold transition-colors ${
-                        warmedUp
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                            : 'bg-neutral-900 text-white hover:bg-neutral-800'
+                    className={`label-caps flex h-[52px] w-full items-center justify-center gap-2.5 transition-colors ${
+                        warmedUp ? 'bg-[#f4f4f4] text-neutral-900' : 'bg-neutral-900 text-white hover:bg-black'
                     }`}
                 >
                     <i className="fa-solid fa-check" aria-hidden="true" />
@@ -1232,7 +1276,7 @@ function ExerciseStep({
                             </span>
                         </h4>
                         <span
-                            className={`text-[13px] font-semibold tabular-nums ${allDone ? 'text-emerald-700' : 'text-neutral-500'}`}
+                            className={`text-[13px] font-medium tabular-nums ${allDone ? 'text-neutral-900' : 'text-neutral-600'}`}
                         >
                             {allDone ? (
                                 <>
@@ -1261,22 +1305,12 @@ function ExerciseStep({
                         return (
                             <div
                                 key={si}
-                                className={`grid ${cols} items-center gap-x-2 rounded-xl px-2 py-2 ring-1 ring-inset transition-colors ${
-                                    s.done
-                                        ? 'bg-emerald-50 ring-emerald-100'
-                                        : here
-                                          ? 'bg-neutral-50 ring-neutral-200'
-                                          : 'ring-transparent'
-                                }`}
+                                className={`grid ${cols} items-center gap-x-2 px-2 py-1.5 transition-colors ${
+ s.done ? 'bg-[#f4f4f4] text-neutral-600' : here ? 'bg-white shadow-[inset_0_0_0_2px_#111111]' : 'bg-[#f4f4f4]'
+ }`}
                             >
                                 <span
-                                    className={`text-center text-sm font-semibold tabular-nums ${
-                                        s.done
-                                            ? 'text-emerald-700'
-                                            : here
-                                              ? 'text-neutral-900'
-                                              : 'text-neutral-500'
-                                    }`}
+                                    className={`text-center text-sm font-medium tabular-nums ${s.done ? 'text-neutral-600' : 'text-neutral-900'}`}
                                 >
                                     {si + 1}
                                 </span>
@@ -1292,13 +1326,13 @@ function ExerciseStep({
                                             }
                                             aria-label={`Copy last time’s ${describeSet(was)} into set ${si + 1}`}
                                             title="Copy into this set"
-                                            className="h-12 truncate rounded-xl text-center text-xs font-medium tabular-nums text-neutral-500 transition-colors hover:text-neutral-900 active:text-neutral-900"
+                                            className="h-11 truncate text-center text-xs font-medium tabular-nums text-neutral-600 transition-colors hover:text-neutral-900"
                                         >
                                             {shortSet(was)}
                                         </button>
                                     ) : (
                                         <span
-                                            className={`truncate text-center text-xs tabular-nums ${s.done ? 'text-emerald-700/70' : 'text-neutral-300'}`}
+                                            className="truncate text-center text-xs tabular-nums text-neutral-500"
                                         >
                                             {was ? shortSet(was) : '—'}
                                         </span>
@@ -1332,12 +1366,8 @@ function ExerciseStep({
                                     aria-label={
                                         s.done ? `Untick set ${si + 1}` : `Tick off set ${si + 1}`
                                     }
-                                    className={`grid h-12 w-12 place-items-center rounded-xl transition-colors ${
-                                        s.done
-                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                            : here
-                                              ? 'bg-neutral-900 text-white hover:bg-neutral-800'
-                                              : 'border border-neutral-200 bg-white text-neutral-300 hover:text-neutral-600'
+                                    className={`grid h-11 w-11 place-items-center transition-colors ${
+                                        s.done ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-400 shadow-[inset_0_0_0_1px_#9e9e9e] hover:text-neutral-900'
                                     }`}
                                 >
                                     <i className="fa-solid fa-check" aria-hidden="true" />
@@ -1359,7 +1389,7 @@ function ExerciseStep({
                         <button
                             type="button"
                             onClick={onAddSet}
-                            className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-coral-600 transition-colors hover:bg-coral-50"
+                            className="inline-flex h-11 items-center gap-1.5 px-3 text-sm font-medium text-neutral-900 hover:bg-[#f4f4f4]"
                         >
                             <i className="fa-solid fa-plus text-xs" aria-hidden="true" />
                             Add set
@@ -1368,7 +1398,7 @@ function ExerciseStep({
                             <button
                                 type="button"
                                 onClick={onRemoveSet}
-                                className="inline-flex h-11 items-center rounded-xl px-3 text-sm font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800"
+                                className="inline-flex h-11 items-center px-3 text-sm font-medium text-neutral-600 hover:bg-[#f4f4f4] hover:text-neutral-900"
                             >
                                 Remove last
                             </button>
@@ -1381,11 +1411,11 @@ function ExerciseStep({
                     </div>
                     {volume && (
                         <p
-                            className="mt-1 flex items-center gap-2.5 rounded-xl bg-neutral-50 px-3 py-2.5 text-[13px] text-neutral-600"
+                            className="mt-1 flex items-center gap-2.5 bg-[#f7f7f7] px-3 py-2.5 text-[13px] text-neutral-600"
                             aria-live="polite"
                         >
                             <i
-                                className={`fa-solid ${volume.tone === 'up' ? 'fa-arrow-trend-up text-emerald-600' : volume.tone === 'down' ? 'fa-arrow-trend-down text-neutral-500' : 'fa-equals text-neutral-500'} text-xs`}
+                                className={`fa-solid ${volume.tone === 'up' ? 'fa-arrow-trend-up text-neutral-900' : volume.tone === 'down' ? 'fa-arrow-trend-down text-neutral-500' : 'fa-equals text-neutral-500'} text-xs`}
                                 aria-hidden="true"
                             />
                             <span className="min-w-0">
@@ -1438,7 +1468,7 @@ function TargetCard({
     onUse: () => void
 }) {
     return (
-        <div className="flex items-center gap-4 rounded-xl bg-white p-4 ring-1 ring-inset ring-neutral-900/[0.08]">
+        <div className="flex items-center gap-4 rounded-xl bg-white p-4">
             <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
                     <i
@@ -1464,10 +1494,10 @@ function TargetCard({
                 onClick={onUse}
                 disabled={filled}
                 className={`h-11 shrink-0 rounded-xl px-4 text-sm font-semibold transition-colors ${
-                    filled
-                        ? 'bg-neutral-100 text-neutral-500'
-                        : 'bg-neutral-900 text-white hover:bg-neutral-800'
-                }`}
+ filled
+ ? 'bg-neutral-100 text-neutral-500'
+ : 'bg-neutral-900 text-white hover:bg-neutral-800'
+ }`}
             >
                 {filled ? (
                     <>
@@ -1546,10 +1576,10 @@ function StepAction({
             title={title}
             aria-pressed={pressed}
             className={`inline-flex h-9 items-center gap-2 rounded-[10px] border px-3 text-[13px] font-medium transition-colors ${
-                pressed
-                    ? 'border-neutral-900 bg-neutral-900 text-white'
-                    : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
-            }`}
+ pressed
+ ? 'border-neutral-900 bg-neutral-900 text-white'
+ : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+ }`}
         >
             <i className={`${icon} text-[11px]`} aria-hidden="true" />
             {label}
@@ -1569,7 +1599,7 @@ function SkippedStrip({
     onRestore: (i: number) => void
 }) {
     return (
-        <div className="-mt-3 flex flex-col divide-y divide-neutral-100 rounded-xl bg-neutral-50 px-4">
+        <div className="-mt-3 flex flex-col divide-y divide-[#ededed] rounded-xl bg-neutral-50 px-4">
             {skipped.map(({ ex, i }) => (
                 <div key={i} className="flex items-center gap-3 py-1.5">
                     <i
@@ -1602,6 +1632,8 @@ function WrapUp({
     setsDone,
     volume,
     notes,
+    feel,
+    onFeel,
     date,
     onNotes,
     onDate,
@@ -1618,6 +1650,8 @@ function WrapUp({
     setsDone: number
     volume: number
     notes: string
+    feel: WorkoutFeel | null
+    onFeel: (v: WorkoutFeel | null) => void
     date: string
     onNotes: (v: string) => void
     onDate: (v: string) => void
@@ -1631,10 +1665,10 @@ function WrapUp({
     return (
         <div className="flex flex-col gap-7">
             <header>
-                <h3 className="text-2xl font-semibold tracking-[-0.02em] text-neutral-900">
-                    {editing ? 'Edit log' : 'Wrap up'}
+                <h3 className="text-[30px] font-normal leading-[1.05] tracking-[-0.035em] text-neutral-900">
+                    {editing ? 'Edit log' : 'Session done.'}
                 </h3>
-                <p className="mt-1 text-sm text-neutral-500">
+                <p className="mt-1.5 text-neutral-600">
                     {editing
                         ? 'Tap an exercise to change it. Changes save as you go.'
                         : 'Check it over, add a note, and finish.'}
@@ -1674,7 +1708,7 @@ function WrapUp({
                 <button
                     type="button"
                     onClick={onAdd}
-                    className="-mt-4 inline-flex h-10 items-center gap-1.5 self-start rounded-[10px] px-3 text-sm font-semibold text-coral-600 transition-colors hover:bg-coral-50"
+                    className="-mt-4 inline-flex h-11 items-center gap-1.5 self-start px-3 text-sm font-medium text-neutral-900 hover:bg-[#f4f4f4]"
                 >
                     <i className="fa-solid fa-plus text-xs" aria-hidden="true" />
                     Add exercise
@@ -1682,7 +1716,7 @@ function WrapUp({
             )}
 
             {skipped.length > 0 && (
-                <div className="flex flex-col gap-1 rounded-xl bg-neutral-50 px-4 py-3">
+                <div className="flex flex-col gap-1 bg-[#f7f7f7] px-4 py-3">
                     <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
                         Skipped · not logged
                     </p>
@@ -1694,7 +1728,7 @@ function WrapUp({
                             <button
                                 type="button"
                                 onClick={() => onRestore(i)}
-                                className="shrink-0 px-1 py-1 text-xs font-semibold text-coral-600 transition-colors hover:text-coral-700"
+                                className="shrink-0 px-1 py-1 text-xs font-medium text-neutral-900 underline underline-offset-4"
                             >
                                 Put back
                             </button>
@@ -1703,8 +1737,25 @@ function WrapUp({
                 </div>
             )}
 
+            <div>
+                <p className="mb-1.5 text-[13px] text-neutral-600">How did it feel?</p>
+                <div role="group" aria-label="How did it feel?" className="grid grid-cols-5 gap-1">
+                    {WORKOUT_FEELS.map((f) => (
+                        <button
+                            key={f}
+                            type="button"
+                            aria-pressed={feel === f}
+                            onClick={() => onFeel(feel === f ? null : f)}
+                            className={`h-11 capitalize ${feel === f ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] hover:bg-[#ebebeb]'}`}
+                        >
+                            {f}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
             <Textarea
-                label="Notes"
+                label="Note"
                 rows={3}
                 placeholder="How did it go? Anything to remember for next time…"
                 value={notes}
@@ -1718,6 +1769,125 @@ function WrapUp({
                     maxDate={todayISO()}
                     onChange={(v) => onDate(typeof v === 'string' ? v : todayISO())}
                 />
+            </div>
+        </div>
+    )
+}
+
+
+/** The set you're on, big: weight and reps with steppers, one thumb each. */
+function CurrentSet({
+    set,
+    fallbackWeight,
+    fallbackReps,
+    onSet,
+}: {
+    set: SetDraft
+    fallbackWeight: string
+    fallbackReps: string
+    onSet: (patch: Partial<SetDraft>) => void
+}) {
+    const weight = set.weight.trim() || fallbackWeight
+    const reps = set.reps.trim() || fallbackReps
+    const bump = (v: string, by: number) => {
+        const n = Number(v || 0) + by
+        return String(Math.max(0, Math.round(n * 100) / 100))
+    }
+    const stepper = (label: string, value: string, by: number, unit: 'weight' | 'reps') => (
+        <div className="bg-[#f4f4f4] p-3">
+            <p className="text-[12px] text-neutral-600">{label}</p>
+            <div className="mt-1.5 grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
+                <button
+                    type="button"
+                    aria-label={`Less ${unit}`}
+                    onClick={() => onSet({ [unit]: bump(value, -by) } as Partial<SetDraft>)}
+                    className="h-11 bg-white text-[20px] leading-none hover:bg-neutral-100"
+                >
+                    −
+                </button>
+                <input
+                    type="number"
+                    inputMode={unit === 'weight' ? 'decimal' : 'numeric'}
+                    aria-label={label}
+                    value={unit === 'weight' ? set.weight : set.reps}
+                    placeholder={unit === 'weight' ? fallbackWeight || '—' : fallbackReps || '—'}
+                    onChange={(e) => onSet({ [unit]: e.target.value } as Partial<SetDraft>)}
+                    className="min-w-0 bg-transparent text-center text-[30px] tracking-[-0.03em] tabular-nums outline-none placeholder:text-neutral-400"
+                />
+                <button
+                    type="button"
+                    aria-label={`More ${unit}`}
+                    onClick={() => onSet({ [unit]: bump(value, by) } as Partial<SetDraft>)}
+                    className="h-11 bg-white text-[20px] leading-none hover:bg-neutral-100"
+                >
+                    +
+                </button>
+            </div>
+        </div>
+    )
+    return (
+        <div className="grid grid-cols-2 gap-2">
+            {stepper('Weight, kg', weight, 2.5, 'weight')}
+            {stepper('Reps', reps, 1, 'reps')}
+        </div>
+    )
+}
+
+/** Between sets: the set you just logged, big, on black. Nothing counts down; you tap on when ready. */
+function BetweenSets({
+    workout,
+    position,
+    ex,
+    si,
+    rest,
+    nextLabel,
+    onEdit,
+    onNext,
+}: {
+    workout: string
+    position: string
+    ex: ExerciseDraft
+    si: number
+    rest?: string
+    nextLabel: string
+    onEdit: () => void
+    onNext: () => void
+}) {
+    const s = ex.sets[si]
+    const allDone = ex.sets.every((x) => x.done)
+    return (
+        <div role="dialog" aria-modal="true" aria-label="Set logged" className="fixed inset-0 z-[60] flex flex-col bg-neutral-900 px-5 pb-[max(env(safe-area-inset-bottom),28px)] text-white sm:px-10">
+            <header className="flex h-14 shrink-0 items-center sm:h-18">
+                <span className="font-medium">{workout}</span>
+                <span className="ml-auto text-[14px] text-[#bdbdbd]">{position}</span>
+            </header>
+            <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3">
+                <p className="label-caps text-[10px] text-[#bdbdbd] sm:text-[11px]">
+                    Set {si + 1} of {ex.sets.length} logged
+                </p>
+                <p className="text-[48px] leading-none tracking-[-0.04em] sm:text-[64px]">
+                    {s.weight ? `${s.weight} kg` : 'Bodyweight'} × {s.reps || '—'}
+                </p>
+                <p className="text-[17px] text-[#bdbdbd]">
+                    {allDone ? `That’s ${ex.name} done.` : `Rest ${rest ? rest : 'a couple of minutes'}. Tap Next set when you’re ready.`}
+                </p>
+                <div role="img" aria-label={`${ex.sets.filter((x) => x.done).length} of ${ex.sets.length} sets done`} className="mt-2 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${ex.sets.length}, minmax(0, 1fr))` }}>
+                    {ex.sets.map((x, i) => (
+                        <span key={i} className={`h-1.5 ${x.done ? 'bg-white' : 'bg-[#333333]'}`} />
+                    ))}
+                </div>
+                <button type="button" onClick={onEdit} className="mt-1 self-start py-3 text-white underline underline-offset-4">
+                    Edit set {si + 1}
+                </button>
+            </div>
+            <div className="mx-auto w-full max-w-xl">
+                <div className="border-t border-[#2a2a2a] py-4">
+                    <p className="text-[12px] text-[#bdbdbd]">Up next</p>
+                    <p className="mt-1 text-[19px]">{nextLabel}</p>
+                </div>
+                <button type="button" onClick={onNext} className="label-caps h-[52px] w-full bg-white text-neutral-900 hover:bg-neutral-100">
+                    {allDone ? 'Next exercise' : 'Next set'}
+                </button>
             </div>
         </div>
     )

@@ -1,13 +1,14 @@
+import { BarButton, PageHero } from '../components/Blok'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import Container from '../components/Container'
-import { Card, CardBody } from '../components/Card'
 import Button from '../components/Button'
 import Input from '../components/Input'
 import Textarea from '../components/Textarea'
 import Select from '../components/Select'
 import Drawer from '../components/Drawer'
-import Spinner from '../components/Spinner'
-import EmptyState from '../components/EmptyState'
+import ConfirmModal from '../components/ConfirmModal'
+import Library, { type LibraryCategory } from '../components/Library'
+import { bulkDeleteNotes } from '../services/bulkDelete'
 import { useToast } from '../context/ToastContext'
 import { useInvalidate, useDataVersion } from '../context/DataSyncContext'
 import {
@@ -33,9 +34,22 @@ import {
     type NoteCategoryColor,
 } from '../types'
 
-/** Sentinels for the category filter rail. */
-const ALL = '__all__'
+/** The uncategorised bucket in counts. */
 const NONE = '__none__'
+
+/** Category colours as the flat hex the library rows use. */
+const NOTE_HEX: Record<NoteCategoryColor, string> = {
+    neutral: '#B5B5B5',
+    emerald: '#8FA79A',
+    sky: '#8C9BB5',
+    violet: '#A08CB5',
+    amber: '#B5A08C',
+    rose: '#B58C93',
+    teal: '#7E9C9A',
+}
+
+/** A note as the library lists it: by its title. */
+type ListedNote = Note & { name: string }
 
 function fmtWhen(iso: string): string {
     const d = new Date(iso)
@@ -115,6 +129,7 @@ function NoteModal({
     const [locked, setLocked] = useState(note?.locked ?? false)
     const [saving, setSaving] = useState(false)
     const [deleting, setDeleting] = useState(false)
+    const [confirmingDelete, setConfirmingDelete] = useState(false)
     const [unlocking, setUnlocking] = useState(false)
     // Held only in memory for this editing session, to authorise save/delete/unlock.
     const password = initialPassword ?? ''
@@ -149,7 +164,6 @@ function NoteModal({
 
     async function handleDelete() {
         if (!note) return
-        if (!confirm('Delete this note?')) return
         setDeleting(true)
         try {
             await deleteNote(note._id, locked ? password : undefined)
@@ -200,7 +214,7 @@ function NoteModal({
                 <div className="flex w-full flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-1">
                         {note && (
-                            <Button variant="ghost" onClick={handleDelete} disabled={deleting}>
+                            <Button variant="ghost" onClick={() => setConfirmingDelete(true)} disabled={deleting}>
                                 {deleting ? 'Deleting…' : 'Delete'}
                             </Button>
                         )}
@@ -271,6 +285,15 @@ function NoteModal({
                 {/* Hidden submit so Enter works while focus is in the title field. */}
                 <button type="submit" className="hidden" aria-hidden="true" />
             </form>
+            <ConfirmModal
+                open={confirmingDelete}
+                title="Delete this note?"
+                message="This can’t be undone."
+                confirmLabel="Delete"
+                danger
+                onConfirm={() => void handleDelete()}
+                onClose={() => setConfirmingDelete(false)}
+            />
         </Drawer>
     )
 }
@@ -326,12 +349,10 @@ function CategoryModal({ categories, counts, onClose, onChanged }: CategoryModal
         }
     }
 
+    const [removing, setRemoving] = useState<NoteCategory | null>(null)
+    const removingCount = removing ? (counts[removing._id] ?? 0) : 0
+
     async function handleDelete(cat: NoteCategory) {
-        const n = counts[cat._id] ?? 0
-        const msg = n > 0
-            ? `Delete "${cat.name}"? Its ${n} note${n !== 1 ? 's' : ''} will become uncategorised.`
-            : `Delete "${cat.name}"?`
-        if (!confirm(msg)) return
         try {
             await deleteNoteCategory(cat._id)
             onChanged(categories.filter((c) => c._id !== cat._id))
@@ -378,7 +399,7 @@ function CategoryModal({ categories, counts, onClose, onChanged }: CategoryModal
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() => handleDelete(cat)}
+                                    onClick={() => setRemoving(cat)}
                                     aria-label="Delete category"
                                     className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] text-neutral-300 transition-colors hover:bg-red-50 hover:text-red-500"
                                 >
@@ -390,7 +411,7 @@ function CategoryModal({ categories, counts, onClose, onChanged }: CategoryModal
                 )}
 
                 {/* Add form */}
-                <form onSubmit={handleAdd} className="flex flex-col gap-3 border-t border-neutral-100 pt-4">
+                <form onSubmit={handleAdd} className="flex flex-col gap-3 pt-4">
                     <Input
                         label="New category"
                         value={name}
@@ -403,58 +424,20 @@ function CategoryModal({ categories, counts, onClose, onChanged }: CategoryModal
                     </Button>
                 </form>
             </div>
+            <ConfirmModal
+                open={!!removing}
+                title={`Delete “${removing?.name ?? ''}”?`}
+                message={
+                    removingCount > 0
+                        ? `Its ${removingCount} note${removingCount !== 1 ? 's' : ''} will become uncategorised.`
+                        : 'No notes use it.'
+                }
+                confirmLabel="Delete"
+                danger
+                onConfirm={() => removing && void handleDelete(removing)}
+                onClose={() => setRemoving(null)}
+            />
         </Drawer>
-    )
-}
-
-// ── Note card ─────────────────────────────────────────────────────────────────
-
-function NoteCard({
-    note,
-    category,
-    onOpen,
-}: {
-    note: Note
-    category: NoteCategory | undefined
-    onOpen: () => void
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onOpen}
-            className="flex h-full flex-col rounded-xl border border-neutral-100 bg-white p-5 text-left shadow-sm transition-all hover:border-neutral-200 hover:shadow-md"
-        >
-            <h3 className="flex items-center gap-2 font-bold text-neutral-900 line-clamp-1">
-                {note.locked && (
-                    <i className="fa-solid fa-lock shrink-0 text-xs text-neutral-500" aria-hidden="true" />
-                )}
-                <span className="line-clamp-1">{note.title}</span>
-            </h3>
-            {note.locked ? (
-                <p className="mt-2 flex-1 text-sm italic text-neutral-300">Locked — tap to unlock</p>
-            ) : note.body.trim() ? (
-                <p className="mt-2 flex-1 whitespace-pre-wrap text-sm text-neutral-500 line-clamp-5">
-                    {note.body}
-                </p>
-            ) : (
-                <p className="mt-2 flex-1 text-sm italic text-neutral-300">No content</p>
-            )}
-            <div className="mt-4 flex items-center justify-between gap-2">
-                {category ? (
-                    <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${NOTE_CATEGORY_COLOR_CLASSES[category.color].soft} ${NOTE_CATEGORY_COLOR_CLASSES[category.color].text}`}
-                    >
-                        <span className={`h-2 w-2 rounded-full ${NOTE_CATEGORY_COLOR_CLASSES[category.color].dot}`} />
-                        {category.name}
-                    </span>
-                ) : (
-                    <span className="text-[11px] font-medium text-neutral-300">Uncategorised</span>
-                )}
-                <span className="shrink-0 text-[11px] tabular-nums text-neutral-500">
-                    {fmtWhen(note.updatedAt)}
-                </span>
-            </div>
-        </button>
     )
 }
 
@@ -467,7 +450,6 @@ export default function Notes() {
     const [notes, setNotes] = useState<Note[]>([])
     const [categories, setCategories] = useState<NoteCategory[]>([])
     const [loading, setLoading] = useState(true)
-    const [filter, setFilter] = useState<string>(ALL)
     const [editing, setEditing] = useState<Note | 'new' | null>(null)
     // Password for the currently-open locked note, held in memory for this session.
     const [editingPassword, setEditingPassword] = useState<string | null>(null)
@@ -502,16 +484,22 @@ export default function Notes() {
         return map
     }, [notes])
 
-    // If the active filter points at a category that no longer exists, reset.
-    useEffect(() => {
-        if (filter !== ALL && filter !== NONE && !categoryById.has(filter)) setFilter(ALL)
-    }, [filter, categoryById])
+    const listed = useMemo((): ListedNote[] => notes.map((n) => ({ ...n, name: n.title })), [notes])
 
-    const visibleNotes = useMemo(() => {
-        if (filter === ALL) return notes
-        if (filter === NONE) return notes.filter((n) => !n.category)
-        return notes.filter((n) => n.category === filter)
-    }, [notes, filter])
+    const noteCategories = useMemo(
+        (): LibraryCategory<ListedNote>[] => [
+            ...categories.map((c) => ({ value: c._id, label: c.name, match: (n: ListedNote) => n.category === c._id })),
+            { value: NONE, label: 'Uncategorised', match: (n: ListedNote) => !n.category || !categoryById.has(n.category) },
+        ],
+        [categories, categoryById]
+    )
+
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteNotes(ids)
+        const gone = new Set(ids)
+        setNotes((prev) => prev.filter((p) => !gone.has(p._id)))
+        invalidate('notes')
+    }
 
     function upsertNote(n: Note) {
         setNotes((prev) => {
@@ -558,101 +546,56 @@ export default function Notes() {
         setPwFlow({ note: target, kind: 'lock' })
     }
 
-    const uncategorisedCount = counts[NONE] ?? 0
-    const defaultCategoryForNew =
-        filter !== ALL && filter !== NONE ? filter : null
-
     return (
         <Container as="main" className="py-10">
-            <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Notes</h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        {notes.length} note{notes.length !== 1 ? 's' : ''}
-                        {categories.length > 0 && (
-                            <> · {categories.length} categor{categories.length !== 1 ? 'ies' : 'y'}</>
-                        )}
-                    </p>
-                </div>
-                <Button icon="fa-solid fa-plus" onClick={() => setEditing('new')}>
-                    New note
-                </Button>
-            </header>
-
-            {/* Category filter rail */}
-            <div className="mb-6 flex flex-wrap items-center gap-2">
-                <FilterChip label="All" count={notes.length} active={filter === ALL} onClick={() => setFilter(ALL)} />
-                {categories.map((c) => (
-                    <FilterChip
-                        key={c._id}
-                        label={c.name}
-                        count={counts[c._id] ?? 0}
-                        color={c.color}
-                        active={filter === c._id}
-                        onClick={() => setFilter(c._id)}
-                    />
-                ))}
-                {uncategorisedCount > 0 && (
-                    <FilterChip
-                        label="Uncategorised"
-                        count={uncategorisedCount}
-                        active={filter === NONE}
-                        onClick={() => setFilter(NONE)}
-                    />
-                )}
-                <button
-                    type="button"
-                    onClick={() => setManagingCategories(true)}
-                    className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-dashed border-neutral-300 px-3 py-1.5 text-xs font-semibold text-neutral-500 transition-colors hover:border-neutral-400 hover:text-neutral-800"
-                >
-                    <i className="fa-solid fa-sliders text-[11px]" aria-hidden="true" />
-                    Categories
-                </button>
+            <div className="mb-6 sm:mb-8">
+                <PageHero phone eyebrow={`${notes.length} ${notes.length === 1 ? "note" : "notes"}${categories.length ? ` · ${categories.length} ${categories.length === 1 ? "category" : "categories"}` : ""}`} title="Notes" actions={
+                    <BarButton onClick={() => setManagingCategories(true)}>Categories</BarButton>
+                } />
             </div>
 
-            {loading ? (
-                <div className="grid place-items-center py-20">
-                    <Spinner />
-                </div>
-            ) : notes.length === 0 ? (
-                <Card>
-                    <CardBody>
-                        <EmptyState
-                            icon="fa-regular fa-note-sticky"
-                            title="No notes yet"
-                            description="Capture a thought, idea, or reminder — then file it under a category."
-                            action={
-                                <Button icon="fa-solid fa-plus" onClick={() => setEditing('new')}>
-                                    New note
-                                </Button>
-                            }
-                        />
-                    </CardBody>
-                </Card>
-            ) : visibleNotes.length === 0 ? (
-                <EmptyState
-                    icon="fa-regular fa-folder-open"
-                    title="Nothing here yet"
-                    description="No notes in this category."
-                />
-            ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {visibleNotes.map((n) => (
-                        <NoteCard
-                            key={n._id}
-                            note={n}
-                            category={n.category ? categoryById.get(n.category) : undefined}
-                            onOpen={() => openCard(n)}
-                        />
-                    ))}
-                </div>
-            )}
+            <Library
+                id="notes"
+                action={
+                    <BarButton solid onClick={() => setEditing('new')}>
+                        New note
+                    </BarButton>
+                }
+                noun="note"
+                items={listed}
+                loading={loading}
+                searchText={(n) => `${n.title} ${n.body}`}
+                categories={noteCategories}
+                color={(n) => {
+                    const c = n.category ? categoryById.get(n.category) : undefined
+                    return c ? NOTE_HEX[c.color] : '#E2E2E2'
+                }}
+                meta={(n) => (n.locked ? 'Locked' : n.body.trim().split('\n')[0] || 'No content')}
+                tag={(n) => (n.locked ? <i className="fa-solid fa-lock text-[11px] text-neutral-500" aria-label="Locked" /> : null)}
+                columns={[
+                    { head: 'Category', width: 'minmax(0,1fr)', render: (n) => (n.category ? categoryById.get(n.category)?.name : null) ?? <span className="text-neutral-500">Uncategorised</span> },
+                    { head: 'Edited', width: '110px', align: 'right', phone: true, render: (n) => fmtWhen(n.updatedAt) },
+                ]}
+                onOpen={openCard}
+                canTick={(n) => !n.locked}
+                cantTick="Locked — open it to delete"
+                onDelete={handleBulkDelete}
+                empty={{
+                    title: 'No notes yet',
+                    body: 'Capture a thought, idea, or reminder — then file it under a category.',
+                    actions: (
+                        <BarButton solid onClick={() => setEditing('new')}>
+                            New note
+                        </BarButton>
+                    ),
+                }}
+            />
 
             {editing && (
                 <NoteModal
                     note={editing === 'new' ? null : editing}
                     categories={categories}
-                    defaultCategory={editing === 'new' ? defaultCategoryForNew : null}
+                    defaultCategory={null}
                     initialPassword={editingPassword ?? undefined}
                     onClose={() => setEditing(null)}
                     onSaved={upsertNote}
@@ -713,40 +656,5 @@ export default function Notes() {
                 />
             )}
         </Container>
-    )
-}
-
-// ── Filter chip ───────────────────────────────────────────────────────────────
-
-function FilterChip({
-    label,
-    count,
-    color,
-    active,
-    onClick,
-}: {
-    label: string
-    count: number
-    color?: NoteCategoryColor
-    active: boolean
-    onClick: () => void
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className={[
-                'inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                active
-                    ? 'bg-neutral-950 text-white'
-                    : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200',
-            ].join(' ')}
-        >
-            {color && (
-                <span className={`h-2 w-2 rounded-full ${NOTE_CATEGORY_COLOR_CLASSES[color].dot}`} />
-            )}
-            {label}
-            <span className={active ? 'text-white/60' : 'text-neutral-500'}>{count}</span>
-        </button>
     )
 }

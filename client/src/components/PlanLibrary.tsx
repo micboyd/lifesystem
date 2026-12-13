@@ -1,11 +1,11 @@
-import { LibraryFilters } from './LibraryToolbar'
-import { useLibraryView } from '../lib/librarySort'
+import Library, { type LibraryCategory } from './Library'
+import { bulkDeletePlans } from '../services/bulkDelete'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Card } from './Card'
+import { BarButton, PageHero, SectionTitle, Tag } from './Blok'
+import PlanOverview, { currentPlan, planRange, planState, planWeeks } from './plans/PlanOverview'
 import Spinner from './Spinner'
 import Button from './Button'
 import DatePicker from './DatePicker'
-import EmptyState from './EmptyState'
 import DropdownMenu from './DropdownMenu'
 import Drawer from './Drawer'
 import ConfirmModal from './ConfirmModal'
@@ -73,25 +73,7 @@ const ROLE_LABEL: Record<PlanRole, string> = {
     conditioning: 'Conditioning sessions',
 }
 
-function KindChip({ kind, count }: { kind: FitnessPlanKind; count: number }) {
-    const meta = KIND_META[kind]
-    return (
-        <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${meta.chip}`}
-        >
-            <i className={meta.icon} aria-hidden="true" />
-            {count} {meta.label}
-        </span>
-    )
-}
 
-/** Count a plan's linked items per library, in a stable order. */
-function countByKind(plan: TrainingPlan): { kind: FitnessPlanKind; count: number }[] {
-    return FITNESS_PLAN_KINDS.map((kind) => ({
-        kind,
-        count: plan.items.filter((i) => i.kind === kind).length,
-    })).filter((c) => c.count > 0)
-}
 
 /**
  * An imported plan writes its dates as "2026-08-10" throughout its prose — phase
@@ -123,11 +105,17 @@ function proseRows(block: Record<string, unknown> | undefined): { label: string;
 
 // ─── Library ────────────────────────────────────────────────────────────────────
 
+/** Plans by where they stand today. */
+const PLAN_CATEGORIES: LibraryCategory<TrainingPlan>[] = ['Running', 'Not applied', 'On the planner', 'Not started', 'Finished'].map((state) => ({
+    value: state,
+    label: state,
+    match: (p: TrainingPlan) => planState(p) === state,
+}))
+
 export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: string) => void }) {
     const toast = useToast()
     const [loading, setLoading] = useState(true)
     const [plans, setPlans] = useState<TrainingPlan[]>([])
-    const view = useLibraryView('trainingPlans', plans)
     const [importing, setImporting] = useState(false)
     const [openId, setOpenId] = useState<string | null>(null)
     const [applying, setApplying] = useState<TrainingPlan | null>(null)
@@ -231,6 +219,12 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
         toast.show(parts.join(' '), 'success')
     }
 
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeletePlans(ids)
+        if (openId && ids.includes(openId)) setOpenId(null)
+        await reload()
+    }
+
     async function handleUnapply(plan: TrainingPlan) {
         const removed = await unapplyPlan(plan._id)
         await reload()
@@ -255,75 +249,98 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
         )
     }
 
+    const lead = currentPlan(plans)
+
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="max-w-xl text-sm text-neutral-500">
-                    A plan links every workout, session and routine it needs, and knows which day
-                    each one falls on. Apply it to fill the planner.
-                </p>
-                <div className="flex items-center gap-3">
-                    {totalOverloads > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => setOverloadScope(plans.map((p) => p._id))}
-                            className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-sm font-semibold text-violet-700 transition-colors hover:border-violet-300 hover:bg-violet-100"
-                        >
-                            <i className="fa-solid fa-gauge-high text-xs" aria-hidden="true" />
-                            {totalOverloads} overloaded slot{totalOverloads === 1 ? '' : 's'}
-                        </button>
-                    )}
-                    <Button
-                        variant="secondary"
-                        icon="fa-solid fa-file-import"
-                        onClick={() => setImporting(true)}
-                    >
-                        Import plan
-                    </Button>
-                </div>
-            </div>
+        <div>
+            <PageHero
+                eyebrow={lead ? planRange(lead) : 'Training plans'}
+                title={lead?.name ?? 'Plans'}
+                actions={
+                    <>
+                        {lead && <BarButton onClick={() => setOpenId(lead._id)}>Details</BarButton>}
+                        {lead && <BarButton onClick={() => setExporting(lead)}>Export</BarButton>}
+                        <BarButton solid onClick={() => setImporting(true)}>
+                            Import plan
+                        </BarButton>
+                    </>
+                }
+            />
+
+            {totalOverloads > 0 && (
+                <button
+                    type="button"
+                    onClick={() => setOverloadScope(plans.map((p) => p._id))}
+                    className="mt-5 flex min-h-11 w-full items-center justify-between gap-3 bg-[#f3e1d9] px-4 text-left text-[#8a3b1e]"
+                >
+                    <span>
+                        {totalOverloads} overloaded slot{totalOverloads === 1 ? '' : 's'}: more than one hard session in a part of a day.
+                    </span>
+                    <span className="label-caps shrink-0 text-[11px]">Fix ›</span>
+                </button>
+            )}
 
             {loading ? (
                 <div className="grid place-items-center py-16">
                     <Spinner />
                 </div>
             ) : plans.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-map"
-                    title="No plans yet"
-                    description="Import a plan document to build your first training block. A plan builder is coming — for now, plans are made from JSON."
-                    action={
-                        <Button icon="fa-solid fa-file-import" onClick={() => setImporting(true)}>
+                <div className="mt-8 bg-[#f4f4f4] px-5 py-8">
+                    <p className="font-medium">No plans yet</p>
+                    <p className="mt-1 max-w-[60ch] text-neutral-600">
+                        Import a plan to build your first training block. A plan links every workout and session it needs and knows which day each falls on; apply it to fill the planner.
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                        <BarButton solid onClick={() => setImporting(true)}>
                             Import plan
-                        </Button>
-                    }
-                />
+                        </BarButton>
+                    </div>
+                </div>
             ) : (
                 <>
-                {plans.length > 1 && (
-                    <LibraryFilters
-                        sort={view.sort}
-                        onSort={view.onSort}
-                        newCount={view.newCount}
-                        newOnly={view.newOnly}
-                        onNewOnly={view.onNewOnly}
-                    />
-                )}
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {view.shown.map((plan) => (
-                        <PlanCard
-                            key={plan._id}
-                            plan={plan}
-                            overloadCount={overloadsByPlan.get(plan._id)?.length ?? 0}
-                            onShowOverloads={() => setOverloadScope([plan._id])}
-                            onOpen={() => setOpenId(plan._id)}
-                            onApply={() => setApplying(plan)}
-                            onUnapply={() => handleUnapply(plan)}
-                            onExport={() => setExporting(plan)}
-                            onDelete={() => setConfirming(plan)}
+                    {lead && (
+                        <div className="mt-6 sm:mt-8">
+                            {lead.appliedEntries === 0 && (
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#f4f4f4] px-4 py-3">
+                                    <span className="text-neutral-700">This plan isn’t on the planner yet.</span>
+                                    <BarButton solid onClick={() => setApplying(lead)}>
+                                        Apply to planner
+                                    </BarButton>
+                                </div>
+                            )}
+                            <PlanOverview plan={lead} onOpenWeek={(monday) => onApplied?.(monday)} />
+                        </div>
+                    )}
+
+                    <section aria-labelledby="plans-all" className="mt-10 sm:mt-12">
+                        <div className="mb-3.5">
+                            <SectionTitle id="plans-all">All plans</SectionTitle>
+                        </div>
+                        <Library
+                            id="trainingPlans"
+                            noun="plan"
+                            items={plans}
+                            categories={PLAN_CATEGORIES}
+                            categoryLabel="Status"
+                            color={(p) => (p._id === lead?._id ? '#111111' : '#A08CB5')}
+                            meta={(p) => `${planRange(p)} · ${planWeeks(p)} weeks`}
+                            tag={(p) => (p._id === lead?._id ? <Tag tone="done">Now</Tag> : null)}
+                            columns={[
+                                { head: 'Weeks', width: '80px', align: 'right', render: (p) => planWeeks(p) },
+                                { head: 'Status', width: '150px', render: (p) => planState(p) },
+                            ]}
+                            onOpen={(p) => setOpenId(p._id)}
+                            onDelete={handleBulkDelete}
+                            deleteNote="Their planner entries go too, except sessions you’ve already completed. Workouts and sessions they added to your libraries are kept."
+                            empty={{ title: 'No plans yet' }}
                         />
-                    ))}
-                </div>
+                    </section>
+                    <div className="mt-6 flex flex-wrap gap-2 sm:hidden">
+                        {lead && <BarButton onClick={() => setOpenId(lead._id)}>Details</BarButton>}
+                        <BarButton solid onClick={() => setImporting(true)}>
+                            Import plan
+                        </BarButton>
+                    </div>
                 </>
             )}
 
@@ -332,6 +349,10 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
                 onClose={() => setOpenId(null)}
                 onApply={(plan) => setApplying(plan)}
                 onExport={(plan) => setExporting(plan)}
+                onUnapply={(plan) => void handleUnapply(plan)}
+                onDelete={(plan) => setConfirming(plan)}
+                onOverloads={(plan) => setOverloadScope([plan._id])}
+                overloadCount={(id) => overloadsByPlan.get(id)?.length ?? 0}
             />
 
             <OverloadDrawer
@@ -466,129 +487,7 @@ function describeCounts(c: Partial<RemovedLibrary>): string {
 
 // ─── Plan card ──────────────────────────────────────────────────────────────────
 
-function PlanCard({
-    plan,
-    overloadCount,
-    onShowOverloads,
-    onOpen,
-    onApply,
-    onUnapply,
-    onExport,
-    onDelete,
-}: {
-    plan: TrainingPlan
-    /** How many of this plan's slots stack three or more hard sessions. */
-    overloadCount: number
-    onShowOverloads: () => void
-    onOpen: () => void
-    onApply: () => void
-    onUnapply: () => void
-    onExport: () => void
-    onDelete: () => void
-}) {
-    const applied = plan.appliedEntries > 0
-    const goal = typeof plan.goal?.primaryGoal === 'string' ? plan.goal.primaryGoal : undefined
 
-    return (
-        <Card as="div" className="relative flex flex-col gap-3">
-            <button
-                type="button"
-                aria-label={`View ${plan.name}`}
-                onClick={onOpen}
-                className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500"
-            />
-
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <p className="truncate font-semibold text-neutral-900">{plan.name}</p>
-                    <p className="mt-0.5 text-xs text-neutral-500">
-                        {formatWeekRange(plan.planStart, plan.planEnd)}
-                        {plan.phases.length > 0 && ` · ${plan.phases.length} phases`}
-                    </p>
-                </div>
-                <DropdownMenu
-                    align="right"
-                    className="relative z-20 -mr-1 -mt-1 shrink-0"
-                    trigger={
-                        <span
-                            aria-label="Plan actions"
-                            className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                        >
-                            <LineIcon name="more" className="h-4 w-4" />
-                        </span>
-                    }
-                    items={[
-                        {
-                            label: 'Apply to planner',
-                            icon: 'fa-solid fa-calendar-plus',
-                            onClick: onApply,
-                        },
-                        ...(applied
-                            ? [
-                                  {
-                                      label: 'Remove from planner',
-                                      icon: 'fa-solid fa-calendar-xmark',
-                                      onClick: onUnapply,
-                                  },
-                              ]
-                            : []),
-                        {
-                            label: 'Export JSON',
-                            icon: 'fa-solid fa-file-export',
-                            onClick: onExport,
-                        },
-                        {
-                            label: 'Delete',
-                            icon: 'fa-solid fa-trash-can',
-                            danger: true,
-                            onClick: onDelete,
-                        },
-                    ]}
-                />
-            </div>
-
-            {goal && <p className="line-clamp-2 text-sm text-neutral-500">{goal}</p>}
-
-            <div className="flex flex-wrap gap-1.5">
-                {countByKind(plan).map(({ kind, count }) => (
-                    <KindChip key={kind} kind={kind} count={count} />
-                ))}
-            </div>
-
-            <div className="mt-auto flex items-center justify-between gap-2 border-t border-neutral-100 pt-3">
-                {applied ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-herb">
-                        <i className="fa-solid fa-circle-check" aria-hidden="true" />
-                        {plan.appliedEntries} on the planner
-                    </span>
-                ) : (
-                    <span className="text-xs text-neutral-500">Not applied yet</span>
-                )}
-                <div className="flex items-center gap-2">
-                    {overloadCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={onShowOverloads}
-                            title={`${overloadCount} overloaded slot${overloadCount === 1 ? '' : 's'}`}
-                            className="relative z-20 inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-100"
-                        >
-                            <i className="fa-solid fa-gauge-high" aria-hidden="true" />
-                            {overloadCount}
-                        </button>
-                    )}
-                    {plan.warnings.length > 0 && (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700">
-                            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
-                            {plan.warnings.length}
-                        </span>
-                    )}
-                </div>
-            </div>
-        </Card>
-    )
-}
-
-// ─── Overload drawer ────────────────────────────────────────────────────────────
 
 /**
  * Every overloaded slot across one plan or the whole library, in one place: each
@@ -757,10 +656,10 @@ function OverloadRow({
                                 >
                                     <i
                                         className={`text-[11px] ${
-                                            busy
-                                                ? 'fa-solid fa-circle-notch fa-spin'
-                                                : 'fa-solid fa-arrow-right-long'
-                                        }`}
+ busy
+ ? 'fa-solid fa-circle-notch fa-spin'
+ : 'fa-solid fa-arrow-right-long'
+ }`}
                                         aria-hidden="true"
                                     />
                                     Move to {PART_META[target].label}
@@ -789,11 +688,19 @@ function PlanDetailDrawer({
     onClose,
     onApply,
     onExport,
+    onUnapply,
+    onDelete,
+    onOverloads,
+    overloadCount,
 }: {
     planId: string | null
     onClose: () => void
     onApply: (plan: TrainingPlan) => void
     onExport: (plan: TrainingPlan) => void
+    onUnapply: (plan: TrainingPlan) => void
+    onDelete: (plan: TrainingPlan) => void
+    onOverloads: (plan: TrainingPlan) => void
+    overloadCount: (id: string) => number
 }) {
     const [plan, setPlan] = useState<TrainingPlan | null>(null)
 
@@ -821,25 +728,36 @@ function PlanDetailDrawer({
             title={ready ? plan.name : 'Plan'}
             footer={
                 ready && (
-                    <div className="flex w-full flex-wrap items-center justify-end gap-3">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-2">
+                        <DropdownMenu
+                            align="left"
+                            className="mr-auto shrink-0"
+                            items={[
+                                ...(overloadCount(plan._id) > 0
+                                    ? [{ label: `Fix ${overloadCount(plan._id)} overloaded`, icon: 'fa-solid fa-gauge-high', onClick: () => { onOverloads(plan); onClose() } }]
+                                    : []),
+                                ...(plan.appliedEntries > 0
+                                    ? [{ label: 'Remove from planner', icon: 'fa-solid fa-calendar-xmark', onClick: () => { onUnapply(plan); onClose() } }]
+                                    : []),
+                                { label: 'Export JSON', icon: 'fa-solid fa-file-export', onClick: () => { onExport(plan); onClose() } },
+                                'divider' as const,
+                                { label: 'Delete plan', icon: 'fa-solid fa-trash-can', danger: true, onClick: () => { onDelete(plan); onClose() } },
+                            ]}
+                            trigger={
+                                <span aria-label="More actions" className="grid h-11 w-11 place-items-center bg-[#ededed] text-neutral-900 hover:bg-[#e2e2e2]">
+                                    <LineIcon name="more" className="h-4 w-4" />
+                                </span>
+                            }
+                        />
                         <Button
-                            variant="secondary"
-                            icon="fa-solid fa-file-export"
-                            onClick={() => {
-                                onExport(plan)
-                                onClose()
-                            }}
-                        >
-                            Export
-                        </Button>
-                        <Button
+                            className="max-sm:flex-1"
                             icon="fa-solid fa-calendar-plus"
                             onClick={() => {
                                 onApply(plan)
                                 onClose()
                             }}
                         >
-                            Apply to planner
+                            {plan.appliedEntries > 0 ? 'Apply again' : 'Apply to planner'}
                         </Button>
                     </div>
                 )
@@ -971,7 +889,7 @@ function Section({
 /** Label / value pairs on a soft panel, one per line, divided by hairlines. */
 function ProseList({ rows }: { rows: { label: string; value: string }[] }) {
     return (
-        <dl className="divide-y divide-neutral-100 rounded-xl bg-neutral-50 px-4">
+        <dl className="divide-y divide-[#ededed] rounded-xl bg-neutral-50 px-4">
             {rows.map((r) => (
                 <div key={r.label} className="flex flex-col gap-0.5 py-3 sm:flex-row sm:gap-4">
                     <dt className="text-[13px] text-neutral-500 sm:w-40 sm:shrink-0">{r.label}</dt>
@@ -1067,7 +985,7 @@ function OverviewTab({ plan }: { plan: TrainingPlan }) {
                         {plan.phases.map((p, i) => (
                             <li
                                 key={i}
-                                className="flex gap-3 rounded-xl border border-neutral-200 bg-white p-4"
+                                className="flex gap-3 rounded-xl bg-[#f4f4f4] p-4"
                             >
                                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-coral-50 text-xs font-semibold text-coral-600">
                                     {i + 1}
@@ -1164,7 +1082,7 @@ function OverviewTab({ plan }: { plan: TrainingPlan }) {
 /** A quiet dashed note for a tab with nothing to show. */
 function EmptyNote({ children }: { children: ReactNode }) {
     return (
-        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-8 text-center text-sm text-neutral-500">
+        <p className="rounded-xl bg-[#f4f4f4] px-4 py-8 text-center text-sm text-neutral-500">
             {children}
         </p>
     )
@@ -1199,7 +1117,7 @@ function WeekTab({ plan }: { plan: TrainingPlan }) {
         return <EmptyNote>This plan has no week-at-a-glance table.</EmptyNote>
     }
     return (
-        <div className="flex flex-col divide-y divide-neutral-100">
+        <div className="flex flex-col divide-y divide-[#ededed]">
             {plan.weeklyTemplate.map((row) => (
                 <div
                     key={row.day}
@@ -1312,7 +1230,7 @@ function ScheduleTab({ plan }: { plan: TrainingPlan }) {
             {days.length === 0 ? (
                 <EmptyNote>Nothing scheduled from this date onwards.</EmptyNote>
             ) : (
-                <div className="flex flex-col divide-y divide-neutral-100">
+                <div className="flex flex-col divide-y divide-[#ededed]">
                     {days.map(([date, entries]) => {
                         const exception = overrideOn(date)
                         const notes = [

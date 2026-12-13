@@ -88,7 +88,7 @@ export function GarminErrorBlock({
                 {reconnect && (
                     <Link
                         to="/profile#garmin"
-                        className="inline-flex h-9 items-center rounded-[10px] border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-900 hover:border-neutral-300 hover:bg-neutral-50"
+                        className="inline-flex h-9 items-center rounded-[10px] bg-[#f4f4f4] px-3.5 text-[13px] font-medium text-neutral-900 hover:bg-[#ededed]"
                     >
                         {code === 'session_expired' ? 'Reconnect Garmin' : 'Connect Garmin'}
                     </Link>

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Input from '../components/Input'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
-import PillToggle from '../components/PillToggle'
 import ConfirmModal from '../components/ConfirmModal'
 import Spinner from '../components/Spinner'
 import DatePicker, { type DatePickerValue } from '../components/DatePicker'
@@ -89,6 +88,7 @@ const clock = () => Date.now()
 const FAILURE_TEXT: Partial<Record<RouteFailure['code'], string>> = {
     quota: "Today's route quota is used up. It resets at midnight (UTC).",
     down: "The routing service isn't responding right now.",
+    config: 'The routing service rejected the API key. Check ORS_API_KEY on account.heigit.org.',
     no_route: 'No walkable route through those points. Try moving them onto a street or path.',
 }
 
@@ -164,10 +164,10 @@ function formFrom(walk: Walk | null, date: string, home: RouteSettings['home']):
 }
 
 const REPEAT_OPTIONS: { value: RepeatMode; label: string }[] = [
-    { value: 'once', label: 'Just this day' },
+    { value: 'once', label: 'Once' },
     { value: 'weekdays', label: 'Weekdays' },
-    { value: 'daily', label: 'Every day' },
-    { value: 'custom', label: 'Choose days' },
+    { value: 'daily', label: 'Daily' },
+    { value: 'custom', label: 'Pick days' },
 ]
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -680,7 +680,7 @@ function Planner({
 
             {/* Desktop: the figures float over the map, clear of the panel. */}
             <div className="pointer-events-none absolute bottom-6 left-[calc(420px+2rem)] right-4 z-10 hidden justify-center lg:flex">
-                <div className="pointer-events-auto rounded-xl bg-white px-7 py-4 shadow-xl ring-1 ring-neutral-900/[0.06]">
+                <div className="pointer-events-auto rounded-xl bg-white px-7 py-4 shadow-xl">
                     <Readout estimate={estimate} />
                     <ReadoutNote gap={gap} note={fullNote} hint={!loop && !short && !doublesBack} />
                 </div>
@@ -688,7 +688,7 @@ function Planner({
 
             <aside
                 aria-label="Plan this walk"
-                className={`absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-xl bg-white shadow-2xl ring-1 ring-neutral-900/[0.06] lg:inset-y-4 lg:left-4 lg:right-auto lg:h-auto lg:w-[420px] lg:rounded-xl ${sheetOpen ? 'h-[62dvh]' : ''}`}
+                className={`absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-xl bg-white shadow-2xl lg:inset-y-4 lg:left-4 lg:right-auto lg:h-auto lg:w-[420px] lg:rounded-xl ${sheetOpen ? 'h-[62dvh]' : ''}`}
             >
                 <header className="flex shrink-0 items-center gap-2 px-4 pt-3 lg:px-5 lg:pt-4">
                     <button type="button" onClick={leave} aria-label="Back to Walking" className={`${backButton} -ml-2 hidden lg:grid`}>
@@ -722,7 +722,7 @@ function Planner({
                     <ReadoutNote gap={gap} note={fullNote} hint={!loop && !short && !doublesBack} />
                 </div>
 
-                <div className={`min-h-0 flex-1 flex-col gap-6 overflow-y-auto border-t border-neutral-100 px-4 py-5 lg:flex lg:px-5 ${sheetOpen ? 'flex' : 'hidden'}`}>
+                <div className={`min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-5 pt-1 lg:flex lg:px-5 ${sheetOpen ? 'flex' : 'hidden'}`}>
                     {failure && (
                         <p role="alert" className="flex items-start gap-3 rounded-xl bg-red-50/70 p-4 text-sm text-neutral-800">
                             <i className="fa-solid fa-triangle-exclamation mt-0.5 text-red-500" aria-hidden="true" />
@@ -736,230 +736,222 @@ function Planner({
                         </p>
                     )}
 
-                    {nearby.length > 0 && (
-                        <Group title="Starred routes from here">
-                            <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-                                {nearby.map((f) => {
-                                    const viewing = !!shown && sameRoute(f.route, shown)
-                                    const kind = f.stops.length ? `via ${f.stops.length} ${f.stops.length === 1 ? 'place' : 'places'}` : f.end ? 'One way' : 'Loop'
-                                    return (
-                                        <li key={f._id} className="flex items-center gap-1 pr-1.5">
-                                            <button type="button" onClick={() => loadFavourite(f)} aria-current={viewing || undefined} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-l-xl px-3.5 py-2 text-left text-sm hover:bg-neutral-50">
-                                                <span className="nums shrink-0 font-semibold text-neutral-900">{formatWalkKm(f.route.distanceM)}</span>
-                                                <span className="nums min-w-0 flex-1 truncate text-neutral-500">
-                                                    {kind} · ↑{f.route.ascentM} m · {starredOn(f.createdAt)}
-                                                </span>
-                                                {viewing && <span className="shrink-0 text-xs font-medium text-success">On the map</span>}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className={`${smallIcon} text-amber-500 hover:text-amber-600`}
-                                                aria-label={`Unstar the ${formatWalkKm(f.route.distanceM)} route`}
-                                                onClick={() => {
-                                                    deleteFavourite(f._id)
-                                                        .then(() => setFavourites((list) => list.filter((x) => x._id !== f._id)))
-                                                        .catch((err) => setFailure(routeFailure(err)))
-                                                }}
-                                            >
-                                                <i className="fa-solid fa-star" aria-hidden="true" />
-                                            </button>
-                                        </li>
-                                    )
-                                })}
-                            </ul>
-                        </Group>
-                    )}
-
-                    {isLibrary && (
+                    <div className="flex flex-col divide-y divide-[#ededed]">
                         <Group title="Name">
                             <Input
                                 value={form.name}
                                 maxLength={80}
                                 onChange={(e) => patch({ name: e.target.value })}
-                                placeholder="e.g. Coffee walk"
+                                placeholder={isLibrary ? 'e.g. Coffee walk' : `Optional — ${partName}`}
                                 aria-label="Name"
-                               
                             />
                         </Group>
-                    )}
 
-                    <Group title="Your target">
-                        <PillToggle
-                            label="Target"
-                            value={form.kind}
-                            onChange={changeKind}
-                            options={(Object.keys(GOAL_UNITS) as WalkGoalKind[]).map((k) => ({ value: k, label: GOAL_UNITS[k].label }))}
-                        />
-                        <div className="relative">
-                            <Input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step={unit.step}
-                                value={form.value}
-                                onChange={(e) => patch({ value: e.target.value })}
-                                aria-label={`Target in ${unit.unit}`}
-                               
+                        <Group title="Target">
+                            <Choice
+                                label="Target"
+                                value={form.kind}
+                                onChange={changeKind}
+                                options={(Object.keys(GOAL_UNITS) as WalkGoalKind[]).map((k) => ({ value: k, label: GOAL_UNITS[k].label }))}
                             />
-                            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-neutral-500">{unit.unit}</span>
-                        </div>
-                        {form.kind === 'calories' && !weightKg && <p className={FIELD_HINT}>Log a weigh-in first — calories are worked out from your bodyweight.</p>}
-                        {loopOutOfRange && <p className={FIELD_HINT}>A loop has to be between 0.4 and 42 km.</p>}
-                        <PillToggle
-                            label="Pace"
-                            value={form.pace}
-                            onChange={(pace) => patch({ pace })}
-                            options={(Object.keys(PACES) as WalkPace[]).map((p) => ({ value: p, label: `${PACES[p].label} · ${PACES[p].kmh} km/h` }))}
-                        />
-                    </Group>
-
-                    <Group title="Start from">
-                        <PillToggle
-                            label="Start point"
-                            value={form.startMode}
-                            onChange={(m) => void chooseStart(m)}
-                            options={[
-                                { value: 'home', label: home ? 'Home' : 'Home (not set)' },
-                                { value: 'gps', label: 'My location' },
-                                { value: 'choose', label: 'Somewhere else' },
-                            ]}
-                        />
-                        {form.startMode === 'choose' && <PlaceSearch near={start ?? home} placeholder="Search for a start point" onPick={(p) => searched('start', p)} />}
-                        {start && <PointLine mark="S" tone="bg-emerald-500" label={start.label || 'Start'} />}
-                        {start && form.startMode !== 'home' && (
-                            <button type="button" onClick={() => void saveHome()} className="self-start text-sm font-medium text-neutral-700 underline-offset-2 hover:underline">
-                                <i className="fa-solid fa-house mr-1.5 text-xs" aria-hidden="true" />
-                                Save this point as home
-                            </button>
-                        )}
-                    </Group>
-
-                    <Group title="Places to pass">
-                        {stops.length > 0 && (
-                            <ol className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-                                {stops.map((s, i) => {
-                                    const name = s.label || `Stop ${i + 1}`
-                                    return (
-                                        <li key={`${i}-${s.lat},${s.lng}`} className="flex items-center gap-1 py-1 pl-3.5 pr-1.5">
-                                            <span className="mr-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">{i + 1}</span>
-                                            <span className="min-w-0 flex-1 truncate text-sm text-neutral-800">{name}</span>
-                                            <button type="button" className={smallIcon} disabled={i === 0} onClick={() => moveStop(i, -1)} aria-label={`Move ${name} earlier`}>
-                                                <i className="fa-solid fa-chevron-up" aria-hidden="true" />
-                                            </button>
-                                            <button type="button" className={smallIcon} disabled={i === stops.length - 1} onClick={() => moveStop(i, 1)} aria-label={`Move ${name} later`}>
-                                                <i className="fa-solid fa-chevron-down" aria-hidden="true" />
-                                            </button>
-                                            <button type="button" className={smallIcon} onClick={() => patch({ stops: stops.filter((_, j) => j !== i) })} aria-label={`Remove ${name}`}>
-                                                <i className="fa-solid fa-xmark" aria-hidden="true" />
-                                            </button>
-                                        </li>
-                                    )
-                                })}
-                            </ol>
-                        )}
-                        {stops.length < MAX_STOPS ? (
-                            <PlaceSearch near={start ?? home} placeholder="Search for a place to pass" onPick={(p) => searched('stop', p)} />
-                        ) : (
-                            <p className={FIELD_HINT}>That’s the most a walk can pass ({MAX_STOPS}).</p>
-                        )}
-                        <p className={FIELD_HINT}>
-                            {loop ? 'None yet, so you’ll get a loop sized to your target.' : 'The route goes through these in order. Drag a pin to move it, or press Match my target to fill the distance.'}
-                        </p>
-                    </Group>
-
-                    <Group title="Finish">
-                        <PillToggle
-                            label="Finish"
-                            value={form.finishElsewhere ? 'other' : 'start'}
-                            onChange={(v) => {
-                                patch({ finishElsewhere: v === 'other' })
-                                setTapOverride(null)
-                            }}
-                            options={[
-                                { value: 'start', label: 'Back to the start' },
-                                { value: 'other', label: 'Somewhere else' },
-                            ]}
-                        />
-                        {form.finishElsewhere && <PlaceSearch near={start ?? home} placeholder="Search for a finish point" onPick={(p) => searched('end', p)} />}
-                        {form.finishElsewhere && form.end && <PointLine mark="F" tone="bg-neutral-900" label={form.end.label || 'Finish'} />}
-                    </Group>
-
-                    {!isLibrary && (
-                    <Group title="When">
-                        <DatePicker
-                            value={form.date}
-                            onChange={(v: DatePickerValue) => {
-                                if (typeof v === 'string' && v) patch({ date: v })
-                            }}
-                        />
-                        <PillToggle
-                            label="Part of the day"
-                            value={form.time ? walkPart(form.time) : 'afternoon'}
-                            onChange={(part: DayPart) => patch({ time: form.time && walkPart(form.time) === part ? form.time : SLOT_TIMES[part] })}
-                            options={PART_OPTIONS}
-                        />
-                        <p className={FIELD_HINT}>Any time {PART_HOURS[form.time ? walkPart(form.time) : 'afternoon'].toLowerCase()} — it just needs the length.</p>
-                        <Input
-                            value={form.name}
-                            maxLength={80}
-                            onChange={(e) => patch({ name: e.target.value })}
-                            placeholder={`Name (optional) — ${partName}`}
-                            aria-label="Name (optional)"
-                           
-                        />
-                        <span className={`${FIELD_LABEL} mt-1`}>Repeat</span>
-                        <PillToggle label="Repeat" value={form.repeat} onChange={chooseRepeat} options={REPEAT_OPTIONS} />
-                        {form.repeat === 'custom' && (
-                            <div className="flex gap-1.5" role="group" aria-label="Days to repeat on">
-                                {WEEK_ORDER.map((d) => (
-                                    <button
-                                        key={d}
-                                        type="button"
-                                        aria-pressed={form.days.includes(d)}
-                                        aria-label={DAY_NAMES[d]}
-                                        onClick={() => toggleDay(d)}
-                                        className={`grid h-11 min-w-0 flex-1 place-items-center rounded-xl text-sm font-medium transition-colors ${form.days.includes(d) ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'}`}
-                                    >
-                                        {DAY_LETTERS[d]}
-                                    </button>
-                                ))}
+                            <div className="relative">
+                                <Input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    step={unit.step}
+                                    value={form.value}
+                                    onChange={(e) => patch({ value: e.target.value })}
+                                    aria-label={`Target in ${unit.unit}`}
+                                />
+                                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-neutral-500">{unit.unit}</span>
                             </div>
-                        )}
-                        {form.days.length > 0 && <p className={FIELD_HINT}>Each day gets its own walk with a blank route, ready for that day’s.</p>}
-                        {walk?.series && (
-                            <label className="flex min-h-11 items-center gap-2.5 text-sm text-neutral-800">
-                                <input type="checkbox" className="checkbox" checked={applyFuture || repeatChanged} disabled={repeatChanged} onChange={(e) => setApplyFuture(e.target.checked)} />
-                                {form.days.length === 0 ? 'Stop repeating this walk' : 'Use these settings on future days too'}
-                            </label>
-                        )}
-                    </Group>
-                    )}
+                            {form.kind === 'calories' && !weightKg && <p className={FIELD_HINT}>Log a weigh-in first — calories come from your bodyweight.</p>}
+                            {loopOutOfRange && <p className={FIELD_HINT}>A loop has to be between 0.4 and 42 km.</p>}
+                        </Group>
 
-                    <div className="flex flex-wrap gap-2">
-                        {shown && (
-                            <Button variant="secondary" icon="fa-solid fa-diamond-turn-right" onClick={() => setConfirmMaps(true)}>
-                                Open in Google Maps
-                            </Button>
+                        <Group title="Pace">
+                            <Choice label="Pace" value={form.pace} onChange={(pace) => patch({ pace })} options={(Object.keys(PACES) as WalkPace[]).map((p) => ({ value: p, label: PACES[p].label }))} />
+                            <p className={FIELD_HINT}>About {PACES[form.pace].kmh} km/h.</p>
+                        </Group>
+
+                        <Group title="Start">
+                            <Choice
+                                label="Start point"
+                                value={form.startMode}
+                                onChange={(m) => void chooseStart(m)}
+                                options={[
+                                    { value: 'home', label: 'Home' },
+                                    { value: 'gps', label: 'My location' },
+                                    { value: 'choose', label: 'Elsewhere' },
+                                ]}
+                            />
+                            {form.startMode === 'home' && !home && <p className={FIELD_HINT}>No home set yet — pick a start, then save it as home.</p>}
+                            {form.startMode === 'choose' && <PlaceSearch near={start ?? home} placeholder="Search for a start point" onPick={(p) => searched('start', p)} />}
+                            {start && <PointLine mark="S" tone="bg-emerald-500" label={start.label || 'Start'} />}
+                            {start && form.startMode !== 'home' && (
+                                <button type="button" onClick={() => void saveHome()} className="self-start text-sm font-medium text-neutral-700 underline-offset-2 hover:underline">
+                                    <i className="fa-solid fa-house mr-1.5 text-xs" aria-hidden="true" />
+                                    Save as home
+                                </button>
+                            )}
+                        </Group>
+
+                        <Group title="Places to pass">
+                            {stops.length > 0 && (
+                                <ol className="divide-y divide-[#ededed] border border-neutral-200">
+                                    {stops.map((s, i) => {
+                                        const name = s.label || `Stop ${i + 1}`
+                                        return (
+                                            <li key={`${i}-${s.lat},${s.lng}`} className="flex items-center gap-1 py-1 pl-3.5 pr-1.5">
+                                                <span className="mr-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">{i + 1}</span>
+                                                <span className="min-w-0 flex-1 truncate text-sm text-neutral-800">{name}</span>
+                                                <button type="button" className={smallIcon} disabled={i === 0} onClick={() => moveStop(i, -1)} aria-label={`Move ${name} earlier`}>
+                                                    <i className="fa-solid fa-chevron-up" aria-hidden="true" />
+                                                </button>
+                                                <button type="button" className={smallIcon} disabled={i === stops.length - 1} onClick={() => moveStop(i, 1)} aria-label={`Move ${name} later`}>
+                                                    <i className="fa-solid fa-chevron-down" aria-hidden="true" />
+                                                </button>
+                                                <button type="button" className={smallIcon} onClick={() => patch({ stops: stops.filter((_, j) => j !== i) })} aria-label={`Remove ${name}`}>
+                                                    <i className="fa-solid fa-xmark" aria-hidden="true" />
+                                                </button>
+                                            </li>
+                                        )
+                                    })}
+                                </ol>
+                            )}
+                            {stops.length < MAX_STOPS ? (
+                                <PlaceSearch near={start ?? home} placeholder="Search, or tap the map" onPick={(p) => searched('stop', p)} />
+                            ) : (
+                                <p className={FIELD_HINT}>That’s the most a walk can pass ({MAX_STOPS}).</p>
+                            )}
+                            <p className={FIELD_HINT}>{loop ? 'Optional. With none, you get a loop sized to your target.' : 'Walked in this order. Drag a pin to move it.'}</p>
+                        </Group>
+
+                        <Group title="Finish">
+                            <Choice
+                                label="Finish"
+                                value={form.finishElsewhere ? 'other' : 'start'}
+                                onChange={(v) => {
+                                    patch({ finishElsewhere: v === 'other' })
+                                    setTapOverride(null)
+                                }}
+                                options={[
+                                    { value: 'start', label: 'Back at the start' },
+                                    { value: 'other', label: 'Elsewhere' },
+                                ]}
+                            />
+                            {form.finishElsewhere && <PlaceSearch near={start ?? home} placeholder="Search for a finish point" onPick={(p) => searched('end', p)} />}
+                            {form.finishElsewhere && form.end && <PointLine mark="F" tone="bg-neutral-900" label={form.end.label || 'Finish'} />}
+                        </Group>
+
+                        {!isLibrary && (
+                            <Group title="When">
+                                <DatePicker
+                                    value={form.date}
+                                    onChange={(v: DatePickerValue) => {
+                                        if (typeof v === 'string' && v) patch({ date: v })
+                                    }}
+                                />
+                                <Choice
+                                    label="Part of the day"
+                                    value={form.time ? walkPart(form.time) : 'afternoon'}
+                                    onChange={(part: DayPart) => patch({ time: form.time && walkPart(form.time) === part ? form.time : SLOT_TIMES[part] })}
+                                    options={PART_OPTIONS}
+                                />
+                                <p className={FIELD_HINT}>Any time {PART_HOURS[form.time ? walkPart(form.time) : 'afternoon'].toLowerCase()}.</p>
+                            </Group>
                         )}
-                        {walk && !isLibrary && !walk.library && (
-                            <Button variant="secondary" icon={keptInLibrary ? 'fa-solid fa-check' : 'fa-solid fa-bookmark'} disabled={keptInLibrary || !start} onClick={() => void keepInLibrary()}>
-                                {keptInLibrary ? 'In your library' : 'Save to library'}
-                            </Button>
+
+                        {!isLibrary && (
+                            <Group title="Repeat">
+                                <Choice label="Repeat" value={form.repeat} onChange={chooseRepeat} options={REPEAT_OPTIONS} />
+                                {form.repeat === 'custom' && (
+                                    <div className="grid grid-cols-7 gap-1" role="group" aria-label="Days to repeat on">
+                                        {WEEK_ORDER.map((d) => (
+                                            <button
+                                                key={d}
+                                                type="button"
+                                                aria-pressed={form.days.includes(d)}
+                                                aria-label={DAY_NAMES[d]}
+                                                onClick={() => toggleDay(d)}
+                                                className={`grid h-11 place-items-center text-sm font-medium transition-colors ${form.days.includes(d) ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-600 hover:text-neutral-900'}`}
+                                            >
+                                                {DAY_LETTERS[d]}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                {form.days.length > 0 && <p className={FIELD_HINT}>Each day gets its own copy, with a blank route.</p>}
+                                {walk?.series && (
+                                    <label className="flex min-h-11 items-center gap-2.5 text-sm text-neutral-800">
+                                        <input type="checkbox" className="checkbox" checked={applyFuture || repeatChanged} disabled={repeatChanged} onChange={(e) => setApplyFuture(e.target.checked)} />
+                                        {form.days.length === 0 ? 'Stop repeating this walk' : 'Change future days too'}
+                                    </label>
+                                )}
+                            </Group>
                         )}
-                        {walk && (
-                            <Button variant="danger" icon="fa-solid fa-trash-can" onClick={() => setConfirmDelete(true)}>
-                                Delete walk
-                            </Button>
+
+                        {nearby.length > 0 && (
+                            <Group title="Starred routes from here">
+                                <ul className="divide-y divide-[#ededed] border border-neutral-200">
+                                    {nearby.map((f) => {
+                                        const viewing = !!shown && sameRoute(f.route, shown)
+                                        const kind = f.stops.length ? `via ${f.stops.length} ${f.stops.length === 1 ? 'place' : 'places'}` : f.end ? 'One way' : 'Loop'
+                                        return (
+                                            <li key={f._id} className="flex items-center gap-1 pr-1.5">
+                                                <button type="button" onClick={() => loadFavourite(f)} aria-current={viewing || undefined} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3.5 py-2 text-left text-sm hover:bg-neutral-50">
+                                                    <span className="nums shrink-0 font-semibold text-neutral-900">{formatWalkKm(f.route.distanceM)}</span>
+                                                    <span className="nums min-w-0 flex-1 truncate text-neutral-500">
+                                                        {kind} · {starredOn(f.createdAt)}
+                                                    </span>
+                                                    {viewing && <span className="shrink-0 text-xs font-medium text-success">On the map</span>}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`${smallIcon} text-amber-500 hover:text-amber-600`}
+                                                    aria-label={`Unstar the ${formatWalkKm(f.route.distanceM)} route`}
+                                                    onClick={() => {
+                                                        deleteFavourite(f._id)
+                                                            .then(() => setFavourites((list) => list.filter((x) => x._id !== f._id)))
+                                                            .catch((err) => setFailure(routeFailure(err)))
+                                                    }}
+                                                >
+                                                    <i className="fa-solid fa-star" aria-hidden="true" />
+                                                </button>
+                                            </li>
+                                        )
+                                    })}
+                                </ul>
+                            </Group>
                         )}
+
+                        {(shown || walk) && (
+                            <Group title="More">
+                                <div className="-my-1 flex flex-col">
+                                    {shown && <MoreLink icon="fa-diamond-turn-right" onClick={() => setConfirmMaps(true)}>Open in Google Maps</MoreLink>}
+                                    {walk && !isLibrary && !walk.library && (
+                                        <MoreLink icon={keptInLibrary ? 'fa-check' : 'fa-bookmark'} disabled={keptInLibrary || !start} onClick={() => void keepInLibrary()}>
+                                            {keptInLibrary ? 'Saved to your routes' : 'Save to your routes'}
+                                        </MoreLink>
+                                    )}
+                                    {walk && (
+                                        <MoreLink icon="fa-trash-can" danger onClick={() => setConfirmDelete(true)}>
+                                            Delete walk
+                                        </MoreLink>
+                                    )}
+                                </div>
+                            </Group>
+                        )}
+
+                        <p className="pt-5 text-xs leading-relaxed text-neutral-500">
+                            Routes follow walkable streets and paths from OpenStreetMap. They say nothing about whether a route is lit, safe or quiet — check before you go.
+                            {usage && ` ${usage.used} of ${usage.limit} routing calls used today.`}
+                        </p>
                     </div>
-
-                    <p className="text-xs leading-relaxed text-neutral-500">
-                        Routes follow walkable streets and paths from OpenStreetMap. They say nothing about whether a route is lit, safe or quiet — check before you go.
-                        {usage && ` ${usage.used} of ${usage.limit} routing calls used today.`}
-                    </p>
                 </div>
 
-                <footer className="flex shrink-0 gap-2 border-t border-neutral-100 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:px-5 lg:pb-4">
+                <footer className="flex shrink-0 gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:px-5 lg:pb-4">
                     {loop && (
                         <Button variant="secondary" size="lg" className="flex-1" icon={busy ? undefined : 'fa-solid fa-shuffle'} disabled={!canLoop} onClick={() => void generateLoop()}>
                             {busy ? 'Finding…' : waitSec > 0 ? `Another in ${waitSec}s` : fresh ? 'Another loop' : 'Generate loop'}
@@ -977,18 +969,53 @@ function Planner({
             </aside>
 
             <ConfirmModal open={confirmMaps} title="Open in Google Maps" message={MAPS_WARNING} confirmLabel="Open Google Maps" onConfirm={openMaps} onClose={() => setConfirmMaps(false)} />
-            <ConfirmModal open={confirmDelete} title="Delete this walk?" message={isLibrary ? 'It leaves your library. Walks already on your days stay.' : walk?.series ? 'Just this day. To stop it repeating, set Repeat to Just this day and save.' : 'It and its route will be gone.'} confirmLabel="Delete walk" danger onConfirm={() => void remove()} onClose={() => setConfirmDelete(false)} />
+            <ConfirmModal open={confirmDelete} title="Delete this walk?" message={isLibrary ? 'It leaves your library. Walks already on your days stay.' : walk?.series ? 'Just this day. To stop it repeating, set Repeat to Once and save.' : 'It and its route will be gone.'} confirmLabel="Delete walk" danger onConfirm={() => void remove()} onClose={() => setConfirmDelete(false)} />
             <ConfirmModal open={confirmLeave} title="Leave without saving?" message="Your changes to this walk won’t be kept." confirmLabel="Leave" danger onConfirm={() => navigate(backTo)} onClose={() => setConfirmLeave(false)} />
         </div>
     )
 }
 
+/** One setting in the panel, ruled off from the next. */
 function Group({ title, children }: { title: string; children: ReactNode }) {
     return (
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-2.5 py-5 first:pt-3">
             <h2 className={FIELD_LABEL}>{title}</h2>
             {children}
         </section>
+    )
+}
+
+/** Equal-width options on one line that never wrap: labels are kept short to fit. */
+function Choice<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string }) {
+    return (
+        <div role="group" aria-label={label} className="grid bg-[#f4f4f4] p-[3px]" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+            {options.map((o) => (
+                <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={o.value === value}
+                    onClick={() => onChange(o.value)}
+                    className={`h-[38px] min-w-0 truncate px-2 text-[14px] transition-colors ${o.value === value ? 'bg-white font-medium text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-neutral-600 hover:text-neutral-900'}`}
+                >
+                    {o.label}
+                </button>
+            ))}
+        </div>
+    )
+}
+
+/** A quiet full-width action row for the panel's less-used actions. */
+function MoreLink({ icon, onClick, disabled, danger, children }: { icon: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: ReactNode }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            className={`flex min-h-11 items-center gap-3 text-left text-[15px] transition-colors disabled:opacity-50 ${danger ? 'text-red-700 hover:text-red-800' : 'text-neutral-800 hover:text-neutral-950'}`}
+        >
+            <i className={`fa-solid ${icon} w-4 text-center text-[13px] ${danger ? '' : 'text-neutral-500'}`} aria-hidden="true" />
+            {children}
+        </button>
     )
 }
 

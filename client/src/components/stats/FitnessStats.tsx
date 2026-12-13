@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import EmptyState from '../EmptyState'
 import PillToggle from '../PillToggle'
 import Spinner from '../Spinner'
-import Tabs from '../Tabs'
+import { BarButton, PageHero, SectionTitle, Segmented, TextTabs } from '../Blok'
+import StatsOverview from './StatsOverview'
 import ConditioningPanel from './ConditioningPanel'
 import ExerciseProgressPanel from './ExerciseProgressPanel'
 import GarminTrendsPanel from './GarminTrendsPanel'
@@ -49,44 +50,12 @@ const DEFAULT_RANGE = 182
  * you can leave open mid-session without wondering whether you've changed
  * something.
  */
-export default function FitnessStats() {
+function StatsDetail({ data }: { data: StatsData }) {
     /** The tab the person chose; null until they choose one. */
     const [picked, setTab] = useState<SubTab | null>(null)
     const [rangeDays, setRangeDays] = useState<number | null>(DEFAULT_RANGE)
 
-    const [loading, setLoading] = useState(true)
-    const [failed, setFailed] = useState(false)
-    const [workoutLogs, setWorkoutLogs] = useState<WorkoutLog[]>([])
-    const [conditioningLogs, setConditioningLogs] = useState<ConditioningLog[]>([])
-    const [exercises, setExercises] = useState<Exercise[]>([])
-    const [weightLogs, setWeightLogs] = useState<WeightLog[]>([])
-
-    useEffect(() => {
-        let active = true
-        Promise.all([
-            listWorkoutLogs(),
-            listConditioningLogs(),
-            listExercises(),
-            listWeightLogs(),
-        ])
-            .then(([wo, co, ex, we]) => {
-                if (!active) return
-                setWorkoutLogs(wo)
-                setConditioningLogs(co)
-                setExercises(ex)
-                setWeightLogs(we)
-            })
-            .catch(() => {
-                if (active) setFailed(true)
-            })
-            .finally(() => {
-                if (active) setLoading(false)
-            })
-        return () => {
-            active = false
-        }
-    }, [])
-
+    const { loading, failed, workoutLogs, conditioningLogs, exercises, weightLogs } = data
     const today = todayKey()
     const range = RANGES.find((r) => r.days === rangeDays) ?? RANGES[1]
     const since = useMemo(
@@ -99,28 +68,23 @@ export default function FitnessStats() {
     const noLogs = !loading && !failed && workoutLogs.length === 0 && conditioningLogs.length === 0
     const tab: SubTab = picked ?? (noLogs ? 'Garmin' : 'Progression')
 
+    const subTabs = (
+        <TextTabs
+            label="Detail"
+            options={SUB_TABS.map((t) => ({ value: t, label: t }))}
+            value={tab}
+            onChange={(t) => setTab(t)}
+        />
+    )
+
     if (tab === 'Garmin') {
         return (
             <div className="flex flex-col gap-6">
-                <Tabs
-                    tabs={[...SUB_TABS]}
-                    value={tab}
-                    onChange={(t) => setTab(t as SubTab)}
-                    className="self-start"
-                />
+                {subTabs}
                 <GarminTrendsPanel />
             </div>
         )
     }
-
-    const subTabs = (
-        <Tabs
-            tabs={[...SUB_TABS]}
-            value={tab}
-            onChange={(t) => setTab(t as SubTab)}
-            className="self-start"
-        />
-    )
 
     if (loading) {
         return (
@@ -201,6 +165,99 @@ export default function FitnessStats() {
                     {...shared}
                 />
             )}
+        </div>
+    )
+}
+
+
+interface StatsData {
+    loading: boolean
+    failed: boolean
+    workoutLogs: WorkoutLog[]
+    conditioningLogs: ConditioningLog[]
+    exercises: Exercise[]
+    weightLogs: WeightLog[]
+}
+
+const WEEK_OPTIONS = [
+    { value: '4', label: '4 weeks' },
+    { value: '12', label: '12 weeks' },
+    { value: '26', label: '6 months' },
+] as const
+
+/**
+ * Stats: the overview for the chosen stretch (figures, weekly charts, main
+ * lifts), then the detail panels under text tabs.
+ */
+export default function FitnessStats({ onExport }: { onExport?: () => void }) {
+    const [weeks, setWeeks] = useState<'4' | '12' | '26'>('12')
+    const [loading, setLoading] = useState(true)
+    const [failed, setFailed] = useState(false)
+    const [workoutLogs, setWorkoutLogs] = useState<WorkoutLog[]>([])
+    const [conditioningLogs, setConditioningLogs] = useState<ConditioningLog[]>([])
+    const [exercises, setExercises] = useState<Exercise[]>([])
+    const [weightLogs, setWeightLogs] = useState<WeightLog[]>([])
+
+    useEffect(() => {
+        let active = true
+        Promise.all([
+            listWorkoutLogs(),
+            listConditioningLogs(),
+            listExercises(),
+            listWeightLogs(),
+        ])
+            .then(([wo, co, ex, we]) => {
+                if (!active) return
+                setWorkoutLogs(wo)
+                setConditioningLogs(co)
+                setExercises(ex)
+                setWeightLogs(we)
+            })
+            .catch(() => {
+                if (active) setFailed(true)
+            })
+            .finally(() => {
+                if (active) setLoading(false)
+            })
+        return () => {
+            active = false
+        }
+    }, [])
+
+    const data: StatsData = { loading, failed, workoutLogs, conditioningLogs, exercises, weightLogs }
+    const today = todayKey()
+    const range = (
+        <Segmented label="Range" value={weeks} onChange={setWeeks} options={WEEK_OPTIONS.map((o) => ({ ...o }))} />
+    )
+    return (
+        <div>
+            <PageHero
+                eyebrow={weeks === '26' ? 'Last 6 months' : `Last ${weeks} weeks`}
+                title="Stats"
+                actions={
+                    <>
+                        {range}
+                        {onExport && <BarButton onClick={onExport}>Export</BarButton>}
+                    </>
+                }
+            />
+            <div className="mt-5 sm:hidden">{range}</div>
+            {!loading && !failed && (workoutLogs.length > 0 || conditioningLogs.length > 0) && (
+                <div className="mt-6 sm:mt-8">
+                    <StatsOverview
+                        weeks={Number(weeks)}
+                        today={today}
+                        workoutLogs={workoutLogs}
+                        conditioningLogs={conditioningLogs}
+                    />
+                </div>
+            )}
+            <section aria-labelledby="stats-detail" className="mt-12 sm:mt-14">
+                <div className="mb-2">
+                    <SectionTitle id="stats-detail">In detail</SectionTitle>
+                </div>
+                <StatsDetail data={data} />
+            </section>
         </div>
     )
 }

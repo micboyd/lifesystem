@@ -11,7 +11,7 @@ export default function BirthdaysDaySection({ birthdays }: { birthdays: Birthday
             {birthdays.length === 0 ? (
                 <p className="text-sm text-neutral-500">No birthdays on this day.</p>
             ) : (
-                <ul className="divide-y divide-neutral-100">
+                <ul className="divide-y divide-[#ededed]">
                     {birthdays.map((b) => (
                         <li key={b._id} className="flex items-center gap-3 py-3">
                             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-pink-100 text-sm text-pink-600">

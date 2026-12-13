@@ -1,6 +1,7 @@
 import { Response } from 'express'
 import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import Meal, { MAX_BATCH, MEAL_TYPES, MealType, IMacros, IMealIngredient, IBoxPart } from '../models/Meal'
 import MealPlanEntry from '../models/MealPlanEntry'
 import { newBatchId, makeLastImportHandler, summarise } from '../lib/importBatch'
@@ -299,6 +300,18 @@ export async function deleteMeal(req: AuthRequest, res: Response) {
     }
     await MealPlanEntry.deleteMany({ user: req.userId, meal: meal._id, status: 'planned' })
     res.json({ message: 'Deleted' })
+}
+
+/** POST /api/meals/bulk-delete — as one meal: planned-only days lose them, eaten days keep them. */
+export async function bulkDeleteMeals(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await Meal.deleteMany({ user: req.userId, _id: { $in: ids } })
+    await MealPlanEntry.deleteMany({ user: req.userId, meal: { $in: ids }, status: 'planned' })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }
 
 /** DELETE /api/meals — the whole library. Eaten days keep their copies, as with one meal. */

@@ -16,7 +16,6 @@ import {
     todayKey,
     WEEKDAYS_LONG,
 } from '../../lib/calendar'
-import { MEAL_TYPES } from '../../types'
 import type {
     Event,
     MacroGoals,
@@ -32,6 +31,10 @@ import type {
  * slot's aim. Then one list: the saved meals that best fit the aim, every
  * saved meal, and "away".
  */
+
+/** Meals in the order they're eaten, each with its colour. */
+const SLOT_ORDER: MealType[] = ['breakfast', 'lunch', 'snack', 'dinner']
+const SLOT_HEX: Record<MealType, string> = { breakfast: '#CDB57A', lunch: '#B5A08C', snack: '#A9AA82', dinner: '#BE8F78' }
 
 export type AddTarget = {
     date: string
@@ -130,8 +133,8 @@ export function AddDrawer({
         <Drawer
             open={!!target}
             onClose={onClose}
-            title={title}
-            badge={view ? dayLabel(view.date) : undefined}
+            title={awayDay ? title : eaten ? 'Log a meal' : 'Add a meal'}
+            eyebrow={view ? dayLabel(view.date) : undefined}
         >
             {view && awayDay && (
                 <AwayStep
@@ -147,23 +150,33 @@ export function AddDrawer({
             )}
             {view && !awayDay && (
                 <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Segmented
-                            value={eaten ? 'eaten' : 'planned'}
-                            options={[
-                                ['planned', 'Planned'],
-                                ['eaten', 'Eaten'],
-                            ]}
-                            onChange={(v) => setEaten(v === 'eaten')}
-                        />
-                        <Segmented
-                            value={slot}
-                            options={MEAL_TYPES.map(
-                                (s) => [s, CATEGORY[s].label] as [MealType, string]
-                            )}
-                            onChange={(v) => setSlot(v)}
-                        />
+                    <div>
+                        <span className="mb-1.5 block text-[13px] text-neutral-600">Meal</span>
+                        <div role="group" aria-label="Meal" className="grid grid-cols-4 gap-1">
+                            {SLOT_ORDER.map((s) => (
+                                <button
+                                    key={s}
+                                    type="button"
+                                    aria-pressed={s === slot}
+                                    onClick={() => setSlot(s)}
+                                    style={{ boxShadow: `inset 0 -3px 0 ${SLOT_HEX[s]}` }}
+                                    className={`h-11 truncate px-1 text-[14px] transition-colors sm:text-[15px] ${
+                                        s === slot ? 'bg-neutral-900 font-medium text-white' : 'bg-[#f4f4f4] hover:bg-[#ededed]'
+                                    }`}
+                                >
+                                    {CATEGORY[s].label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
+                    <Segmented
+                        value={eaten ? 'eaten' : 'planned'}
+                        options={[
+                            ['planned', 'Planned'],
+                            ['eaten', 'Eaten already'],
+                        ]}
+                        onChange={(v) => setEaten(v === 'eaten')}
+                    />
 
                     {aim && <AimLine aim={aim.budget} keys={aim.keys} open={aimOpen} />}
 
@@ -215,27 +228,29 @@ export function AddDrawer({
 
 /** "Aim ~720 kcal · 57 g protein · …" — what's left of the day for this slot. */
 function AimLine({ aim, keys, open }: { aim: Macros; keys: (keyof Macros)[]; open: boolean }) {
-    if (!open) {
-        return (
-            <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] font-medium text-emerald-700">
-                <i className="fa-solid fa-circle-check" aria-hidden="true" />
-                The day’s targets are already met
-            </p>
-        )
-    }
-    const parts = [
-        keys.includes('calories') && `${kcal(aim.calories)} kcal`,
-        keys.includes('protein') && `${fmt(Math.round(aim.protein))} g protein`,
-        keys.includes('carbs') && `${fmt(Math.round(aim.carbs))} g carbs`,
-        keys.includes('fat') && `${fmt(Math.round(aim.fat))} g fat`,
-    ].filter(Boolean)
+    if (!open) return <p className="bg-[#f7f7f7] px-4 py-3 text-neutral-700">The day’s targets are already met.</p>
+    const figs = (
+        [
+            ['calories', 'Room left', kcal(aim.calories), 'kcal'],
+            ['protein', 'Protein', fmt(Math.round(aim.protein)), 'g'],
+            ['carbs', 'Carbs', fmt(Math.round(aim.carbs)), 'g'],
+            ['fat', 'Fat', fmt(Math.round(aim.fat)), 'g'],
+        ] as const
+    )
+        .filter(([k]) => keys.includes(k))
+        .slice(0, 3)
     return (
-        <p className="flex items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2 text-[13px] text-neutral-600">
-            <i className="fa-solid fa-bullseye text-[11px] text-neutral-500" aria-hidden="true" />
-            <span className="min-w-0">
-                <span className="font-medium text-neutral-900">Aim</span> ~{parts.join(' · ')}
-            </span>
-        </p>
+        <div className="grid gap-3 bg-[#f7f7f7] px-4 py-4 sm:px-[18px]" style={{ gridTemplateColumns: `repeat(${figs.length}, minmax(0, 1fr))` }}>
+            {figs.map(([k, label, v, unit]) => (
+                <div key={k} className="min-w-0">
+                    <p className="truncate text-[13px] text-neutral-600">{label}</p>
+                    <p className="mt-1 text-[22px] leading-none tracking-[-0.02em]">
+                        ~{v}
+                        <span className="ml-1 text-[12px] tracking-normal text-neutral-600">{unit}</span>
+                    </p>
+                </div>
+            ))}
+        </div>
     )
 }
 
@@ -244,10 +259,9 @@ function BackButton({ onClick }: { onClick: () => void }) {
         <button
             type="button"
             onClick={onClick}
-            className="-ml-1 inline-flex h-9 items-center gap-2 self-start rounded-lg px-1 text-[13px] font-semibold text-neutral-600 hover:text-neutral-900"
+            className="label-caps -ml-1 inline-flex h-11 items-center gap-2 self-start px-1 text-[11px] text-neutral-600 hover:text-neutral-900"
         >
-            <i className="fa-solid fa-arrow-left text-[11px]" aria-hidden="true" />
-            Back
+            ‹ Back
         </button>
     )
 }

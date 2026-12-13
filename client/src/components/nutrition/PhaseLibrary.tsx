@@ -1,20 +1,15 @@
-import { LibraryFilters } from '../LibraryToolbar'
-import { useLibraryView } from '../../lib/librarySort'
+import Library, { type LibraryCategory } from '../Library'
 import { useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import Button from '../Button'
-import Badge from '../Badge'
-import EmptyState from '../EmptyState'
-import { Card } from '../Card'
 import DropdownMenu from '../DropdownMenu'
 import LineIcon from '../LineIcon'
 import {
+    NUTRITION_PHASE_KINDS,
     NUTRITION_PHASE_LABELS,
     type MacroGoals,
     type NutritionPhase,
-    type NutritionPhaseKind,
 } from '../../types'
-import { formatDateShort, todayKey } from '../../lib/calendar'
+import { formatDateShort, MONTHS, todayKey } from '../../lib/calendar'
+import { BarButton, NextAction, NextBlock, PageHero, SectionTitle, Tag } from '../Blok'
 import { byClosest } from '../../lib/phaseOrder'
 
 /**
@@ -26,11 +21,17 @@ import { byClosest } from '../../lib/phaseOrder'
  * Day-precise on purpose: a cut rarely starts on the 1st of a month.
  */
 
-const KIND_VARIANTS: Record<NutritionPhaseKind, 'danger' | 'outline' | 'success'> = {
-    cut: 'danger',
-    maintain: 'outline',
-    gain: 'success',
-}
+/** Plans by kind: cut, maintain, gain. */
+const PHASE_CATEGORIES: LibraryCategory<NutritionPhase>[] = NUTRITION_PHASE_KINDS.map((k) => ({
+    value: k,
+    label: NUTRITION_PHASE_LABELS[k],
+    match: (p: NutritionPhase) => p.kind === k,
+}))
+
+const PHASE_HEX: Record<NutritionPhase['kind'], string> = { cut: '#BE8F78', maintain: '#A9AA82', gain: '#8C9BB5' }
+
+/** Library order for plans: nearest in time first. */
+const closestFirst = (phases: NutritionPhase[]) => byClosest(phases, todayKey())
 
 /** The macros a phase actually sets, for the summary line. */
 function targetSummary(targets: MacroGoals): string {
@@ -44,22 +45,23 @@ function targetSummary(targets: MacroGoals): string {
 
 export default function PhaseLibrary({
     phases,
-    onDelete,
-    onDeleteAll,
+    onBulkDelete,
     onImport,
-    onBasic,
+    onNew,
+    onOpen,
     onExport,
     openPhaseId,
     onOpened,
 }: {
     phases: NutritionPhase[]
-    onDelete: (phase: NutritionPhase) => void
-    /** Ask to delete every phase — behind the header's ⋯ menu. */
-    onDeleteAll: () => void
+    /** Delete these plans (ticked in the list), with their still-planned meals. */
+    onBulkDelete: (ids: string[]) => Promise<void>
     /** Switch to the paste-JSON importer. */
     onImport: () => void
-    /** Open the basic plan drawer: dates and targets only, no meal week. */
-    onBasic: () => void
+    /** Start a new plan. */
+    onNew: () => void
+    /** Open a plan to edit. */
+    onOpen: (phase: NutritionPhase) => void
     /** Open the exporter, where phases are ticked and exported as one set. */
     onExport: () => void
     /** A phase to open for editing on arrival — set when coming from the Timeline page. */
@@ -67,115 +69,176 @@ export default function PhaseLibrary({
     /** Called once that request has been honoured, so it fires only once. */
     onOpened?: () => void
 }) {
-    // Plans are made and edited in the full-screen builder.
-    const navigate = useNavigate()
-    const startNew = () => navigate('/nutrition/plans/new')
-    const startEdit = (phase: NutritionPhase) => navigate(`/nutrition/plans/${phase._id}/edit`)
+    const startNew = onNew
+    const openPlan = onOpen
 
-    // Arriving from the Timeline with a plan to edit: straight into the builder.
+    // Arriving from the Timeline with a plan to edit: straight into its drawer.
     useEffect(() => {
         if (!openPhaseId) return
-        if (phases.some((p) => p._id === openPhaseId)) navigate(`/nutrition/plans/${openPhaseId}/edit`)
+        const phase = phases.find((p) => p._id === openPhaseId)
+        if (phase) onOpen(phase)
         onOpened?.()
-    }, [openPhaseId, phases, onOpened, navigate])
+    }, [openPhaseId, phases, onOpened, onOpen])
 
-    // Library order for plans is nearest-in-time first.
-    const view = useLibraryView('nutritionPlans', byClosest(phases, todayKey()))
+    const today = todayKey()
+    const ordered = [...phases].sort((a, b) => a.startDate.localeCompare(b.startDate))
+    const current = ordered.find((p) => p.startDate <= today && p.endDate >= today) ?? null
+    const upcoming = ordered.find((p) => p.startDate > today) ?? null
+    const lead = current ?? upcoming
+    const weekOf = (p: NutritionPhase) => Math.floor(daysBetweenKeys(p.startDate, today) / 7) + 1
+    const weeksIn = (p: NutritionPhase) => Math.max(1, Math.ceil((daysBetweenKeys(p.startDate, p.endDate) + 1) / 7))
+    const more = phases.length > 0 && (
+        <DropdownMenu
+            align="right"
+            trigger={
+                <span aria-label="More plan options" className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 hover:bg-[#ebebeb] lg:h-10 lg:w-10">
+                    <LineIcon name="more" className="h-4 w-4" />
+                </span>
+            }
+            items={[
+                { label: 'Import', icon: 'fa-solid fa-file-import', onClick: onImport },
+                { label: 'Export', icon: 'fa-solid fa-file-export', onClick: onExport },
+            ]}
+        />
+    )
+    const span = (p: NutritionPhase) => Math.max(1, daysBetweenKeys(p.startDate, p.endDate) + 1)
+    const total = ordered.reduce((n, p) => n + span(p), 0) || 1
 
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="max-w-xl text-sm text-neutral-500">
-                    A nutrition plan is a dated stretch of eating — a cut, a bulk or maintenance — with the
-                    targets the planner and stats judge each day against.
-                </p>
-                {/* Export and Import go icon-only on phones so the row fits. */}
-                <div className="flex flex-wrap gap-2">
-                    {phases.length > 0 && (
-                        <Button
-                            variant="secondary"
-                            icon="fa-solid fa-file-export"
-                            aria-label="Export"
-                            onClick={onExport}
-                        >
-                            <span className="hidden sm:inline">Export</span>
-                        </Button>
-                    )}
-                    <Button variant="secondary" icon="fa-solid fa-file-import" aria-label="Import" onClick={onImport}>
-                        <span className="hidden sm:inline">Import</span>
-                    </Button>
-                    <Button variant="secondary" onClick={onBasic}>
-                        Basic plan
-                    </Button>
-                    <Button icon="fa-solid fa-plus" onClick={startNew}>
-                        New plan
-                    </Button>
-                    {phases.length > 0 && (
-                        <DropdownMenu
-                            align="right"
-                            trigger={
-                                <span
-                                    aria-label="More plan options"
-                                    className="grid h-11 w-11 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                                >
-                                    <LineIcon name="more" className="h-4 w-4" />
-                                </span>
-                            }
-                            items={[
-                                {
-                                    label: 'Delete all plans',
-                                    icon: 'fa-solid fa-trash-can',
-                                    danger: true,
-                                    onClick: onDeleteAll,
-                                },
-                            ]}
-                        />
-                    )}
-                </div>
-            </div>
+        <div>
+            <PageHero
+                eyebrow="Daily targets to steer by"
+                title="Plans"
+                actions={
+                    <>
+                        {more}
+                        <BarButton solid onClick={startNew}>
+                            New plan
+                        </BarButton>
+                    </>
+                }
+            />
 
             {phases.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-flag"
-                    title="No plans yet"
-                    description="A plan is a stretch of eating with its own calorie and protein targets."
-                    action={
-                        <div className="flex flex-wrap justify-center gap-2">
-                            <Button variant="secondary" onClick={onBasic}>
-                                Basic plan
-                            </Button>
-                            <Button icon="fa-solid fa-plus" onClick={startNew}>
-                                New plan
-                            </Button>
-                        </div>
-                    }
-                />
+                <div className="mt-8 bg-[#f4f4f4] px-5 py-8">
+                    <p className="font-medium">No plans yet</p>
+                    <p className="mt-1 max-w-[60ch] text-neutral-600">
+                        A plan is a dated stretch of eating (a cut, a gain or maintenance) with daily targets. The planner shows them as a guide; you fill in the meals.
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                        <BarButton solid onClick={startNew}>
+                            New plan
+                        </BarButton>
+                        <BarButton onClick={onImport}>Import</BarButton>
+                    </div>
+                </div>
             ) : (
                 <>
-                {phases.length > 1 && (
-                    <LibraryFilters
-                        sort={view.sort}
-                        onSort={view.onSort}
-                        newCount={view.newCount}
-                        newOnly={view.newOnly}
-                        onNewOnly={view.onNewOnly}
-                    />
-                )}
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {view.shown.map((phase) => (
-                        <PhaseCard
-                            key={phase._id}
-                            phase={phase}
-                            onOpen={() => startEdit(phase)}
-                            onDelete={() => onDelete(phase)}
+                    {lead && (
+                        <div className="mt-6 sm:mt-8">
+                            <NextBlock
+                                label={current ? 'Now' : 'Next'}
+                                meta={
+                                    current
+                                        ? `${NUTRITION_PHASE_LABELS[lead.kind]} · week ${weekOf(lead)} of ${weeksIn(lead)}`
+                                        : `${NUTRITION_PHASE_LABELS[lead.kind]} · starts ${formatDateShort(lead.startDate)}`
+                                }
+                                title={targetSentence(lead.targets) || lead.name}
+                                body={
+                                    [
+                                        lead.name,
+                                        typeof lead.weeklyRate === 'number' && lead.weeklyRate !== 0
+                                            ? `aiming for ${lead.weeklyRate > 0 ? '+' : '−'}${Math.abs(lead.weeklyRate)} kg a week`
+                                            : null,
+                                        `until ${formatDateShort(lead.endDate)}`,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(', ') + (lead.notes ? `. ${lead.notes}` : '.')
+                                }
+                                actions={
+                                    <NextAction primary onClick={() => openPlan(lead)}>
+                                        Edit plan
+                                    </NextAction>
+                                }
+                            />
+                        </div>
+                    )}
+
+                    <section aria-labelledby="nut-phases" className="mt-10 sm:mt-12">
+                        <div className="mb-3.5">
+                            <SectionTitle id="nut-phases">Timeline</SectionTitle>
+                        </div>
+                        <div
+                            className="flex flex-col gap-1 sm:grid"
+                            style={{ gridTemplateColumns: ordered.map((p) => `${Math.max(4, (span(p) / total) * 100)}fr`).join(' ') }}
+                        >
+                            {ordered.map((p) => {
+                                const now = p === current
+                                const past = p.endDate < today
+                                return (
+                                    <button
+                                        key={p._id}
+                                        type="button"
+                                        onClick={() => openPlan(p)}
+                                        className={`min-w-0 px-3 py-3 text-left transition-colors ${now ? 'bg-[#e9dfd3]' : past ? 'bg-[#f4f4f4] text-neutral-600' : 'bg-[#f7f7f7] hover:bg-[#efefef]'}`}
+                                    >
+                                        <p className="label-caps truncate text-[11px]">{monthSpan(p.startDate, p.endDate)}</p>
+                                        <p className={`mt-1 truncate ${now ? 'font-semibold' : 'font-medium'}`}>
+                                            {NUTRITION_PHASE_LABELS[p.kind]}
+                                            {p.targets.calories ? ` · ${p.targets.calories.toLocaleString('en-GB')}` : ''}
+                                            {now ? ' · now' : ''}
+                                        </p>
+                                        <p className="truncate text-[12px]">{p.name}</p>
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </section>
+
+                    <section aria-labelledby="nut-menus" className="mt-10 sm:mt-12">
+                        <div className="mb-3.5">
+                            <SectionTitle id="nut-menus">All plans</SectionTitle>
+                        </div>
+                        <Library
+                            id="nutritionPlans"
+                            noun="plan"
+                            items={phases}
+                            order={closestFirst}
+                            searchText={(p) => `${p.name} ${NUTRITION_PHASE_LABELS[p.kind]} ${p.notes ?? ''}`}
+                            categories={PHASE_CATEGORIES}
+                            categoryLabel="Kind"
+                            color={(p) => PHASE_HEX[p.kind]}
+                            meta={(p) => `${formatDateShort(p.startDate)} to ${formatDateShort(p.endDate)} · ${targetSummary(p.targets)}`}
+                            tag={(p) => (p === current ? <Tag tone="done">Now</Tag> : null)}
+                            columns={[
+                                { head: 'Status', width: '170px', render: (p) => phaseStatus(p, today).label },
+                            ]}
+                            onOpen={openPlan}
+                            openLabel="Open"
+                            onDelete={onBulkDelete}
+                            deleteNote="Meals you’ve planned yourself stay on the planner. This can’t be undone."
+                            empty={{ title: 'No plans yet' }}
                         />
-                    ))}
-                </div>
+                    </section>
                 </>
             )}
-
         </div>
     )
+}
+
+/** "2,700 kcal, 200 g protein". */
+function targetSentence(t: MacroGoals): string {
+    return [t.calories ? `${t.calories.toLocaleString('en-GB')} kcal` : null, t.protein ? `${t.protein} g protein` : null].filter(Boolean).join(', ')
+}
+
+function daysBetweenKeys(a: string, b: string): number {
+    return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
+}
+
+/** "Sep–Mar", "Apr on" for an open-ended one. */
+function monthSpan(start: string, end: string): string {
+    const m = (k: string) => MONTHS[Number(k.slice(5, 7)) - 1].slice(0, 3)
+    return m(start) === m(end) && start.slice(0, 4) === end.slice(0, 4) ? m(start) : `${m(start)}–${m(end)}`
 }
 
 // ─── Phase card ─────────────────────────────────────────────────────────────────
@@ -191,89 +254,8 @@ function phaseStatus(phase: NutritionPhase, today: string): { label: string; ton
     if (today > phase.endDate) return { label: 'Finished', tone: 'text-neutral-500' }
     const left = days(today, phase.endDate)
     return {
-        label: `Current · ${left} day${left === 1 ? '' : 's'} left`,
-        tone: 'text-emerald-700 font-semibold',
+        label: `Now · ${left} day${left === 1 ? '' : 's'} left`,
+        tone: 'text-neutral-900',
     }
 }
 
-function PhaseCard({
-    phase,
-    onOpen,
-    onDelete,
-}: {
-    phase: NutritionPhase
-    onOpen: () => void
-    onDelete: () => void
-}) {
-    const status = phaseStatus(phase, todayKey())
-    const navigate = useNavigate()
-    const menuPath = `/nutrition/plans/${phase._id}/menu`
-    const menuCount = phase.menu?.length ?? 0
-    return (
-        <Card as="div" className="relative flex flex-col gap-3">
-            <button
-                type="button"
-                aria-label={`Edit ${phase.name}`}
-                onClick={onOpen}
-                className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500"
-            />
-
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <p className="truncate font-semibold text-neutral-900">{phase.name}</p>
-                    <p className="mt-0.5 text-xs text-neutral-500">
-                        {formatDateShort(phase.startDate)} → {formatDateShort(phase.endDate)}
-                    </p>
-                </div>
-                <DropdownMenu
-                    align="right"
-                    className="relative z-20 -mr-1 -mt-1 shrink-0"
-                    trigger={
-                        <span
-                            aria-label="Plan actions"
-                            className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                        >
-                            <LineIcon name="more" className="h-4 w-4" />
-                        </span>
-                    }
-                    items={[
-                        { label: 'Edit', icon: 'fa-solid fa-pen', onClick: onOpen },
-                        { label: 'Meal week', icon: 'fa-solid fa-utensils', onClick: () => navigate(menuPath) },
-                        {
-                            label: 'Delete',
-                            icon: 'fa-solid fa-trash-can',
-                            danger: true,
-                            onClick: onDelete,
-                        },
-                    ]}
-                />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-                <Badge variant={KIND_VARIANTS[phase.kind]}>
-                    {NUTRITION_PHASE_LABELS[phase.kind]}
-                </Badge>
-                {typeof phase.weeklyRate === 'number' && phase.weeklyRate !== 0 && (
-                    <Badge variant="outline">
-                        {phase.weeklyRate > 0 ? '+' : ''}
-                        {phase.weeklyRate} kg/wk
-                    </Badge>
-                )}
-            </div>
-
-            <p className="text-sm tabular-nums text-neutral-600">{targetSummary(phase.targets)}</p>
-            {phase.notes && <p className="line-clamp-2 text-sm text-neutral-500">{phase.notes}</p>}
-
-            <div className="mt-auto flex items-center justify-between gap-2 border-t border-neutral-100 pt-3">
-                <span className={`text-xs ${status.tone}`}>{status.label}</span>
-                <Link
-                    to={menuPath}
-                    className="relative z-20 inline-flex items-center gap-1.5 text-xs font-medium text-neutral-900 hover:underline"
-                >
-                    {menuCount > 0 ? `Meal week · ${menuCount} meals` : 'Plan the meals'}
-                    <i className="fa-solid fa-arrow-right text-[10px]" aria-hidden="true" />
-                </Link>
-            </div>
-        </Card>
-    )
-}

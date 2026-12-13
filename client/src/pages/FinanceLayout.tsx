@@ -1,5 +1,4 @@
 import { Outlet, useLocation } from 'react-router-dom'
-import { ModuleBar } from '../components/Blok'
 import ModuleLayout from '../components/ModuleLayout'
 import RecentSpends from '../components/finance/RecentSpends'
 
@@ -50,14 +49,13 @@ export default function FinanceLayout() {
 
     return (
         <>
-            <ModuleBar title="Money" />
             <ModuleLayout
                 aside={<RecentSpends />}
                 asideLabel="Recent spending"
                 sections={sections}
-                sectionsLabel="Money sections"
+                sectionsLabel="Money"
             >
-                <main className="px-5 pb-24 pt-10 sm:px-10">
+                <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
                     <Outlet />
                 </main>
             </ModuleLayout>

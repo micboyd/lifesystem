@@ -1,3 +1,4 @@
+import { ArrowButton, PageHero } from '../components/Blok'
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Spinner from '../components/Spinner'
 import EmptyState from '../components/EmptyState'
@@ -280,21 +281,6 @@ function PaceChart({ s }: { s: MonthStatement }) {
     )
 }
 
-function MonthArrow({ dir, onClick, disabled = false }: { dir: 'prev' | 'next'; onClick: () => void; disabled?: boolean }) {
-    const label = dir === 'prev' ? 'Previous month' : 'Next month'
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            title={label}
-            onClick={onClick}
-            disabled={disabled}
-            className="grid h-11 w-11 shrink-0 place-items-center border border-neutral-300 text-neutral-900 transition-colors hover:border-neutral-900 disabled:pointer-events-none disabled:opacity-30 lg:h-10 lg:w-10"
-        >
-            <i className={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'} text-xs`} aria-hidden="true" />
-        </button>
-    )
-}
 
 /** Everyday, bills and the rest as one bar, each total opening its payments. */
 function SpendSplit({ split, total, onOpen }: { split: GroupTotal[]; total: number; onOpen: (title: string, items: StarlingSpendItem[]) => void }) {
@@ -334,9 +320,9 @@ function SpendSplit({ split, total, onOpen }: { split: GroupTotal[]; total: numb
 function HeroFigure({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) {
     return (
         <div className="min-w-0">
-            <p className={HERO_OVERLINE}>{label}</p>
-            <p className="mt-1.5 truncate text-xl font-medium tracking-[-0.03em] text-neutral-950">{children}</p>
-            {sub && <p className="mt-0.5 truncate text-xs text-neutral-500">{sub}</p>}
+            <p className="text-[12px] text-neutral-600 sm:text-[13px]">{label}</p>
+            <p className="mt-1 truncate text-[24px] leading-none tracking-[-0.03em] text-neutral-950 sm:mt-2 sm:text-[32px]">{children}</p>
+            {sub && <p className="mt-1.5 truncate text-[12px] text-neutral-600 sm:mt-2 sm:text-[13px]">{sub}</p>}
         </div>
     )
 }
@@ -346,16 +332,21 @@ type MonthNav = { label: string; onPrev: () => void; onNext: () => void; nextDis
 /** The month and its arrows: sits above the sub-tabs and drives both of them. */
 function MonthHeader({ nav, status }: { nav: MonthNav; status: ReactNode }) {
     return (
-        <div className="mb-4 flex items-center gap-3">
-            <div className="flex shrink-0 items-center gap-1.5">
-                <MonthArrow dir="prev" onClick={nav.onPrev} />
-                <MonthArrow dir="next" onClick={nav.onNext} disabled={nav.nextDisabled} />
-            </div>
-            <div className="min-w-0 flex-1">
-                <h1 className="truncate text-xl font-semibold tracking-tight text-neutral-950 sm:text-[22px]">
-                    {nav.label}
-                </h1>
-                <p className="truncate text-[13px] text-neutral-500">{status}</p>
+        <div className="mb-8">
+            <PageHero
+                eyebrow={status}
+                title={nav.label}
+                actions={
+                    <>
+                        <ArrowButton dir="prev" label="Previous month" onClick={nav.onPrev} />
+                        <ArrowButton dir="next" label="Next month" onClick={() => !nav.nextDisabled && nav.onNext()} />
+                    </>
+                }
+            />
+            <div className="mt-4 flex gap-2 sm:hidden">
+                <ArrowButton dir="prev" label="Previous month" onClick={nav.onPrev} />
+                <ArrowButton dir="next" label="Next month" onClick={() => !nav.nextDisabled && nav.onNext()} />
+                <span className="self-center text-[13px] text-neutral-600">{status}</span>
             </div>
         </div>
     )
@@ -364,7 +355,7 @@ function MonthHeader({ nav, status }: { nav: MonthNav; status: ReactNode }) {
 /** The month as one sum, from what was in the account on the 1st to what's there now. */
 function BalanceStrip({ b, monthName }: { b: MonthBalance; monthName: string }) {
     return (
-        <div className="mb-6 grid grid-cols-2 gap-x-4 gap-y-5 border-b border-hairline pb-5 sm:grid-cols-4">
+        <div className="mb-10 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-4 sm:gap-x-8">
             <HeroFigure label={`On 1 ${monthName}`} sub="Everything in your account">
                 <M v={b.opening} />
             </HeroFigure>
@@ -602,7 +593,7 @@ function DohSection({ doh, onOpen }: { doh: Doh; onOpen: (title: string, items: 
                     <p className="mt-1 text-xs text-neutral-600">down the drain</p>
                 </div>
             </div>
-            <ul className="divide-y divide-neutral-100 overflow-hidden rounded-[20px] bg-white">
+            <ul className="divide-y divide-[#ededed] overflow-hidden rounded-[20px] bg-white">
                 {doh.lines.map((l) => (
                     <li key={l.id}>
                         <button
@@ -750,7 +741,7 @@ function SavingsGoalCard({
 
             {goal && plan && (
                 <>
-                    <ul className="mt-4 divide-y divide-neutral-100 overflow-hidden rounded-xl bg-white">
+                    <ul className="mt-4 divide-y divide-[#ededed] overflow-hidden rounded-xl bg-white">
                         {plan.levers.map((l, i) => {
                             const on = chosen.has(l.id)
                             const firstSpare = !on && i > 0 && chosen.has(plan.levers[i - 1].id)
@@ -768,8 +759,8 @@ function SavingsGoalCard({
                                     >
                                         <span
                                             className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] ${
-                                                on ? 'bg-success text-white' : 'bg-neutral-100 text-neutral-500'
-                                            }`}
+ on ? 'bg-success text-white' : 'bg-neutral-100 text-neutral-500'
+ }`}
                                         >
                                             <i className={`fa-solid ${on ? 'fa-check' : l.icon}`} aria-hidden="true" />
                                         </span>
@@ -824,13 +815,13 @@ function RegularBillsCard({ r, monthName }: { r: RegularBills; monthName: string
                 <p className="mt-3 text-[15px] text-neutral-500">No direct debits or standing orders last month or this.</p>
             ) : (
                 <>
-                    <ul className="mt-3 divide-y divide-neutral-100">
+                    <ul className="mt-3 divide-y divide-[#ededed]">
                         {r.bills.map((b) => (
                             <li key={b.name} className="flex items-center gap-3 py-3">
                                 <span
                                     className={`grid h-9 w-11 shrink-0 place-items-center rounded-lg text-[13px] font-semibold ${
-                                        b.paid ? 'bg-success-bg text-success' : 'bg-neutral-100 text-neutral-700'
-                                    }`}
+ b.paid ? 'bg-success-bg text-success' : 'bg-neutral-100 text-neutral-700'
+ }`}
                                 >
                                     {b.paid ? <i className="fa-solid fa-check" aria-label="Paid" /> : ordinal(b.day)}
                                 </span>
@@ -1215,7 +1206,7 @@ function VerdictToggle({
         <div
             role="group"
             aria-label={`Verdict for ${label}`}
-            className="flex shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-inset ring-neutral-200"
+            className="flex shrink-0 overflow-hidden rounded-full bg-[#f4f4f4] "
         >
             {opt('good', 'Good', 'bg-success text-white')}
             {opt('bad', 'Bad', 'bg-danger text-white')}
@@ -1473,7 +1464,7 @@ function Transactions({
                                         className="shrink-0 text-[17px] font-semibold tracking-[-0.01em] text-neutral-950"
                                     />
                                 </header>
-                                <ul className="divide-y divide-neutral-200/70">
+                                <ul className="divide-y divide-[#ededed]/70">
                                     {list.map((t) => (
                                         <TransactionRow
                                             key={t.id}
@@ -1497,7 +1488,7 @@ function Transactions({
                 </div>
             )}
             {pageCount > 1 && (
-                <div className="mt-4 flex flex-col items-center gap-2 border-t border-neutral-100 pt-4">
+                <div className="mt-4 flex flex-col items-center gap-2 pt-4">
                     <Pagination
                         page={current}
                         pageCount={pageCount}
@@ -1535,7 +1526,7 @@ function ReviewGroupList({
     return (
         <Card hover={false}>
             <h3 className="mb-2 text-[15px] font-semibold text-neutral-900">{title}</h3>
-            <ul className="divide-y divide-neutral-100">
+            <ul className="divide-y divide-[#ededed]">
                 {groups.slice(0, 6).map((g) => (
                     <li key={g.key}>
                         <button
@@ -1727,7 +1718,7 @@ function ReviewReportView({
                             </h3>
                             <span className="text-[13px] text-neutral-500">Biggest first</span>
                         </div>
-                        <ul className="divide-y divide-neutral-100">
+                        <ul className="divide-y divide-[#ededed]">
                             {r.bad.items.map((t) => (
                                 <TransactionRow key={t.id} t={t} showDate />
                             ))}
@@ -1744,7 +1735,7 @@ function ReviewReportView({
                                 Biggest good payments
                             </span>
                         </div>
-                        <ul className="divide-y divide-neutral-100">
+                        <ul className="divide-y divide-[#ededed]">
                             {r.topGood.map((t) => (
                                 <TransactionRow key={t.id} t={t} showDate />
                             ))}
@@ -1940,7 +1931,7 @@ function WeekCard({ week, onOpen }: { week: WeekReview; onOpen: (title: string, 
                     {week.topPlaces.length === 0 ? (
                         <p className="py-2 text-[15px] text-neutral-500">Nothing yet this week.</p>
                     ) : (
-                        <ul className="divide-y divide-neutral-100">
+                        <ul className="divide-y divide-[#ededed]">
                             {week.topPlaces.map((p) => (
                                 <li key={p.label} className="flex items-baseline justify-between gap-3 py-2 text-[15px]">
                                     <span className="min-w-0 truncate text-neutral-900">
@@ -2015,7 +2006,7 @@ function DetailBody({ d, eventOf }: { d: Detail; eventOf: (id: string) => Event 
             {top.length > 1 && (
                 <div>
                     <p className={`mb-1 ${OVERLINE}`}>Where</p>
-                    <ul className="divide-y divide-neutral-100">
+                    <ul className="divide-y divide-[#ededed]">
                         {top.slice(0, 5).map((p) => (
                             <li key={p.label} className="flex items-baseline justify-between gap-3 py-2 text-[15px]">
                                 <span className="min-w-0 truncate text-neutral-900">
@@ -2029,7 +2020,7 @@ function DetailBody({ d, eventOf }: { d: Detail; eventOf: (id: string) => Event 
             )}
             <div>
                 <p className={`mb-1 ${OVERLINE}`}>Payments</p>
-                <ul className="divide-y divide-neutral-100">
+                <ul className="divide-y divide-[#ededed]">
                     {[...d.items]
                         .sort((a, b) => (a.time < b.time ? 1 : -1))
                         .map((t) => (

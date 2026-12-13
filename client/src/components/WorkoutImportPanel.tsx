@@ -405,7 +405,7 @@ export default function WorkoutImportPanel({
                                 title="Fields"
                                 hint="Only name is required. Exercise names are linked to your library on the next step."
                             />
-                            <dl className="flex flex-col divide-y divide-neutral-100">
+                            <dl className="flex flex-col divide-y divide-[#ededed]">
                                 {FIELDS.map((f) => (
                                     <div
                                         key={f.key}
@@ -462,7 +462,7 @@ function ReconcileStage({
                     title="Exercises"
                     hint="Each distinct name from your paste. Link it to an existing exercise, or create a new one."
                 />
-                <ul className="flex flex-col divide-y divide-neutral-100">
+                <ul className="flex flex-col divide-y divide-[#ededed]">
                     {preview.exercises.map((ex) => {
                         const chip = STATUS_CHIP[ex.status]
                         return (

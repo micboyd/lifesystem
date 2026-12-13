@@ -1,3 +1,4 @@
+import { PageHero } from '../components/Blok'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import Container from '../components/Container'
@@ -45,7 +46,7 @@ const PERIOD_KEY = 'consistencyPeriod'
 const BAND: Record<ScoreBand, { label: string; text: string; bar: string }> = {
     good: { label: 'On track', text: 'text-success', bar: 'bg-success' },
     fair: { label: 'Close', text: 'text-amber-600', bar: 'bg-amber-500' },
-    low: { label: 'Off track', text: 'text-coral-600', bar: 'bg-coral-500' },
+    low: { label: 'Off track', text: 'text-[#8e3b46]', bar: 'bg-[#8e3b46]' },
 }
 
 const AREAS: {
@@ -120,22 +121,14 @@ export default function Consistency() {
 
     return (
         <Container as="main" className="py-8 sm:py-10">
-            <header className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
-                <div className="min-w-0">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">
-                        Consistency
-                    </h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        How closely you’re sticking to the plan, in numbers.
-                    </p>
-                </div>
-                <PillToggle
+            <div className="mb-6 sm:mb-8">
+                <PageHero phone eyebrow="How closely you stick to the plan" title="Consistency" actions={<><PillToggle
                     label="Period"
                     options={PERIODS.map((p) => ({ value: p.value, label: p.label }))}
                     value={period}
                     onChange={setPeriod}
-                />
-            </header>
+                /></>} />
+            </div>
 
             {error ? (
                 <Alert variant="danger">
@@ -177,7 +170,7 @@ function ConsistencyView({ data, period }: { data: ConsistencyData; period: Peri
         <div className="flex flex-col gap-5 sm:gap-6">
             <section className={PANEL}>
                 <Headline scores={scores} label={label} />
-                <ul className="divide-y divide-neutral-200 border-t border-neutral-200">
+                <ul className="flex flex-col gap-1 px-2 pb-2 sm:px-3 sm:pb-3">
                     {AREAS.map((a) => (
                         <li key={a.key}>
                             <AreaRow
@@ -259,7 +252,7 @@ function Headline({ scores, label }: { scores: Scores; label: string }) {
         <div className="p-5 sm:p-7">
             <p className={OVERLINE}>{label}</p>
             <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <p className="nums text-[56px] font-semibold leading-none tracking-[-0.04em] text-neutral-950 sm:text-[64px]">
+                <p className="nums text-[56px] font-light leading-none tracking-[-0.05em] text-neutral-950 sm:text-[72px]">
                     {overall}
                     <span className="ml-0.5 text-[28px] font-medium tracking-[-0.02em] text-neutral-500">
                         %
@@ -283,7 +276,7 @@ function Headline({ scores, label }: { scores: Scores; label: string }) {
 /** A thin bar filled to the score, in its band's colour. */
 function Bar({ value, className = '' }: { value: number | null; className?: string }) {
     return (
-        <div className={`h-1.5 overflow-hidden rounded-full bg-neutral-100 ${className}`}>
+        <div className={`h-1.5 overflow-hidden bg-[#e2e2e2] ${className}`}>
             {value !== null && (
                 <div
                     className={`h-full rounded-full ${BAND[scoreBand(value)].bar}`}
@@ -325,7 +318,7 @@ function AreaRow({
         <button
             type="button"
             onClick={onOpen}
-            className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-neutral-50 sm:px-7"
+            className="flex min-h-16 w-full items-center gap-3 bg-white px-4 py-3 text-left transition-colors hover:bg-[#fcfcfc] sm:px-5"
         >
             <AreaIcon icon={area.icon} tone={area.tone} />
             <div className="min-w-0 flex-1">
@@ -366,7 +359,7 @@ function AreaDrawer({
                 )}
             </div>
             <Bar value={score} className="mt-3" />
-            <dl className="mt-5 divide-y divide-neutral-200 border-y border-neutral-200">
+            <dl className="mt-5 divide-y divide-[#ededed] border-y border-neutral-200">
                 {children}
             </dl>
             <p className={`${OVERLINE} mt-6`}>How it’s counted</p>
@@ -522,7 +515,7 @@ function BodyDetail({ scores, rate }: { scores: Scores; rate: ConsistencyData['r
 function RecentWeeks({ weeks }: { weeks: WeekScore[] }) {
     return (
         <section className={`${PANEL} p-5 sm:p-7`}>
-            <h2 className="text-[15px] font-semibold text-neutral-900">Recent weeks</h2>
+            <h2 className="text-[17px] font-medium text-neutral-900 sm:text-[19px]">Recent weeks</h2>
             <ul className="mt-3 flex flex-col gap-3">
                 {weeks.map((w) => (
                     <li key={w.start} className="flex items-center gap-3">
@@ -565,7 +558,7 @@ function NothingYet({ label }: { label: string }) {
                     <Link
                         key={l.to}
                         to={l.to}
-                        className="inline-flex h-9 items-center rounded-[10px] border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-neutral-50"
+                        className="inline-flex h-9 items-center rounded-[10px] bg-[#f4f4f4] px-3.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-[#ededed]"
                     >
                         {l.text}
                     </Link>

@@ -1,17 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Card } from './Card'
-import Spinner from './Spinner'
 import Button from './Button'
 import Input from './Input'
 import Textarea from './Textarea'
 import Select from './Select'
-import EmptyState from './EmptyState'
-import DropdownMenu from './DropdownMenu'
 import Drawer from './Drawer'
 import DatePicker from './DatePicker'
-import Pagination from './Pagination'
-import LineIcon from './LineIcon'
-import LogFilterBar, { useLogFilters } from './LogFilterBar'
+import Library, { type LibraryCategory } from './Library'
+import { BarButton } from './Blok'
+import { bulkDeleteConditioningLogs } from '../services/bulkDelete'
 import { ConditioningSummary } from './ConditioningLogDrawer'
 import { todayKey } from '../lib/calendar'
 import { formatLogDate, weekStartMonday } from '../lib/logFilters'
@@ -35,9 +31,6 @@ import { allInPhases } from '../lib/phases'
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
-/** How many round chips a collapsed row shows before it says "+N more". */
-const CHIP_LIMIT = 6
-
 function todayISO(): string {
     return todayKey()
 }
@@ -60,10 +53,12 @@ function CategoryChip({ category }: { category: ConditioningCategory }) {
     )
 }
 
-const CATEGORY_OPTIONS = [
-    { label: 'All categories', value: '' },
-    ...CONDITIONING_CATEGORIES.map((c) => ({ label: c, value: c })),
-]
+/** Logged sessions by type. */
+const LOG_CATEGORIES: LibraryCategory<ConditioningLog>[] = CONDITIONING_CATEGORIES.map((c) => ({
+    value: c,
+    label: c,
+    match: (l: ConditioningLog) => l.category === c,
+}))
 
 // ─── Sessions log ─────────────────────────────────────────────────────────────────
 
@@ -85,17 +80,6 @@ export default function ConditioningSessionsLog() {
     const [logs, setLogs] = useState<ConditioningLog[]>([])
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
-    const [category, setCategory] = useState('')
-
-    const controls = useLogFilters(logs, {
-        haystack: (l) => [l.notes, l.category, ...(l.rounds ?? []).map((r) => r.name)],
-        extra: {
-            match: (l) => !category || l.category === category,
-            value: category,
-            clear: () => setCategory(''),
-        },
-    })
-
     useEffect(() => {
         Promise.all([listLogs(), listSessions()])
             .then(([lg, ss]) => {
@@ -120,6 +104,12 @@ export default function ConditioningSessionsLog() {
         await deleteLog(id)
     }
 
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteConditioningLogs(ids)
+        const gone = new Set(ids)
+        setLogs((prev) => prev.filter((l) => !gone.has(l._id)))
+    }
+
     // This-week summary, derived from the whole log rather than the filtered view —
     // it's a training readout, not a description of what's on screen.
     const summary = useMemo(() => {
@@ -139,7 +129,7 @@ export default function ConditioningSessionsLog() {
 
     return (
         <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
                 {hasHistory ? (
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-neutral-500">
                         <span>
@@ -169,105 +159,50 @@ export default function ConditioningSessionsLog() {
                             </span>
                         )}
                     </div>
-                ) : (
-                    <span />
-                )}
-                <Button
-                    icon="fa-solid fa-plus"
-                    onClick={() => setDrawer({ mode: 'create' })}
-                    disabled={!loading && sessions.length === 0}
-                >
-                    Log session
-                </Button>
+                ) : null}
             </div>
 
-            {loading ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
-                </div>
-            ) : sessions.length === 0 && !hasHistory ? (
-                <EmptyState
-                    icon="fa-solid fa-heart-pulse"
-                    title="No sessions to log"
-                    description="Add a session to your Session Library first, then record it here once completed."
-                />
-            ) : !hasHistory ? (
-                <EmptyState
-                    icon="fa-solid fa-stopwatch"
-                    title="No sessions logged yet"
-                    description="Completed a conditioning session? Record it to build your history."
+            <div className={hasHistory ? 'mt-6' : ''}>
+                <Library
+                    id="conditioningLogs"
                     action={
-                        <Button icon="fa-solid fa-plus" onClick={() => setDrawer({ mode: 'create' })}>
+                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })} disabled={!loading && sessions.length === 0}>
                             Log session
-                        </Button>
+                        </BarButton>
+                    }
+                    noun="logged session"
+                    items={logs}
+                    loading={loading}
+                    dateOf={(l) => l.date}
+                    groupByDate
+                    nameHead="Session"
+                    searchText={(l) => [l.name, l.category, l.notes ?? '', ...(l.rounds ?? []).map((r) => r.name)].join(' ')}
+                    categories={LOG_CATEGORIES}
+                    categoryLabel="Type"
+                    color={() => '#8C9BB5'}
+                    meta={(l) => [l.category, l.notes?.trim()].filter(Boolean).join(' · ')}
+                    columns={[
+                        { head: 'Time', width: '80px', align: 'right', phone: true, render: (l) => (l.duration ? `${l.duration} min` : '–') },
+                        { head: 'Effort', width: '80px', align: 'right', render: (l) => (l.rpe ? `${l.rpe} of 10` : '–') },
+                    ]}
+                    onOpen={(log) => setDrawer({ mode: 'view', log })}
+                    onDelete={handleBulkDelete}
+                    deleteNote="Any Garmin runs linked to them are let go, not deleted. This can’t be undone."
+                    empty={
+                        sessions.length === 0
+                            ? { title: 'No sessions to log', body: 'Add a session to your Session library first, then record it here once completed.' }
+                            : {
+                                  title: 'No sessions logged yet',
+                                  body: 'Completed a conditioning session? Record it to build your history.',
+                                  actions: (
+                                      <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                          Log session
+                                      </BarButton>
+                                  ),
+                              }
                     }
                 />
-            ) : (
-                <div className="flex flex-col gap-4">
-                    <LogFilterBar
-                        controls={controls}
-                        searchPlaceholder="Search sessions, rounds, notes…"
-                        nameLabel="All sessions"
-                        nameIcon="fa-solid fa-heart-pulse"
-                        noun="logged session"
-                    >
-                        <Select
-                            options={CATEGORY_OPTIONS}
-                            value={category}
-                            onChange={(v) => {
-                                setCategory(v)
-                                controls.setPage(1)
-                            }}
-                            placeholder="All categories"
-                            icon="fa-solid fa-tag"
-                            className="w-full sm:w-44"
-                        />
-                    </LogFilterBar>
-
-                    {controls.filtered.length === 0 ? (
-                        <EmptyState
-                            icon="fa-solid fa-magnifying-glass"
-                            title="No matches"
-                            description="No logged sessions match these filters."
-                            action={
-                                <Button variant="secondary" onClick={controls.clear}>
-                                    Clear filters
-                                </Button>
-                            }
-                        />
-                    ) : (
-                        <>
-                            <div className="flex flex-col gap-6">
-                                {controls.grouped.map(([date, dayLogs]) => (
-                                    <section key={date} className="flex flex-col gap-2">
-                                        <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
-                                            {formatLogDate(date, todayISO())}
-                                        </p>
-                                        <div className="flex flex-col gap-2">
-                                            {dayLogs.map((log) => (
-                                                <LogRow
-                                                    key={log._id}
-                                                    log={log}
-                                                    onOpen={() => setDrawer({ mode: 'view', log })}
-                                                    onEdit={() => setDrawer({ mode: 'edit', log })}
-                                                    onDelete={() => handleDelete(log._id)}
-                                                />
-                                            ))}
-                                        </div>
-                                    </section>
-                                ))}
-                            </div>
-
-                            <Pagination
-                                page={controls.page}
-                                pageCount={controls.pageCount}
-                                onChange={controls.setPage}
-                                className="mt-2 justify-center"
-                            />
-                        </>
-                    )}
-                </div>
-            )}
+            </div>
 
             <LogViewDrawer
                 log={drawer?.mode === 'view' ? drawer.log : null}
@@ -294,99 +229,6 @@ export default function ConditioningSessionsLog() {
 function sortLogs(logs: ConditioningLog[]): ConditioningLog[] {
     return [...logs].sort((a, b) =>
         a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)
-    )
-}
-
-// ─── Log row ──────────────────────────────────────────────────────────────────────
-
-/**
- * One logged session — a scannable line carrying the first few round tallies.
- * The whole card opens the recap drawer, where the full session it came from
- * (warm-up, parts, reps, pacing, cool-down) and every round live.
- */
-function LogRow({
-    log,
-    onOpen,
-    onEdit,
-    onDelete,
-}: {
-    log: ConditioningLog
-    onOpen: () => void
-    onEdit: () => void
-    onDelete: () => void
-}) {
-    const rounds = log.rounds ?? []
-    // The row stays a summary — the rest is a tap away in the recap.
-    const hidden = Math.max(0, rounds.length - CHIP_LIMIT)
-
-    return (
-        <Card as="div" className="relative !p-0">
-            {/* Full-card hit area, under the actions menu, opening the recap. */}
-            <button
-                type="button"
-                aria-label={`View ${log.name}`}
-                onClick={onOpen}
-                className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500"
-            />
-
-            <div className="flex items-start gap-2 p-4">
-                <div className="relative z-0 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold text-neutral-900">{log.name}</p>
-                        <CategoryChip category={log.category} />
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500">
-                        <span>
-                            <i className="fa-regular fa-clock mr-1" aria-hidden="true" />
-                            {log.duration} min
-                        </span>
-                        {log.rpe != null && (
-                            <span>
-                                <i className="fa-solid fa-gauge-high mr-1" aria-hidden="true" />
-                                RPE {log.rpe}
-                            </span>
-                        )}
-                        {rounds.length > 0 && (
-                            <span>
-                                <i className="fa-solid fa-repeat mr-1" aria-hidden="true" />
-                                {rounds.length} {rounds.length === 1 ? 'round' : 'rounds'}
-                            </span>
-                        )}
-                    </div>
-
-                    {rounds.length > 0 && (
-                        <RoundChips
-                            rounds={rounds.slice(0, CHIP_LIMIT)}
-                            hidden={hidden}
-                            className="mt-2"
-                        />
-                    )}
-
-                    {log.notes && (
-                        <p className="mt-2 line-clamp-2 whitespace-pre-wrap text-sm text-neutral-500">
-                            {log.notes}
-                        </p>
-                    )}
-                </div>
-
-                <DropdownMenu
-                    align="right"
-                    className="relative z-20 -mr-1 -mt-1 shrink-0"
-                    trigger={
-                        <span
-                            aria-label="Log actions"
-                            className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                        >
-                            <LineIcon name="more" className="h-4 w-4" />
-                        </span>
-                    }
-                    items={[
-                        { label: 'Edit', icon: 'fa-solid fa-pen', onClick: onEdit },
-                        { label: 'Delete', icon: 'fa-solid fa-trash-can', danger: true, onClick: onDelete },
-                    ]}
-                />
-            </div>
-        </Card>
     )
 }
 

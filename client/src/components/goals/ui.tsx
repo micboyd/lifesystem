@@ -31,10 +31,10 @@ export function ChipToggle({
             aria-pressed={on}
             onClick={onClick}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                on
-                    ? 'bg-neutral-900 text-white'
-                    : 'bg-white text-neutral-600 ring-1 ring-neutral-200 hover:ring-neutral-300'
-            }`}
+ on
+ ? 'bg-neutral-900 text-white'
+ : 'bg-white text-neutral-600 ring-1 ring-neutral-200 hover:ring-neutral-300'
+ }`}
         >
             {icon && <i className={`${icon} text-[11px]`} aria-hidden="true" />}
             {children}

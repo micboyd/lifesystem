@@ -1,6 +1,7 @@
 import { Response } from 'express'
 import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import Workout, { IWorkoutExercise } from '../models/Workout'
 import Exercise from '../models/Exercise'
 import { newBatchId, makeLastImportHandler, makeUndoImportHandler } from '../lib/importBatch'
@@ -635,4 +636,15 @@ export async function deleteWorkout(req: AuthRequest, res: Response) {
         return
     }
     res.json({ message: 'Deleted', data: workout })
+}
+
+/** POST /api/workouts/bulk-delete — remove several workouts. */
+export async function bulkDeleteWorkouts(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await Workout.deleteMany({ user: req.userId, _id: { $in: ids } })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

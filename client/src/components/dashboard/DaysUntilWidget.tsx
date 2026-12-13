@@ -39,7 +39,7 @@ export default function DaysUntilWidget() {
             ) : ranked.length === 0 ? (
                 <Link
                     to="/days-until"
-                    className="flex items-center gap-4 rounded-xl border border-dashed border-neutral-200 px-4 py-5 text-left transition-colors hover:border-neutral-300 hover:bg-neutral-50"
+                    className="flex items-center gap-4 rounded-xl bg-[#f4f4f4] px-4 py-5 text-left transition-colors hover:border-neutral-300 hover:bg-neutral-50"
                 >
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-neutral-100 text-lg text-neutral-500">
                         <i className="fa-solid fa-hourglass-end" aria-hidden="true" />
@@ -53,7 +53,7 @@ export default function DaysUntilWidget() {
                     <i className="fa-solid fa-plus text-xs text-neutral-300" aria-hidden="true" />
                 </Link>
             ) : (
-                <ul className="divide-y divide-neutral-100">
+                <ul className="divide-y divide-[#ededed]">
                     {ranked.map(({ item, days }) => {
                         const c = DAYS_UNTIL_COLOR_CLASSES[item.color]
                         return (

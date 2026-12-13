@@ -236,7 +236,7 @@ export default function TargetPlanner({
                             New plan
                         </Button>
                     </div>
-                    <ul className="divide-y divide-neutral-100 border-t border-hairline">
+                    <ul className="divide-y divide-[#ededed] border-t border-hairline">
                         {active.map((p) => (
                             <PlanRow key={p._id} plan={p} color={colorFor.get(p._id)!} now={now} onOpen={() => setDrawer({ plan: p })} />
                         ))}
@@ -248,7 +248,7 @@ export default function TargetPlanner({
                     {finished.length > 0 && (
                         <>
                             <h3 className={`mb-2 mt-8 ${OVERLINE}`}>Finished</h3>
-                            <ul className="divide-y divide-neutral-100 border-t border-hairline">
+                            <ul className="divide-y divide-[#ededed] border-t border-hairline">
                                 {finished.map((p) => (
                                     <PlanRow key={p._id} plan={p} color={colorFor.get(p._id)!} now={now} onOpen={() => setDrawer({ plan: p })} />
                                 ))}

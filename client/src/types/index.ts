@@ -358,9 +358,14 @@ export interface WorkoutLog {
     /** Actual minutes spent, if recorded. */
     durationMin?: number
     notes?: string
+    /** How the session felt, from the wrap-up. */
+    feel?: WorkoutFeel
     createdAt: string
     updatedAt: string
 }
+
+export const WORKOUT_FEELS = ['easy', 'good', 'hard', 'max', 'bad'] as const
+export type WorkoutFeel = (typeof WORKOUT_FEELS)[number]
 
 export const CONDITIONING_CATEGORIES = [
     'HIIT',
@@ -1809,43 +1814,4 @@ export interface ProgressPhoto {
     url: string
     createdAt: string
     updatedAt: string
-}
-
-// ---------------------------------------------------------------- cleaning
-
-export type CleaningFreq =
-    | 'daily'
-    | '3x-week'
-    | '2x-week'
-    | 'weekly'
-    | 'fortnightly'
-    | 'monthly'
-    | 'quarterly'
-    | '6-monthly'
-    | 'yearly'
-
-export interface CleaningTask {
-    key: string
-    name: string
-    minutes: number
-    freq: CleaningFreq
-}
-
-export interface CleaningRoom {
-    key: string
-    name: string
-    /** Preset kind ('kitchen', 'bedroom', …) or 'custom' — picks the icon. */
-    kind: string
-    tasks: CleaningTask[]
-}
-
-export interface CleaningHome {
-    rooms: CleaningRoom[]
-    minutesPerDay: number
-    /** 0 = Sun … 6 = Sat */
-    days: number[]
-    startTime: string
-    /** Monday the 4-week rotation counts from. */
-    cycleStart: string
-    updatedAt?: string
 }

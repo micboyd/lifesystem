@@ -34,7 +34,7 @@ export default function Accordion({
 
     return (
         <div
-            className={`divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white ${className}`}
+            className={`divide-y divide-[#ededed] rounded-xl bg-[#f4f4f4] ${className}`}
         >
             {items.map((item, i) => {
                 const isOpen = openIndexes.includes(i)

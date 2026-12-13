@@ -252,10 +252,10 @@ export default function RemindersDaySection({
                                         : 'Add to countdowns'
                                 }
                                 className={`grid h-6 w-6 shrink-0 place-items-center rounded-full transition-all hover:bg-neutral-200 ${
-                                    countdown
-                                        ? 'text-amber-500'
-                                        : 'text-neutral-300 hover:text-neutral-600 sm:opacity-0 sm:group-hover:opacity-100'
-                                }`}
+ countdown
+ ? 'text-amber-500'
+ : 'text-neutral-300 hover:text-neutral-600 sm:opacity-0 sm:group-hover:opacity-100'
+ }`}
                             >
                                 <i className="fa-solid fa-hourglass-half text-[11px]" aria-hidden="true" />
                             </button>

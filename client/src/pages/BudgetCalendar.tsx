@@ -1,3 +1,4 @@
+import { ArrowButton, BarButton, FigureStrip, PageHero } from '../components/Blok'
 import type {
     BudgetExclusion,
     BudgetSpend,
@@ -385,8 +386,8 @@ function DayCell({ data, isToday, isFuture, onClick }: DayCellProps) {
                     <div className="flex flex-1 items-center justify-between gap-2">
                         <span
                             className={`rounded-full px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em] ${
-                                data.pot ? 'bg-sky-100 text-sky-600' : 'bg-neutral-200 text-neutral-500'
-                            }`}
+ data.pot ? 'bg-sky-100 text-sky-600' : 'bg-neutral-200 text-neutral-500'
+ }`}
                         >
                             {data.pot ? 'Pot' : 'Excl.'}
                         </span>
@@ -447,8 +448,8 @@ function DayCell({ data, isToday, isFuture, onClick }: DayCellProps) {
                 {data.excluded && (
                     <span
                         className={`inline-block rounded-full px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em] ${
-                            data.pot ? 'bg-sky-100 text-sky-600' : 'bg-neutral-200 text-neutral-500'
-                        }`}
+ data.pot ? 'bg-sky-100 text-sky-600' : 'bg-neutral-200 text-neutral-500'
+ }`}
                     >
                         excl.
                     </span>
@@ -526,8 +527,8 @@ function DayCell({ data, isToday, isFuture, onClick }: DayCellProps) {
                     </span>
                     <span
                         className={`text-xs font-semibold tabular-nums ${
-                            data.pot.remaining < 0 ? 'text-red-500' : 'text-emerald-600'
-                        }`}
+ data.pot.remaining < 0 ? 'text-red-500' : 'text-emerald-600'
+ }`}
                     >
                         {data.pot.remaining < 0 ? '-' : ''}£{fmt(Math.abs(data.pot.remaining))} left
                     </span>
@@ -707,7 +708,7 @@ function MoveMenu({ options, onMove }: MoveMenuProps) {
             {open && (
                 <>
                     <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />
-                    <div className="absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-xl border border-neutral-100 bg-white py-1 shadow-lg">
+                    <div className="absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-xl bg-[#f4f4f4] py-1 shadow-lg">
                         <p className="px-3 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                             Move to
                         </p>
@@ -882,7 +883,7 @@ function WeekModal({
                 {/* Day content */}
                 {isFuture ? (
                     dayTx.length === 0 && (
-                        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-6 text-center text-sm text-neutral-500">
+                        <p className="rounded-xl bg-[#f4f4f4] px-4 py-6 text-center text-sm text-neutral-500">
                             Future day — nothing planned yet.
                         </p>
                     )
@@ -991,7 +992,7 @@ function WeekModal({
                         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-neutral-500 hover:text-neutral-900">
                             All transactions this week ({weekTx.length})
                         </summary>
-                        <ul className="flex flex-col divide-y divide-neutral-100 px-4 pb-3">
+                        <ul className="flex flex-col divide-y divide-[#ededed] px-4 pb-3">
                             {weekTx.map((t) => {
                                 const [, , d] = t.date.split('-').map(Number)
                                 const date = new Date(Number(t.date.split('-')[0]), Number(t.date.split('-')[1]) - 1, d)
@@ -1198,7 +1199,7 @@ function DayModal({
         <button
             type="button"
             onClick={onOpenAssign}
-            className="flex items-center gap-2 self-start rounded-[10px] border border-dashed border-neutral-300 px-3.5 h-9 text-[11px] font-medium text-neutral-500 transition-colors hover:border-neutral-400 hover:text-neutral-900"
+            className="flex items-center gap-2 self-start rounded-[10px] bg-[#f4f4f4] px-3.5 h-9 text-[11px] font-medium text-neutral-500 transition-colors hover:border-neutral-400 hover:text-neutral-900"
         >
             <i className="fa-solid fa-sack-dollar text-[11px]" aria-hidden="true" />
             Assign other budget
@@ -1235,7 +1236,7 @@ function DayModal({
                     </label>
                     {potSection}
                     {!excluded && dayTx.length === 0 && (
-                        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-6 text-center text-sm text-neutral-500">
+                        <p className="rounded-xl bg-[#f4f4f4] px-4 py-6 text-center text-sm text-neutral-500">
                             Future day — nothing planned yet.
                         </p>
                     )}
@@ -1282,7 +1283,7 @@ function DayModal({
                     </button>
 
                     {dayTx.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-8 text-center text-sm text-neutral-500">
+                        <p className="rounded-xl bg-[#f4f4f4] px-4 py-8 text-center text-sm text-neutral-500">
                             No transactions logged for this day.
                         </p>
                     ) : (
@@ -1320,7 +1321,7 @@ function DayModal({
                         </ul>
                     )}
 
-                    <div className="flex items-center justify-between border-t border-neutral-100 pt-3">
+                    <div className="flex items-center justify-between pt-3">
                         <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                             Total spent
                         </span>
@@ -1408,7 +1409,7 @@ function DayModal({
                                         </div>
                                     </div>
                                 ))}
-                                <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-3 text-center text-xs text-neutral-500">
+                                <p className="rounded-xl bg-[#f4f4f4] px-4 py-3 text-center text-xs text-neutral-500">
                                     Log transactions on the <strong>Weekly</strong> tab above
                                 </p>
                             </div>
@@ -1456,7 +1457,7 @@ function DayModal({
 
                         {/* Per-budget targets */}
                         {dailyOnlyRows.length > 1 && (
-                            <div className="mt-4 flex flex-col gap-1.5 border-t border-neutral-100 pt-3">
+                            <div className="mt-4 flex flex-col gap-1.5 pt-3">
                                 {dailyOnlyRows.map((row) => {
                                     const entry = entries.find((e) => e.row === row._id)
                                     const rowSpends = spends.filter((s) => s.row === row._id)
@@ -2033,80 +2034,46 @@ export default function BudgetCalendar() {
 
     return (
         <>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                {/* Full-width on phones with a shrinkable label — the arrows,
-                    the 180px label and "This month" total ~378px, wider than a
-                    narrow viewport, and none of them shrink on their own. */}
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                    <button
-                        type="button"
-                        onClick={() => setMonth((m) => addMonths(m, -1))}
-                        disabled={!!(financeStartMonth && month <= financeStartMonth)}
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900 disabled:opacity-30 disabled:pointer-events-none"
-                    >
-                        <i className="fa-solid fa-chevron-left text-sm" aria-hidden="true" />
-                    </button>
-                    <span className="min-w-0 flex-1 truncate text-center text-lg font-bold text-neutral-900 sm:min-w-[180px] sm:flex-none">
-                        {formatMonthLabel(month)}
-                    </span>
-                    <button
-                        type="button"
-                        onClick={() => setMonth((m) => addMonths(m, 1))}
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
-                    >
-                        <i className="fa-solid fa-chevron-right text-sm" aria-hidden="true" />
-                    </button>
-                    {month !== currentMonth() && (
-                        <button
-                            type="button"
-                            onClick={() => setMonth(currentMonth())}
-                            className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold text-neutral-500 transition-colors hover:bg-neutral-200"
-                        >
-                            This month
-                        </button>
-                    )}
+            {(() => {
+                const atStart = !!(financeStartMonth && month <= financeStartMonth)
+                const controls = (
+                    <>
+                        <ArrowButton dir="prev" label="Previous month" onClick={() => !atStart && setMonth((m) => addMonths(m, -1))} />
+                        <ArrowButton dir="next" label="Next month" onClick={() => setMonth((m) => addMonths(m, 1))} />
+                        {month !== currentMonth() && <BarButton onClick={() => setMonth(currentMonth())}>This month</BarButton>}
+                    </>
+                )
+                return (
+                    <>
+                        <PageHero eyebrow={`Day-to-day spending · ${formatMonthLabel(month)}`} title="Daily log" actions={controls} />
+                        <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{controls}</div>
+                    </>
+                )
+            })()}
+            {pastDays.length > 0 && !loading && (
+                <div className="mb-10 mt-6 sm:mt-8">
+                    <FigureStrip
+                        figures={[
+                            {
+                                label: 'Spent',
+                                value: <span className={totalSpent > totalTarget ? 'text-[#8e3b46]' : ''}>£{fmt(totalSpent)}</span>,
+                                unit: totalTarget ? `of £${fmt(totalTarget)}` : undefined,
+                                ...(totalTarget ? { pct: Math.min(100, (totalSpent / totalTarget) * 100), color: totalSpent > totalTarget ? '#8E3B46' : '#8E5A63' } : {}),
+                            },
+                            { label: 'Average a day', value: `£${fmt(totalSpent / Math.max(1, pastDays.length))}`, note: `${pastDays.length} days so far` },
+                            { label: 'Days logged', value: String(daysLogged), unit: `of ${pastDays.length}` },
+                            { label: 'Days off', value: String(excludedCount), note: excludedCount ? 'Not counted against the budget' : 'None this month' },
+                        ]}
+                    />
                 </div>
-
-                {pastDays.length > 0 && !loading && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="rounded-full bg-white border border-neutral-200 px-4 py-2 shadow-sm">
-                            <span className="text-[11px] font-medium text-neutral-500">Spent </span>
-                            <span
-                                className={`text-sm font-bold tabular-nums ${totalSpent > totalTarget ? 'text-red-600' : 'text-neutral-900'}`}
-                            >
-                                £{fmt(totalSpent)}
-                            </span>
-                        </div>
-                        <div className="rounded-full bg-white border border-neutral-200 px-4 py-2 shadow-sm">
-                            <span className="text-[11px] font-medium text-neutral-500">Target </span>
-                            <span className="text-sm font-medium tabular-nums text-neutral-900">
-                                £{fmt(totalTarget)}
-                            </span>
-                        </div>
-                        <div className="rounded-full bg-white border border-neutral-200 px-4 py-2 shadow-sm">
-                            <span className="text-[11px] font-medium text-neutral-500">Logged </span>
-                            <span className="text-sm font-medium tabular-nums text-neutral-900">
-                                {daysLogged}/{pastDays.length}
-                            </span>
-                        </div>
-                        {excludedCount > 0 && (
-                            <div className="rounded-full bg-neutral-100 border border-neutral-200 px-4 py-2">
-                                <span className="text-[11px] font-medium text-neutral-500">Excluded </span>
-                                <span className="text-sm font-medium tabular-nums text-neutral-500">
-                                    {excludedCount}
-                                </span>
-                            </div>
-                        )}
-                    </div>
-                )}
-            </div>
+            )}
 
             {loading ? (
                 <div className="grid place-items-center py-20">
                     <Spinner />
                 </div>
             ) : allDailyRows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-neutral-200 bg-white p-12 text-center">
+                <div className="mt-6 bg-[#f4f4f4] p-8 text-center">
                     <p className="text-sm text-neutral-500">
                         No tracked budgets set up. Enable weekly or daily tracking on a card in the Budgets tab.
                     </p>

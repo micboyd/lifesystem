@@ -1,6 +1,7 @@
 import { Response } from 'express'
 import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import { dateRangeFilter } from '../lib/dateRange'
 import ConditioningLog from '../models/ConditioningLog'
 import { releaseLogActivity } from '../garmin/activities'
@@ -167,4 +168,17 @@ export async function deleteLog(req: AuthRequest, res: Response) {
     // Its Garmin run, if any, stops counting for the entry — and isn't re-linked on its own.
     await releaseLogActivity(String(req.userId), String(log._id))
     res.json({ message: 'Deleted', data: log })
+}
+
+/** POST /api/conditioning-logs/bulk-delete — remove several; each releases its Garmin run as one delete does. */
+export async function bulkDeleteLogs(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const owned = await ConditioningLog.find({ user: req.userId, _id: { $in: ids } }, { _id: 1 }).lean()
+    const { deletedCount } = await ConditioningLog.deleteMany({ user: req.userId, _id: { $in: owned.map((l) => l._id) } })
+    for (const log of owned) await releaseLogActivity(String(req.userId), String(log._id))
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

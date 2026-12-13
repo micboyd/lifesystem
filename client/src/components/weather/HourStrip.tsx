@@ -66,8 +66,8 @@ export default function HourStrip({
                         <div key={i} className="flex flex-1 flex-col items-center gap-4 pt-5">
                             <span
                                 className={`text-xs ${
-                                    i === 0 || h.hour === 0 ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-500'
-                                }`}
+ i === 0 || h.hour === 0 ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-500'
+ }`}
                             >
                                 {i === 0
                                     ? 'Now'
@@ -130,8 +130,8 @@ export default function HourStrip({
                                 </div>
                                 <span
                                     className={`text-[11px] tabular-nums ${
-                                        p >= 40 ? 'font-semibold text-sky-600' : 'text-neutral-500'
-                                    }`}
+ p >= 40 ? 'font-semibold text-sky-600' : 'text-neutral-500'
+ }`}
                                 >
                                     {p}%
                                 </span>
@@ -140,10 +140,10 @@ export default function HourStrip({
                                         <>
                                             <i
                                                 className={`fa-solid ${
-                                                    sunEvents.get(i)!.kind === 'sunrise'
-                                                        ? 'fa-sun text-amber-500'
-                                                        : 'fa-moon text-indigo-400'
-                                                } mr-0.5`}
+ sunEvents.get(i)!.kind === 'sunrise'
+ ? 'fa-sun text-amber-500'
+ : 'fa-moon text-indigo-400'
+ } mr-0.5`}
                                                 aria-hidden="true"
                                             />
                                             {sunEvents.get(i)!.time}

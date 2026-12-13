@@ -137,11 +137,11 @@ export default function ConditioningGroupsDrawer({ open, onClose }: { open: bool
                 )}
 
                 {full ? (
-                    <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-4 text-center text-xs text-neutral-500">
+                    <p className="rounded-xl bg-[#f4f4f4] px-3 py-4 text-center text-xs text-neutral-500">
                         That&apos;s all {MAX_CONDITIONING_GROUPS} — delete one to add another.
                     </p>
                 ) : (
-                    <div className="flex flex-col gap-3 rounded-xl border border-dashed border-neutral-300 p-3">
+                    <div className="flex flex-col gap-3 rounded-xl bg-[#f4f4f4] p-3">
                         <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                             New category
                         </p>

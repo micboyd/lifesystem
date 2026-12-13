@@ -1,6 +1,9 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import WeightLog, { ISO_DATE_PATTERN, MEASUREMENT_FIELDS } from '../models/WeightLog'
+import ProgressPhoto from '../models/ProgressPhoto'
+import { cloudinaryConfig, destroyImage } from '../lib/cloudinary'
 
 function isDate(v: unknown): v is string {
     return typeof v === 'string' && ISO_DATE_PATTERN.test(v)
@@ -38,18 +41,16 @@ export async function listWeightLogs(req: AuthRequest, res: Response) {
  * reading for a day replaces the first: daily weight is noisy enough that
  * re-weighing is a correction, not an extra observation.
  */
-export async function upsertWeightLog(req: AuthRequest, res: Response) {
-    const { date, weight, waist, bodyFat, notes } = req.body
-
-    if (!isDate(date)) {
-        res.status(400).json({ message: 'date must be YYYY-MM-DD' })
-        return
-    }
+/**
+ * The $set / $unset for one complete reading, or an error message. Shared by
+ * the upsert and the edit, so both clear the same blank fields the same way.
+ */
+function readingUpdate(
+    body: Record<string, unknown>
+): { set: Record<string, unknown>; unset: Record<string, 1> } | string {
+    const { weight, waist, bodyFat, notes } = body
     const kg = toMeasure(weight)
-    if (kg === undefined) {
-        res.status(400).json({ message: 'weight must be a positive number' })
-        return
-    }
+    if (kg === undefined) return 'weight must be a positive number'
 
     const fat = toPercent(bodyFat)
     const note = typeof notes === 'string' ? notes.trim() : ''
@@ -61,7 +62,6 @@ export async function upsertWeightLog(req: AuthRequest, res: Response) {
 
     // Every circumference is handled the same way, driven off the model's own
     // list — so adding one there can't leave the write path silently dropping it.
-    const body = req.body as Record<string, unknown>
     for (const field of MEASUREMENT_FIELDS) {
         const cm = toMeasure(field === 'waist' ? waist : body[field])
         if (cm !== undefined) set[field] = cm
@@ -72,6 +72,21 @@ export async function upsertWeightLog(req: AuthRequest, res: Response) {
     else unset.bodyFat = 1
     if (note) set.notes = note
     else unset.notes = 1
+    return { set, unset }
+}
+
+export async function upsertWeightLog(req: AuthRequest, res: Response) {
+    const { date } = req.body
+    if (!isDate(date)) {
+        res.status(400).json({ message: 'date must be YYYY-MM-DD' })
+        return
+    }
+    const update = readingUpdate(req.body)
+    if (typeof update === 'string') {
+        res.status(400).json({ message: update })
+        return
+    }
+    const { set, unset } = update
 
     const log = await WeightLog.findOneAndUpdate(
         { user: req.userId, date },
@@ -82,12 +97,89 @@ export async function upsertWeightLog(req: AuthRequest, res: Response) {
     res.status(201).json({ message: 'Saved', data: log })
 }
 
-/** DELETE /api/weight-logs/:id — remove a weigh-in. */
+/**
+ * PUT /api/weight-logs/:id — correct one weigh-in, its date included. Its
+ * progress photos are keyed on the date, so they move with it. A date that
+ * already has its own weigh-in is refused rather than merged.
+ */
+export async function updateWeightLog(req: AuthRequest, res: Response) {
+    const log = await WeightLog.findOne({ _id: req.params.id, user: req.userId })
+    if (!log) {
+        res.status(404).json({ message: 'Entry not found' })
+        return
+    }
+    const { date } = req.body
+    if (!isDate(date)) {
+        res.status(400).json({ message: 'date must be YYYY-MM-DD' })
+        return
+    }
+    const update = readingUpdate(req.body)
+    if (typeof update === 'string') {
+        res.status(400).json({ message: update })
+        return
+    }
+    const from = log.date
+    if (date !== from) {
+        const taken = await WeightLog.exists({ user: req.userId, date, _id: { $ne: log._id } })
+        if (taken) {
+            res.status(409).json({ message: 'There’s already a weigh-in on that day' })
+            return
+        }
+    }
+    const saved = await WeightLog.findOneAndUpdate(
+        { _id: log._id },
+        { $set: { ...update.set, date }, $unset: update.unset },
+        { new: true }
+    )
+    if (date !== from) {
+        await ProgressPhoto.updateMany(
+            { user: req.userId, kind: 'progress', date: from },
+            { $set: { date } }
+        )
+    }
+    res.json({ message: 'Saved', data: saved })
+}
+
+/**
+ * A weigh-in's photos are the progress photos taken on its day: deleting the
+ * weigh-in deletes them, the images in Cloudinary included. An image Cloudinary
+ * won't delete is left there rather than keeping the record alive.
+ */
+async function deletePhotosOn(userId: string | undefined, dates: string[]): Promise<number> {
+    if (!dates.length) return 0
+    const photos = await ProgressPhoto.find({ user: userId, kind: 'progress', date: { $in: dates } })
+    if (!photos.length) return 0
+    const cfg = cloudinaryConfig()
+    if (cfg) {
+        await Promise.allSettled(photos.map((p) => destroyImage(cfg, p.publicId)))
+    }
+    await ProgressPhoto.deleteMany({ _id: { $in: photos.map((p) => p._id) } })
+    return photos.length
+}
+
+/** DELETE /api/weight-logs/:id — remove a weigh-in and its photos. */
 export async function deleteWeightLog(req: AuthRequest, res: Response) {
     const log = await WeightLog.findOneAndDelete({ _id: req.params.id, user: req.userId })
     if (!log) {
         res.status(404).json({ message: 'Entry not found' })
         return
     }
-    res.json({ message: 'Deleted', data: log })
+    const photos = await deletePhotosOn(req.userId, [log.date])
+    res.json({ message: 'Deleted', data: { ...log.toObject(), photosDeleted: photos } })
+}
+
+/** POST /api/weight-logs/bulk-delete — remove several weigh-ins. */
+export async function bulkDeleteWeightLogs(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const doomed = await WeightLog.find({ user: req.userId, _id: { $in: ids } }, { date: 1 })
+    const { deletedCount } = await WeightLog.deleteMany({ user: req.userId, _id: { $in: ids } })
+    const photos = await deletePhotosOn(
+        req.userId,
+        doomed.map((l) => l.date)
+    )
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0, photosDeleted: photos } })
 }

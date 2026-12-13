@@ -320,7 +320,7 @@ export default function ExerciseSwapPicker({
                         <button
                             type="button"
                             onClick={openCreate}
-                            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-white px-3 text-sm font-semibold text-neutral-600 transition-colors hover:border-coral-300 hover:text-coral-600 active:bg-neutral-100"
+                            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#f4f4f4] bg-white px-3 text-sm font-semibold text-neutral-600 transition-colors hover:border-coral-300 hover:text-coral-600 active:bg-neutral-100"
                         >
                             <i className="fa-solid fa-plus text-[11px]" aria-hidden="true" />
                             <span className="min-w-0 truncate">

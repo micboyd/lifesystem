@@ -377,8 +377,8 @@ function Choices<T extends string | number>({
                         </span>
                         <span
                             className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] ${
-                                on ? 'bg-white text-neutral-900' : 'ring-[1.5px] ring-inset ring-neutral-300'
-                            }`}
+ on ? 'bg-white text-neutral-900' : 'ring-[1.5px] ring-inset ring-neutral-300'
+ }`}
                             aria-hidden="true"
                         >
                             {on && <i className="fa-solid fa-check" />}

@@ -287,7 +287,7 @@ export function DayPeek({ date, className = '' }: { date: string; className?: st
     const { year, month, day } = parseDateKey(date)
     const weekday = WEEKDAYS_LONG[new Date(year, month, day).getDay()]
     return (
-        <section aria-hidden="true" className={`flex-col gap-4 rounded-2xl bg-white p-4 ring-1 ring-neutral-900/[0.07] sm:p-5 ${className} md:hidden`}>
+        <section aria-hidden="true" className={`flex-col gap-4 rounded-2xl bg-white p-4 sm:p-5 ${className} md:hidden`}>
             <p className="text-lg font-semibold tracking-[-0.015em] text-neutral-900">
                 {weekday} {day} <span className="text-sm font-normal text-neutral-500">{MONTHS[month]}</span>
             </p>
@@ -363,8 +363,8 @@ export function HeroIconButton({
             onClick={onClick}
             disabled={disabled}
             className={`grid h-11 w-11 shrink-0 place-items-center transition-colors lg:h-10 lg:w-10 disabled:opacity-60 ${
-                primary ? 'bg-neutral-900 text-white hover:bg-black' : 'border border-neutral-300 bg-white text-neutral-900 hover:border-neutral-900'
-            }`}
+ primary ? 'bg-neutral-900 text-white hover:bg-black' : 'bg-[#f4f4f4] bg-white text-neutral-900 hover:bg-[#ebebeb]'
+ }`}
         >
             <i className={`${icon} text-xs`} aria-hidden="true" />
         </button>
@@ -427,8 +427,8 @@ export function ProgressRing({
     return (
         <div
             className={`relative grid shrink-0 place-items-center ${
-                soft ? 'h-16 w-16 sm:h-20 sm:w-20' : 'h-20 w-20 sm:h-24 sm:w-24'
-            }`}
+ soft ? 'h-16 w-16 sm:h-20 sm:w-20' : 'h-20 w-20 sm:h-24 sm:w-24'
+ }`}
         >
             <svg
                 viewBox="0 0 72 72"
@@ -453,14 +453,14 @@ export function ProgressRing({
                     strokeDasharray={c}
                     strokeDashoffset={c * (1 - pct)}
                     className={`transition-[stroke-dashoffset] duration-700 ease-out ${
-                        complete
-                            ? soft
-                                ? 'stroke-emerald-500'
-                                : 'stroke-emerald-400'
-                            : soft
-                              ? 'stroke-coral-500'
-                              : 'stroke-white'
-                    }`}
+ complete
+ ? soft
+ ? 'stroke-emerald-500'
+ : 'stroke-emerald-400'
+ : soft
+ ? 'stroke-coral-500'
+ : 'stroke-white'
+ }`}
                 />
             </svg>
             <div className="text-center leading-none">
@@ -481,8 +481,8 @@ export function ProgressRing({
                         </p>
                         <p
                             className={`mt-1 text-[11px] font-medium uppercase tracking-[0.06em] ${
-                                soft ? 'text-neutral-500' : 'text-white/50'
-                            }`}
+ soft ? 'text-neutral-500' : 'text-white/50'
+ }`}
                         >
                             {label}
                         </p>
@@ -495,25 +495,16 @@ export function ProgressRing({
 
 // ─── Day strip ────────────────────────────────────────────────────────────────
 
-/** The seven-day strip's frame. */
-export function DayStrip({ children, light = false }: { children: ReactNode; light?: boolean }) {
-    const soft = useSoftHero()
-    return (
-        <div
-            className={`grid grid-cols-7 gap-1.5 rounded-xl p-1.5 ${
-                light
-                    ? 'bg-neutral-100'
-                    : soft
-                      ? 'bg-white ring-1 ring-inset ring-neutral-900/[0.06]'
-                      : 'bg-white/[0.06]'
-            }`}
-        >
-            {children}
-        </div>
-    )
+/** The seven-day strip's frame: seven tiles, 4px apart. */
+export function DayStrip({ children }: { children: ReactNode; light?: boolean }) {
+    return <div className="grid grid-cols-7 gap-1">{children}</div>
 }
 
-/** One day in the hero's strip: weekday, date, a row of coloured dots and badges. */
+/**
+ * One day in the strip (AdminLife 3.0): a 78px tile with the weekday, the date
+ * and a 4px bar along the bottom split by what's planned. The chosen day is
+ * black; today has a black outline when it isn't the chosen one.
+ */
 export function DayPill({
     date,
     active,
@@ -521,80 +512,51 @@ export function DayPill({
     dots,
     allDone,
     alert = false,
-    light = false,
     onClick,
 }: {
     date: string
     active: boolean
     isToday: boolean
-    /** Background classes, one per dot. */
+    /** One segment per entry: Tailwind background classes or a #hex colour. */
     dots: string[]
     allDone: boolean
     alert?: boolean
-    /** For a strip on a white card rather than the hero. */
     light?: boolean
     onClick: () => void
 }) {
     const { year, month, day } = parseDateKey(date)
     const weekday = WEEKDAYS_LONG[new Date(year, month, day).getDay()]
-    // A soft hero is light enough to style its strip like one on a white card.
-    const soft = useSoftHero()
-    const onLight = light || soft
     return (
         <button
             type="button"
             onClick={onClick}
-            aria-label={`${weekday} ${day} ${MONTHS[month]}`}
+            aria-label={`${weekday} ${day} ${MONTHS[month]}${allDone ? ', all done' : ''}${alert ? ', needs a look' : ''}`}
             aria-current={active ? 'date' : undefined}
-            className={`relative flex flex-col items-center gap-1 rounded-xl py-2.5 transition-all ${
-                active
-                    ? soft
-                        ? 'bg-coral-50 text-neutral-900 ring-1 ring-inset ring-coral-200'
-                        : 'bg-white text-neutral-900'
-                    : onLight
-                      ? `text-neutral-700 ${soft ? 'hover:bg-neutral-50' : 'hover:bg-white/70'}`
-                      : 'text-white/80 hover:bg-white/10 hover:text-white'
+            className={`relative flex h-[78px] flex-col items-stretch px-1.5 pb-[7px] pt-2 text-left transition-colors ${
+                active ? 'bg-neutral-900 text-white' : `bg-[#f4f4f4] text-neutral-900 hover:bg-[#ededed] ${isToday ? 'shadow-[inset_0_0_0_1.5px_#111111]' : ''}`
             }`}
         >
-            <span
-                className={`text-[10px] font-semibold uppercase tracking-[0.04em] sm:text-[11px] sm:font-medium sm:tracking-[0.06em] ${
-                    active ? 'text-neutral-600' : onLight ? 'text-neutral-500' : 'text-white/50'
-                }`}
-            >
+            <span className={`text-[11px] font-medium ${active ? 'text-[#bdbdbd]' : 'text-neutral-600'}`}>
                 {weekday.slice(0, 3)}
+                {alert && !allDone && <span aria-hidden="true"> ·</span>}
             </span>
-            <span
-                className={`grid h-7 w-7 place-items-center rounded-full text-sm font-semibold nums sm:h-8 sm:w-8 sm:text-base ${
-                    isToday ? 'bg-coral-500 text-white' : ''
-                }`}
-            >
-                {day}
-            </span>
-            <span className="flex h-1.5 items-center gap-0.5">
-                {dots.map((cls, i) => (
-                    <span
-                        key={i}
-                        className={`h-1.5 w-1.5 rounded-full ${cls} ${active || onLight ? '' : 'ring-1 ring-white/20'}`}
-                    />
-                ))}
+            <span className="mt-0.5 text-[22px] font-light leading-none tracking-[-0.04em]">{day}</span>
+            <span className={`mt-auto flex h-1 gap-px ${active ? 'bg-[#444444]' : 'bg-[#e2e2e2]'}`}>
+                {dots.map((c, i) =>
+                    c.startsWith('#') ? (
+                        <span key={i} className="flex-1" style={{ background: c }} />
+                    ) : (
+                        <span key={i} className={`flex-1 ${c}`} />
+                    )
+                )}
             </span>
             {allDone && (
-                <span
-                    className={`absolute -right-0.5 -top-0.5 grid h-4 w-4 place-items-center rounded-full bg-emerald-500 text-white ring-2 ${
-                        light ? 'ring-neutral-100' : soft ? 'ring-white' : 'ring-neutral-900'
-                    }`}
-                    title="All done"
-                >
-                    <i className="fa-solid fa-check text-[8px]" aria-hidden="true" />
+                <span className="absolute right-1.5 top-2" title="All done">
+                    <svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16">
+                        <rect width="16" height="16" fill={active ? '#FFFFFF' : '#111111'} />
+                        <path d="m4 8.3 2.6 2.6L12 5.6" fill="none" stroke={active ? '#111111' : '#FFFFFF'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
                 </span>
-            )}
-            {alert && !allDone && (
-                <span
-                    className={`absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-400 ring-2 ${
-                        onLight ? 'ring-white' : 'ring-neutral-900'
-                    }`}
-                    title="Needs a look"
-                />
             )}
         </button>
     )
@@ -609,14 +571,14 @@ export function DayBadge({ date, isToday }: { date: string; isToday: boolean }) 
     return (
         <div
             className={`grid h-12 w-12 shrink-0 place-items-start leading-none ${
-                isToday ? 'text-coral-600' : 'text-neutral-900'
-            }`}
+ isToday ? 'text-coral-600' : 'text-neutral-900'
+ }`}
         >
             <div className="text-left">
                 <p
                     className={`text-[11px] font-medium uppercase tracking-[0.06em] ${
-                        isToday ? 'text-coral-600' : 'text-neutral-500'
-                    }`}
+ isToday ? 'text-coral-600' : 'text-neutral-500'
+ }`}
                 >
                     {weekday.slice(0, 3)}
                 </p>
@@ -648,10 +610,10 @@ export function DayCardShell({
         <section
             id={id}
             className={`relative scroll-mt-32 flex-col rounded-2xl bg-white ${
-                compact ? 'gap-3 p-4' : 'gap-4 p-4 sm:p-5'
-            } ${
-                isToday ? 'ring-2 ring-coral-400' : 'ring-1 ring-neutral-900/[0.07]'
-            } ${className}`}
+ compact ? 'gap-3 p-4' : 'gap-4 p-4 sm:p-5'
+ } ${
+ isToday ? 'ring-2 ring-coral-400' : ''
+ } ${className}`}
         >
             {children}
         </section>

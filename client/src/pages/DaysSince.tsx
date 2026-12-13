@@ -1,5 +1,5 @@
+import { BarButton, PageHero } from '../components/Blok'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import Container from '../components/Container'
 import { Card } from '../components/Card'
 import Input from '../components/Input'
@@ -8,7 +8,7 @@ import Button from '../components/Button'
 import Modal from '../components/Modal'
 import Drawer from '../components/Drawer'
 import Spinner from '../components/Spinner'
-import EmptyState from '../components/EmptyState'
+import ConfirmModal from '../components/ConfirmModal'
 import DatePicker, { type DatePickerValue } from '../components/DatePicker'
 import DropdownMenu from '../components/DropdownMenu'
 import Rating from '../components/Rating'
@@ -198,56 +198,43 @@ export default function DaysSince() {
         setCheckIns((prev) => [...prev.filter((c) => !(c.item === item._id && c.date === today)), saved])
     }
 
+    const [deleteTarget, setDeleteTarget] = useState<DaysSinceItem | null>(null)
+
     async function handleDelete(item: DaysSinceItem) {
-        if (!window.confirm(`Delete "${item.label}"?`)) return
         await deleteDaysSince(item._id)
         setItems((prev) => prev.filter((i) => i._id !== item._id))
     }
 
     return (
         <Container as="main" className="py-10">
-            <header className="mb-8 flex flex-wrap items-start gap-3 sm:items-center">
-                <Link
-                    to="/profile"
-                    className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-xl sm:ml-0 sm:h-9 sm:w-9 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
-                >
-                    <i className="fa-solid fa-arrow-left text-sm" aria-hidden="true" />
-                </Link>
-                <div className="min-w-0 flex-1 basis-60">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Days Since</h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        Count the days since you started something good — or stopped something bad.
-                    </p>
-                </div>
-                {items.length > 0 && (
-                    <Button icon="fa-solid fa-plus" onClick={openAdd}>
-                        New counter
-                    </Button>
-                )}
-            </header>
+            <PageHero
+                eyebrow={`${items.length} ${items.length === 1 ? 'counter' : 'counters'} · reset any time`}
+                title="Days since"
+                actions={items.length > 0 ? <BarButton solid onClick={openAdd}>New counter</BarButton> : undefined}
+            />
+            <div className="mt-4 sm:hidden">{items.length > 0 && <BarButton solid onClick={openAdd}>New counter</BarButton>}</div>
+            <div className="mt-6 sm:mt-8" />
 
             {loading ? (
                 <div className="grid place-items-center py-20">
                     <Spinner />
                 </div>
             ) : sorted.length === 0 ? (
-                <Card>
-                    <EmptyState
-                        icon="fa-solid fa-hourglass-half"
-                        title="No counters yet"
-                        description="Track a milestone like “Quit smoking” or “Started the gym” and watch the days add up."
-                        action={
-                            <Button icon="fa-solid fa-plus" onClick={openAdd}>
-                                Add your first counter
-                            </Button>
-                        }
-                    />
-                </Card>
+                <div className="bg-[#f4f4f4] px-5 py-8">
+                    <p className="font-medium">No counters yet</p>
+                    <p className="mt-1 max-w-[60ch] text-neutral-600">
+                        Track a milestone like “Quit smoking” or “Started the gym” and watch the days add up.
+                    </p>
+                    <div className="mt-4">
+                        <BarButton solid onClick={openAdd}>
+                            New counter
+                        </BarButton>
+                    </div>
+                </div>
             ) : (
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {sorted.map((item) => {
                         const days = daysBetween(item.startDate, today)
-                        const c = DAYS_SINCE_COLOR_CLASSES[item.color]
                         const celebrating = isMilestoneDay(days)
                         const progress = milestoneProgress(days)
                         const next = nextMilestone(days)
@@ -258,13 +245,8 @@ export default function DaysSince() {
                             <Card key={item._id} className="relative overflow-hidden">
                                 <div className="relative">
                                     <div className="flex items-start gap-3">
-                                        <span
-                                            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg ${c.tile} ${c.accent}`}
-                                        >
-                                            <i className={item.icon} aria-hidden="true" />
-                                        </span>
                                         <div className="min-w-0 flex-1 pt-0.5">
-                                            <p className="truncate font-bold tracking-tight text-neutral-900">
+                                            <p className="truncate text-[17px] font-medium text-neutral-900">
                                                 {item.label}
                                             </p>
                                             <p className="text-xs text-neutral-500">
@@ -277,7 +259,7 @@ export default function DaysSince() {
                                                 <button
                                                     type="button"
                                                     aria-label="Options"
-                                                    className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+                                                    className="-mr-2 -mt-2 grid h-11 w-11 place-items-center text-neutral-900 transition-colors hover:bg-[#ededed]"
                                                 >
                                                     <i className="fa-solid fa-ellipsis" aria-hidden="true" />
                                                 </button>
@@ -298,21 +280,21 @@ export default function DaysSince() {
                                                     label: 'Delete',
                                                     icon: 'fa-solid fa-trash-can',
                                                     danger: true,
-                                                    onClick: () => handleDelete(item),
+                                                    onClick: () => setDeleteTarget(item),
                                                 },
                                             ]}
                                         />
                                     </div>
 
                                     <div className="mt-5 flex flex-wrap items-baseline gap-2">
-                                        <span className={`text-5xl font-extrabold tracking-tight ${c.accent}`}>
+                                        <span className="text-[56px] font-light leading-[0.9] tracking-[-0.05em]">
                                             {days}
                                         </span>
-                                        <span className="text-sm font-semibold text-neutral-500">
+                                        <span className="text-[13px] text-neutral-600">
                                             {days === 1 ? 'day' : 'days'}
                                         </span>
                                         {celebrating && (
-                                            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-2.5 py-1 text-xs font-bold text-white">
+                                            <span className="ml-auto inline-flex items-center gap-1.5 bg-neutral-900 px-2.5 py-1 text-[12px] font-medium text-white">
                                                 <i className="fa-solid fa-trophy" aria-hidden="true" />
                                                 {milestoneLabel(days)}
                                             </span>
@@ -335,9 +317,9 @@ export default function DaysSince() {
                                     )}
 
                                     <div className="mt-4">
-                                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${c.track}`}>
+                                        <div className="h-1 w-full overflow-hidden bg-white">
                                             <div
-                                                className={`h-full rounded-full ${c.bar} transition-all duration-500`}
+                                                className="h-full bg-neutral-900 transition-all duration-500"
                                                 style={{ width: `${Math.max(progress * 100, 3)}%` }}
                                             />
                                         </div>
@@ -347,7 +329,7 @@ export default function DaysSince() {
                                         </p>
                                     </div>
 
-                                    <div className="mt-5 border-t border-neutral-100 pt-4">
+                                    <div className="mt-5 bg-white p-3">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
                                                 How tough was today?
@@ -381,8 +363,8 @@ export default function DaysSince() {
                                                                 : d
                                                         }
                                                         className={`h-3 flex-1 rounded-sm ${
-                                                            entry ? INTENSITY_CLASS[entry.intensity] : 'bg-neutral-100'
-                                                        }`}
+ entry ? INTENSITY_CLASS[entry.intensity] : 'bg-neutral-100'
+ }`}
                                                     />
                                                 )
                                             })}
@@ -566,6 +548,15 @@ export default function DaysSince() {
                     </ul>
                 )}
             </Drawer>
+            <ConfirmModal
+                open={!!deleteTarget}
+                title={`Delete “${deleteTarget?.label ?? ''}”?`}
+                message="Its run and past attempts go with it. This can’t be undone."
+                confirmLabel="Delete"
+                danger
+                onConfirm={() => deleteTarget && void handleDelete(deleteTarget)}
+                onClose={() => setDeleteTarget(null)}
+            />
         </Container>
     )
 }

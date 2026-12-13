@@ -77,8 +77,8 @@ export default function RoundCounter({
                         <span
                             key={i}
                             className={`h-2 flex-1 rounded-full transition-colors ${
-                                i < done ? 'bg-emerald-500' : 'bg-neutral-200'
-                            }`}
+ i < done ? 'bg-emerald-500' : 'bg-neutral-200'
+ }`}
                             style={{ minWidth: 10 }}
                         />
                     ))}
@@ -125,12 +125,12 @@ export default function RoundCounter({
                     <>
                         <span
                             className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full transition-colors ${
-                                isDone
-                                    ? 'bg-emerald-600 text-white'
-                                    : isNext
-                                      ? 'ring-2 ring-inset ring-neutral-900'
-                                      : 'ring-1 ring-inset ring-neutral-300'
-                            }`}
+ isDone
+ ? 'bg-emerald-600 text-white'
+ : isNext
+ ? 'ring-2 ring-inset ring-neutral-900'
+ : 'ring-1 ring-inset ring-neutral-300'
+ }`}
                             aria-hidden="true"
                         >
                             {isDone && <i className="fa-solid fa-check text-[10px]" />}

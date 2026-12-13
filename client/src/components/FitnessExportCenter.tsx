@@ -369,10 +369,10 @@ export default function FitnessExportCenter({ open, onClose }: { open: boolean; 
                                         <label
                                             key={d.key}
                                             className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors ${
-                                                on
-                                                    ? 'border-coral-200 bg-coral-50/50'
-                                                    : 'border-neutral-200 hover:bg-neutral-50'
-                                            }`}
+ on
+ ? 'border-coral-200 bg-coral-50/50'
+ : 'border-neutral-200 hover:bg-neutral-50'
+ }`}
                                         >
                                             <Checkbox
                                                 checked={on}
@@ -380,10 +380,10 @@ export default function FitnessExportCenter({ open, onClose }: { open: boolean; 
                                             />
                                             <span
                                                 className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${
-                                                    on
-                                                        ? 'bg-coral-100 text-coral-600'
-                                                        : 'bg-neutral-100 text-neutral-500'
-                                                }`}
+ on
+ ? 'bg-coral-100 text-coral-600'
+ : 'bg-neutral-100 text-neutral-500'
+ }`}
                                             >
                                                 <i className={`fa-solid ${d.icon}`} />
                                             </span>
@@ -394,10 +394,10 @@ export default function FitnessExportCenter({ open, onClose }: { open: boolean; 
                                                     </span>
                                                     <span
                                                         className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                                            empty
-                                                                ? 'bg-neutral-100 text-neutral-500'
-                                                                : 'bg-neutral-900 text-white'
-                                                        }`}
+ empty
+ ? 'bg-neutral-100 text-neutral-500'
+ : 'bg-neutral-900 text-white'
+ }`}
                                                     >
                                                         {counts[d.key]}
                                                     </span>

@@ -22,14 +22,9 @@ import DaysSince from './pages/DaysSince'
 import DaysUntil from './pages/DaysUntil'
 import Goals from './pages/Goals'
 import Timeline from './pages/Timeline'
-import Timebox from './pages/Timebox'
-import Cleaning from './pages/Cleaning'
 import Consistency from './pages/Consistency'
 import Walking from './pages/Walking'
 import WalkPlanner from './pages/WalkPlanner'
-import PrepPage from './pages/PrepPage'
-import PlanMenuPage from './pages/PlanMenuPage'
-import PlanBuilderPage from './pages/PlanBuilderPage'
 import PerfectDay from './pages/PerfectDay'
 import Notes from './pages/Notes'
 import Weather from './pages/Weather'
@@ -82,45 +77,10 @@ export default function App() {
                 }
             />
 
-            {/* Prep (Nutrition's days → shop → cook stepper) takes the whole screen too. */}
-            <Route
-                path="/nutrition/prep"
-                element={
-                    <ProtectedRoute>
-                        <PrepPage />
-                    </ProtectedRoute>
-                }
-            />
-            <Route path="/nutrition/thinking-ahead" element={<Navigate to="/nutrition/prep" replace />} />
-
-            {/* Building a new nutrition plan, step by step, full screen. */}
-            <Route
-                path="/nutrition/plans/new"
-                element={
-                    <ProtectedRoute>
-                        <PlanBuilderPage />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/nutrition/plans/:id/edit"
-                element={
-                    <ProtectedRoute>
-                        <PlanBuilderPage />
-                    </ProtectedRoute>
-                }
-            />
-
-            {/* A nutrition plan's meal week, full screen. */}
-            <Route
-                path="/nutrition/plans/:id/menu"
-                element={
-                    <ProtectedRoute>
-                        <PlanMenuPage />
-                    </ProtectedRoute>
-                }
-            />
+            {/* Prep and the full-screen plan pages are gone: old links land on the tabs. */}
+            <Route path="/nutrition/prep" element={<Navigate to="/nutrition?tab=shopping" replace />} />
+            <Route path="/nutrition/thinking-ahead" element={<Navigate to="/nutrition?tab=shopping" replace />} />
+            <Route path="/nutrition/plans/*" element={<Navigate to="/nutrition?tab=plans" replace />} />
 
             {/* Everything else requires a session and renders inside the shell. */}
             <Route
@@ -154,8 +114,7 @@ export default function App() {
                 <Route path="/weather" element={<Weather />} />
                 <Route path="/goals" element={<Goals />} />
                 <Route path="/timeline" element={<Timeline />} />
-                <Route path="/timebox" element={<Timebox />} />
-                <Route path="/cleaning" element={<Cleaning />} />
+                <Route path="/timebox" element={<Navigate to="/calendar?view=day" replace />} />
                 <Route path="/consistency" element={<Consistency />} />
                 <Route path="/walking" element={<Walking />} />
                 <Route path="/notes" element={<Notes />} />

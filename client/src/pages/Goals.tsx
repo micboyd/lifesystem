@@ -1,3 +1,4 @@
+import { BarButton, FigureStrip, PageHero } from '../components/Blok'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Container from '../components/Container'
 import { Card } from '../components/Card'
@@ -238,26 +239,27 @@ export default function Goals() {
 
     return (
         <Container as="main" className="py-10">
-            <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Habits &amp; goals</h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        What you do each day, and what it builds toward.
-                    </p>
-                </div>
-                <DropdownMenu
-                    align="right"
-                    trigger={<Button icon="fa-solid fa-plus">New</Button>}
-                    items={[
-                        {
-                            label: 'Habit',
-                            icon: 'fa-solid fa-repeat',
-                            onClick: () => setHabitEditor({ habit: null, presetGoalIds: [] }),
-                        },
-                        { label: 'Goal', icon: 'fa-solid fa-bullseye', onClick: () => setGoalEditor({ goal: null }) },
-                    ]}
-                />
-            </header>
+            {(() => {
+                const actions = (
+                    <>
+                        <BarButton onClick={() => setHabitEditor({ habit: null, presetGoalIds: [] })}>New habit</BarButton>
+                        <BarButton solid onClick={() => setGoalEditor({ goal: null })}>
+                            New goal
+                        </BarButton>
+                    </>
+                )
+                return (
+                    <>
+                        <PageHero
+                            eyebrow={`${activeGoals.length} active ${activeGoals.length === 1 ? 'goal' : 'goals'} · ${activeHabits.length} ${activeHabits.length === 1 ? 'habit' : 'habits'}`}
+                            title="Goals and habits"
+                            actions={actions}
+                        />
+                        <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>
+                        <div className="mb-6 sm:mb-8" />
+                    </>
+                )
+            })()}
 
             {loading ? (
                 <div className="grid place-items-center py-20">
@@ -266,10 +268,20 @@ export default function Goals() {
             ) : (
                 <>
                     {/* Today at a glance */}
-                    <div className="mb-6 grid grid-cols-3 gap-3">
-                        <Stat label="Today" value={`${doneToday}/${activeHabits.length}`} sub="habits done" />
-                        <Stat label="Streak" value={`${bestStreak}d`} sub="best running" />
-                        <Stat label="Goals" value={String(activeGoals.length)} sub="in progress" />
+                    <div className="mb-10">
+                        <FigureStrip
+                            cols={3}
+                            figures={[
+                                {
+                                    label: 'Today',
+                                    value: String(doneToday),
+                                    unit: `of ${activeHabits.length} habits`,
+                                    ...(activeHabits.length ? { pct: (doneToday / activeHabits.length) * 100, color: '#111111' } : {}),
+                                },
+                                { label: 'Best streak', value: String(bestStreak), unit: bestStreak === 1 ? 'day' : 'days', note: 'Running now' },
+                                { label: 'Goals', value: String(activeGoals.length), note: 'In progress' },
+                            ]}
+                        />
                     </div>
 
                     <Tabs tabs={[...TABS]} value={tab} onChange={(t) => setTab(t as Tab)} className="mb-6" />
@@ -370,15 +382,6 @@ export default function Goals() {
     )
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
-    return (
-        <Card hover={false} className="!p-4">
-            <SectionLabel>{label}</SectionLabel>
-            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-neutral-950">{value}</p>
-            <p className="text-xs text-neutral-500">{sub}</p>
-        </Card>
-    )
-}
 
 /** Finished goals and archived habits — out of the way, but recoverable. */
 function DoneTab({
@@ -406,13 +409,13 @@ function DoneTab({
             {goals.length > 0 && (
                 <section>
                     <SectionLabel className="mb-3">Goals</SectionLabel>
-                    <Card flush hover={false} className="divide-y divide-neutral-100">
+                    <Card flush hover={false} className="flex flex-col gap-1 !bg-transparent">
                         {goals.map((g) => (
-                            <div key={g._id} className="flex items-center gap-3 px-4 py-3 sm:px-6">
+                            <div key={g._id} className="flex min-h-[60px] items-center gap-3 bg-[#f4f4f4] px-4 py-2">
                                 <span
                                     className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
-                                        g.status === 'completed' ? 'bg-herb-50 text-herb' : 'bg-neutral-100 text-neutral-500'
-                                    }`}
+ g.status === 'completed' ? 'bg-herb-50 text-herb' : 'bg-neutral-100 text-neutral-500'
+ }`}
                                 >
                                     <i
                                         className={`fa-solid ${g.status === 'completed' ? 'fa-trophy' : 'fa-ban'}`}
@@ -434,9 +437,9 @@ function DoneTab({
             {habits.length > 0 && (
                 <section>
                     <SectionLabel className="mb-3">Archived habits</SectionLabel>
-                    <Card flush hover={false} className="divide-y divide-neutral-100">
+                    <Card flush hover={false} className="flex flex-col gap-1 !bg-transparent">
                         {habits.map((h) => (
-                            <div key={h._id} className="flex items-center gap-3 px-4 py-3 sm:px-6">
+                            <div key={h._id} className="flex min-h-[60px] items-center gap-3 bg-[#f4f4f4] px-4 py-2">
                                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-neutral-100 text-neutral-500">
                                     <i className={iconForHabit(h.name, h.icon)} aria-hidden="true" />
                                 </span>

@@ -1,42 +1,55 @@
 import { useCallback, useEffect, useState } from 'react'
 import ModuleLayout from '../components/ModuleLayout'
-import { BarButton, ModuleBar } from '../components/Blok'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import Spinner from '../components/Spinner'
 import NutritionPlanner from '../components/nutrition/NutritionPlanner'
-import { LARGE_QUERY, useMediaQuery } from '../components/planner/WeekPlannerUI'
 import MealLibrary from '../components/nutrition/MealLibrary'
-import NutritionStats from '../components/nutrition/NutritionStats'
 import PhasesTab from '../components/nutrition/PhasesTab'
+import ShoppingTab from '../components/nutrition/ShoppingTab'
 import { useShopping } from '../components/nutrition/ShoppingList'
 import { useAuth } from '../context/AuthContext'
 import { listMeals } from '../services/meals'
 import type { Meal } from '../types'
 
-const TABS = ['Planner', 'Prep', 'Library', 'Plans', 'Stats'] as const
+const TABS = ['Planner', 'Meals', 'Shopping list', 'Plans'] as const
 type Tab = (typeof TABS)[number]
-
-/** Prep isn't a tab: it opens full screen. */
-const PREP = '/nutrition/prep'
 
 const TAB_ICONS: Record<Tab, string> = {
     Planner: 'fa-solid fa-table-cells',
-    Prep: 'fa-solid fa-kitchen-set',
-    Library: 'fa-solid fa-book-open',
+    Meals: 'fa-solid fa-book-open',
+    'Shopping list': 'fa-solid fa-cart-shopping',
     Plans: 'fa-solid fa-file-lines',
-    Stats: 'fa-solid fa-chart-column',
 }
 
+/** `?tab=` names a tab on arrival (the old `phases` and `library` names still work). */
+function tabFrom(param: string | null): Tab {
+    switch (param) {
+        case 'plans':
+        case 'phases':
+            return 'Plans'
+        case 'meals':
+        case 'library':
+            return 'Meals'
+        case 'shopping':
+            return 'Shopping list'
+        default:
+            return 'Planner'
+    }
+}
 
+/**
+ * Nutrition, kept simple: plan your days, keep your meals (macros per meal),
+ * build a shopping list from what you're making, and a plan's daily targets to
+ * steer by.
+ */
 export default function Nutrition() {
     const { user } = useAuth()
-    const navigate = useNavigate()
 
     // `?tab=plans&plan=<id>` is how the Timeline page hands off a nutrition
     // plan to edit (the old `phases`/`phase` names still work). Read once on
     // arrival, then dropped from the URL.
     const [searchParams, setSearchParams] = useSearchParams()
-    const [tab, setTab] = useState<Tab>(() => (['plans', 'phases'].includes(searchParams.get('tab') ?? '') ? 'Plans' : 'Planner'))
+    const [tab, setTab] = useState<Tab>(() => tabFrom(searchParams.get('tab')))
     const [openPhaseId, setOpenPhaseId] = useState<string | null>(() => searchParams.get('plan') ?? searchParams.get('phase'))
     const clearOpenPhase = useCallback(() => setOpenPhaseId(null), [])
     useEffect(() => {
@@ -53,52 +66,27 @@ export default function Nutrition() {
 
     const shopping = useShopping()
 
-    const isLarge = useMediaQuery(LARGE_QUERY)
-    void isLarge
-
     return (
-        <>
-        <ModuleBar
-            title="Nutrition"
-            actions={
-                <BarButton solid arrow to={PREP}>
-                    Shopping list
-                </BarButton>
-            }
-        />
         <ModuleLayout
             asideLabel="Meals"
-            sectionsLabel="Nutrition sections"
-            sections={TABS.map((t) => ({ label: t, icon: TAB_ICONS[t], active: t === tab, onClick: () => (t === 'Prep' ? navigate(PREP) : setTab(t)) }))}
+            sectionsLabel="Nutrition"
+            sections={TABS.map((t) => ({ label: t, icon: TAB_ICONS[t], active: t === tab, onClick: () => setTab(t) }))}
         >
-        <main className="px-5 pb-24 pt-10 sm:px-10">
-            <div>
-
-                {loading && (tab === 'Planner' || tab === 'Library') ? (
+            <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
+                {loading && tab !== 'Plans' ? (
                     <div className="grid place-items-center py-16">
                         <Spinner />
                     </div>
                 ) : tab === 'Planner' ? (
-                    <NutritionPlanner
-                        meals={meals}
-                        settingsGoals={user?.settings?.macroGoals}
-                        onMealsChanged={reloadMeals}
-                    />
-                ) : tab === 'Library' ? (
-                    <MealLibrary
-                        meals={meals}
-                        onChanged={reloadMeals}
-                        onShop={shopping.add}
-                        settingsGoals={user?.settings?.macroGoals}
-                    />
-                ) : tab === 'Stats' ? (
-                    <NutritionStats settingsGoals={user?.settings?.macroGoals} />
+                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => setTab('Shopping list')} />
+                ) : tab === 'Meals' ? (
+                    <MealLibrary meals={meals} onChanged={reloadMeals} onShop={shopping.add} />
+                ) : tab === 'Shopping list' ? (
+                    <ShoppingTab meals={meals} list={shopping.list} onChange={shopping.setList} />
                 ) : (
-                    <PhasesTab openPhaseId={openPhaseId} onOpened={clearOpenPhase} onMealsChanged={reloadMeals} />
+                    <PhasesTab openPhaseId={openPhaseId} onOpened={clearOpenPhase} />
                 )}
-            </div>
-        </main>
+            </main>
         </ModuleLayout>
-        </>
     )
 }

@@ -1,3 +1,4 @@
+import { PageHero } from '../components/Blok'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Container from '../components/Container'
@@ -170,19 +171,11 @@ export default function PerfectDay() {
                 <i className="fa-solid fa-arrow-left text-[11px]" aria-hidden="true" />
                 Profile
             </Link>
-            <header className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
-                <div className="min-w-0">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">
-                        Perfect day
-                    </h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        Tick the non-negotiables. Only these count on Your day, on the days you choose.
-                    </p>
-                </div>
-                <Button onClick={save} disabled={saving || !groups}>
+            <div className="mb-6 sm:mb-8">
+                <PageHero phone eyebrow="The template Today is measured against" title="Perfect day" actions={<><Button onClick={save} disabled={saving || !groups}>
                     {saving ? 'Saving…' : 'Save'}
-                </Button>
-            </header>
+                </Button></>} />
+            </div>
 
             {msg && (
                 <div className="mb-6">
@@ -198,7 +191,7 @@ export default function PerfectDay() {
                         {groups.map((g) => (
                             <section key={g.title} className={`${PANEL} px-5 py-2 sm:px-6`}>
                                 <h2 className="pb-1 pt-4 text-[13px] font-medium text-neutral-600">{g.title}</h2>
-                                <ul className="divide-y divide-neutral-100">
+                                <ul className="divide-y divide-[#ededed]">
                                     {g.rows.map((r) => (
                                         <ItemRow key={r.key} row={r} days={daysOf(r.key)} onChange={(d) => setDaysOf(r.key, d)} />
                                     ))}
@@ -226,7 +219,7 @@ export default function PerfectDay() {
                         {foods.length === 0 ? (
                             <p className="mt-4 text-[14px] text-neutral-500">No meals or foods in your library yet.</p>
                         ) : (
-                            <ul className="mt-3 divide-y divide-neutral-100">
+                            <ul className="mt-3 divide-y divide-[#ededed]">
                                 {shownFoods.map((f) => {
                                     const n = normFood(f.name)
                                     const counts = !skip.has(n)

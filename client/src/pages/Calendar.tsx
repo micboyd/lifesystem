@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import {
     MONTHS,
     WEEKDAYS,
+    WEEKDAYS_LONG,
     PERIODS,
     daysInMonth,
     dateKey,
@@ -63,11 +64,13 @@ import DayMarkers from '../components/calendar/DayMarkers'
 import RemindersDaySection from '../components/reminders/RemindersDaySection'
 import { MonthSkeleton, YearSkeleton } from '../components/calendar/CalendarSkeleton'
 import { PAST_BLOCK } from '../lib/eventColors'
+import TimeboxDay from '../components/timebox/TimeboxDay'
 
-type CalendarView = 'Month' | 'Year'
-const VIEWS: CalendarView[] = ['Year', 'Month']
+type CalendarView = 'Month' | 'Year' | 'Day'
+const VIEWS: CalendarView[] = ['Year', 'Month', 'Day']
 
 function getRange(view: CalendarView, focusDate: string): { from: string; to: string } {
+    if (view === 'Day') return { from: focusDate, to: focusDate }
     if (view === 'Month') {
         const { year, month } = parseDateKey(focusDate)
         const last = new Date(year, month + 1, 0).getDate()
@@ -89,6 +92,7 @@ function daySpan(start: string, end: string): number {
 }
 
 function navigate(view: CalendarView, focusDate: string, delta: number): string {
+    if (view === 'Day') return addDays(focusDate, delta)
     if (view === 'Month') return addMonths(focusDate, delta)
     // Year
     const { year, month, day } = parseDateKey(focusDate)
@@ -96,12 +100,20 @@ function navigate(view: CalendarView, focusDate: string, delta: number): string 
 }
 
 function getTitle(view: CalendarView, focusDate: string): string {
+    if (view === 'Day') return formatDateLong(focusDate)
     return view === 'Year' ? focusDate.slice(0, 4) : formatMonthYear(focusDate)
 }
 
 /** "This week", "Next month", "Last year", "In 3 months", "2 years ago" — the focused period against today. */
 function relativeLabel(view: CalendarView, focusDate: string): string {
     const tk = todayKey()
+    if (view === 'Day') {
+        if (focusDate === tk) return 'Today'
+        if (focusDate === addDays(tk, 1)) return 'Tomorrow'
+        if (focusDate === addDays(tk, -1)) return 'Yesterday'
+        const d = parseDateKey(focusDate)
+        return `${WEEKDAYS_LONG[new Date(d.year, d.month, d.day).getDay()]} ${d.day} ${MONTHS[d.month]}`
+    }
     const f = parseDateKey(focusDate)
     const t = parseDateKey(tk)
     const diff = view === 'Month' ? (f.year - t.year) * 12 + (f.month - t.month) : f.year - t.year
@@ -127,12 +139,16 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
     const { user } = useAuth()
     const { byId: calendarsById, setVisible } = useCalendars()
     const { types: hiddenTypes, rows: hiddenRows } = useCalendarFilters()
-    // ?date=YYYY-MM-DD (from the dashboard's "Open day") opens that day's month.
+    // ?date=YYYY-MM-DD (from the dashboard's "Open day") opens that day's month;
+    // ?view=day opens the day itself (today when no date is given).
     const [searchParams] = useSearchParams()
     const dateParam = embedded ? null : searchParams.get('date')
     const linkedDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null
-    const [view, setView] = useState<CalendarView>(linkedDate ? 'Month' : 'Year')
+    const dayLink = !embedded && searchParams.get('view') === 'day'
+    const [view, setView] = useState<CalendarView>(dayLink ? 'Day' : linkedDate ? 'Month' : 'Year')
     const [showPastMonths, setShowPastMonths] = useState(false)
+    // Where the Day view's back link returns to: the view the day was opened from.
+    const [backView, setBackView] = useState<Exclude<CalendarView, 'Day'>>('Month')
     const [focusDate, setFocusDate] = useState(linkedDate ?? todayKey())
     const [events, setEvents] = useState<Event[]>([])
     const [statuses, setStatuses] = useState<DayStatus[]>([])
@@ -609,19 +625,11 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
         [setVisible]
     )
 
-    /**
-     * A day number in the year view opens that month; in the month view, where
-     * the day is already in front of you, it starts a new event on it.
-     */
+    /** A day number, in the year or month view, opens that day's timebox. */
     const openDay = (date: string) => {
-        if (view === 'Month') {
-            setEditingEvent(null)
-            setEditorOpen(true)
-            setDefaultSlot({ date, part: 'morning' })
-            return
-        }
+        if (view !== 'Day') setBackView(view)
         setFocusDate(date)
-        setView('Month')
+        setView('Day')
     }
 
     const sharedProps = {
@@ -684,6 +692,16 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
             {/* Header: where you are, how to move, and the view. */}
             <div className="flex flex-wrap items-end gap-x-8 gap-y-4 border-b border-hairline px-5 pb-7 pt-8 sm:px-10">
                 <div className="min-w-0">
+                    {view === 'Day' && (
+                        <button
+                            type="button"
+                            onClick={() => setView(backView)}
+                            className="mb-3 inline-flex items-center gap-2 text-[13px] font-medium text-neutral-600 transition-colors hover:text-neutral-950"
+                        >
+                            <i className="fa-solid fa-arrow-left text-[11px]" aria-hidden="true" />
+                            Back to {backView === 'Month' ? formatMonthYear(focusDate) : focusDate.slice(0, 4)}
+                        </button>
+                    )}
                     <Eyebrow>{eyebrow}</Eyebrow>
                     <div className="mt-2 flex items-center gap-5">
                         <h1 className="text-[36px] font-normal leading-[1.1] tracking-[-0.03em] sm:text-[48px]">
@@ -755,13 +773,23 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                     </div>
                 )}
 
+                {view === 'Day' && (
+                    <div className="bg-white px-5 py-6 sm:mt-4 sm:px-8 sm:py-8">
+                        <TimeboxDay
+                            date={focusDate}
+                            events={visibleEvents}
+                            onOpenEvent={(event) => setDetailEvent(event)}
+                        />
+                    </div>
+                )}
+
                 {view === 'Year' && loading && visibleMonths.length > 0 && (
                     <YearSkeleton months={visibleMonths.length} />
                 )}
                 {view === 'Year' && (!loading || visibleMonths.length === 0) && (
                     <div className="flex flex-col gap-6 pt-6">
                         {visibleMonths.length === 0 ? (
-                            <div className="rounded-xl border border-dashed border-neutral-200 bg-white p-10 text-center">
+                            <div className="rounded-xl bg-[#f4f4f4] bg-white p-10 text-center">
                                 <p className="text-sm text-neutral-500">
                                     No upcoming months in {yearNum}.
                                 </p>
@@ -1466,7 +1494,7 @@ function MonthBlock({
 
                         {/* Add-row */}
                         {totalsOn && (
-                            <tr className="border-t border-neutral-100">
+                            <tr className="">
                                 <td
                                     colSpan={colSpan}
                                     className="sticky left-0 bg-white px-3 py-3"

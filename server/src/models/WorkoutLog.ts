@@ -1,6 +1,10 @@
 import { Schema, model, Document, Types } from 'mongoose'
 import { SESSION_PHASES, type SessionPhase } from '../lib/phases'
 
+/** How a session felt, from the wrap-up's five buttons. */
+export const WORKOUT_FEELS = ['easy', 'good', 'hard', 'max', 'bad'] as const
+export type WorkoutFeel = (typeof WORKOUT_FEELS)[number]
+
 /** One performed set inside a logged exercise: weight lifted (kg) and reps done. */
 export interface ILoggedSet {
     weight?: number
@@ -47,6 +51,8 @@ export interface IWorkoutLog extends Document {
     /** Actual minutes spent, if recorded. */
     durationMin?: number
     notes?: string
+    /** How the session felt, picked on the wrap-up. */
+    feel?: WorkoutFeel
     createdAt: Date
     updatedAt: Date
 }
@@ -84,6 +90,7 @@ const workoutLogSchema = new Schema<IWorkoutLog>(
         exercises: { type: [workoutLogExerciseSchema], default: [] },
         durationMin: { type: Number, min: 0 },
         notes: { type: String, trim: true },
+        feel: { type: String, enum: WORKOUT_FEELS },
     },
     { timestamps: true }
 )

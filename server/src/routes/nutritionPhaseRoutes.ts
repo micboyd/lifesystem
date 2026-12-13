@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+    bulkDeleteNutritionPhases,
     listNutritionPhases,
     createNutritionPhase,
     updateNutritionPhase,
@@ -21,6 +22,7 @@ router.post('/', createNutritionPhase)
 router.post('/import', importNutritionPhases)
 router.get('/import/last', lastImport)
 router.delete('/import/last', undoImport)
+router.post('/bulk-delete', bulkDeleteNutritionPhases)
 router.put('/:id', updateNutritionPhase)
 router.post('/:id/adjustments', addNutritionPhaseAdjustment)
 router.put('/:id/menu', saveMenu)

@@ -1,8 +1,9 @@
 import { Response } from 'express'
 import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import { dateRangeFilter } from '../lib/dateRange'
-import WorkoutLog, { IWorkoutLogExercise, ILoggedSet } from '../models/WorkoutLog'
+import WorkoutLog, { IWorkoutLogExercise, ILoggedSet, WORKOUT_FEELS } from '../models/WorkoutLog'
 import Workout from '../models/Workout'
 import Exercise from '../models/Exercise'
 import { flattenPhases, type Phased } from '../lib/phases'
@@ -266,6 +267,7 @@ export async function createLog(req: AuthRequest, res: Response) {
         ),
         durationMin: toDuration(b.durationMin),
         notes: typeof b.notes === 'string' ? b.notes.trim() || undefined : undefined,
+        feel: (WORKOUT_FEELS as readonly string[]).includes(b.feel) ? b.feel : undefined,
     })
     res.status(201).json({ message: 'Created', data: log })
 }
@@ -278,6 +280,8 @@ export async function updateLog(req: AuthRequest, res: Response) {
     if (isValidDate(b.date)) fields.date = b.date
     if (b.durationMin !== undefined) fields.durationMin = toDuration(b.durationMin)
     if (typeof b.notes === 'string') fields.notes = b.notes.trim() || undefined
+    if (b.feel === null || b.feel === '') fields.feel = undefined
+    else if ((WORKOUT_FEELS as readonly string[]).includes(b.feel)) fields.feel = b.feel
 
     if (Array.isArray(b.loggedSets)) {
         const existing = await WorkoutLog.findOne({
@@ -356,4 +360,15 @@ export async function deleteLog(req: AuthRequest, res: Response) {
         return
     }
     res.json({ message: 'Deleted', data: log })
+}
+
+/** POST /api/workout-logs/bulk-delete — remove several logged workouts. */
+export async function bulkDeleteLogs(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await WorkoutLog.deleteMany({ user: req.userId, _id: { $in: ids } })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

@@ -1,6 +1,7 @@
 import { Response } from 'express'
 import { Model, FilterQuery, Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import TrainingPlan, { IPlanItem, IPlanWarning, PlanRole } from '../models/TrainingPlan'
 import FitnessPlanEntry, {
     FITNESS_PLAN_KINDS,
@@ -983,31 +984,68 @@ export async function deletePlan(req: AuthRequest, res: Response) {
         return
     }
     const flag = (v: unknown) => v === '1' || v === 'true'
-    const keepCompleted = flag(req.query.keepCompleted)
-    const removeLibrary = flag(req.query.removeLibrary)
+    const done = await clearDeletedPlan(req.userId!, plan, flag(req.query.keepCompleted), flag(req.query.removeLibrary))
 
+    res.json({
+        message: `Deleted “${plan.name}”`,
+        data: plan,
+        removedEntries: done.removedEntries,
+        keptEntries: done.keptEntries,
+        ...(done.library ? { removedLibrary: done.library.removed, keptLibrary: done.library.skipped } : {}),
+    })
+}
+
+/**
+ * What goes with a plan once its document is deleted: the planner entries it
+ * placed (bar completed ones, when kept) and, when asked, the library items it
+ * created. Shared by the single and bulk deletes.
+ */
+async function clearDeletedPlan(
+    userId: string,
+    plan: Parameters<typeof removePlanLibrary>[1],
+    keepCompleted: boolean,
+    removeLibrary: boolean
+) {
     let kept: Types.ObjectId[] = []
     if (keepCompleted) {
-        const placed = await FitnessPlanEntry.find({ user: req.userId, plan: plan._id })
+        const placed = await FitnessPlanEntry.find({ user: userId, plan: plan._id })
             .select('kind date workout session')
             .lean()
-        kept = await completedEntryIds(req.userId!, placed)
+        kept = await completedEntryIds(userId, placed)
         if (kept.length > 0)
             await FitnessPlanEntry.updateMany({ _id: { $in: kept } }, { $set: { plan: null } })
     }
 
     // Kept entries no longer carry the plan's stamp, so this leaves them be.
-    const { deletedCount } = await FitnessPlanEntry.deleteMany({ user: req.userId, plan: plan._id })
+    const { deletedCount } = await FitnessPlanEntry.deleteMany({ user: userId, plan: plan._id })
 
-    const library = removeLibrary ? await removePlanLibrary(req.userId!, plan, kept) : null
+    const library = removeLibrary ? await removePlanLibrary(userId, plan, kept) : null
+    return { removedEntries: deletedCount ?? 0, keptEntries: kept.length, library }
+}
 
-    res.json({
-        message: `Deleted “${plan.name}”`,
-        data: plan,
-        removedEntries: deletedCount ?? 0,
-        keptEntries: kept.length,
-        ...(library ? { removedLibrary: library.removed, keptLibrary: library.skipped } : {}),
-    })
+/**
+ * POST /api/plans/bulk-delete — body `{ ids, keepCompleted?, removeLibrary? }`.
+ * Each plan goes as a single delete would; completed planner entries are kept
+ * unless `keepCompleted` is false.
+ */
+export async function bulkDeletePlans(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const keepCompleted = req.body.keepCompleted !== false
+    const removeLibrary = req.body.removeLibrary === true
+    const plans = await TrainingPlan.find({ user: req.userId, _id: { $in: ids } })
+    let removedEntries = 0
+    let keptEntries = 0
+    for (const plan of plans) {
+        await plan.deleteOne()
+        const done = await clearDeletedPlan(req.userId!, plan, keepCompleted, removeLibrary)
+        removedEntries += done.removedEntries
+        keptEntries += done.keptEntries
+    }
+    res.json({ message: 'Deleted', data: { deleted: plans.length, removedEntries, keptEntries } })
 }
 
 // ─── Apply ──────────────────────────────────────────────────────────────────────

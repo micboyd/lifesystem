@@ -72,8 +72,8 @@ export default function BirthdaysWidget({ date }: { date: string }) {
                         <li key={birthday._id} className={DASH.row}>
                             <span
                                 className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-sm ${
-                                    days === 0 ? 'bg-coral-50 text-coral-600' : 'bg-neutral-100 text-neutral-500'
-                                }`}
+ days === 0 ? 'bg-coral-50 text-coral-600' : 'bg-neutral-100 text-neutral-500'
+ }`}
                             >
                                 <i className="fa-solid fa-cake-candles" aria-hidden="true" />
                             </span>

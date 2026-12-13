@@ -30,11 +30,10 @@ export function Card({
     flush = false,
     hover = true,
 }: CardRootProps) {
-    // Open and editorial: no box. A hairline above marks where a section starts,
-    // and the content sits straight on the page. `flush` drops the top padding for
-    // sections that bring their own rows; `hover` is kept for the API only.
+    // AdminLife 3.0: no rules. A section is a pale grey panel; `flush` drops the
+    // padding for sections that bring their own rows; `hover` is kept for the API only.
     void hover
-    const base = `border-t border-hairline ${flush ? '' : 'pt-5 sm:pt-6'}`
+    const base = `bg-[#f7f7f7] ${flush ? '' : 'p-5 sm:p-6'}`
     return <Tag className={`${base} ${className}`}>{children}</Tag>
 }
 
@@ -44,7 +43,7 @@ export function CardHeader({ children, className = '' }: CardProps) {
 
 export function CardTitle({ children, className = '' }: CardProps) {
     return (
-        <h3 className={`text-xl font-medium tracking-[-0.02em] text-neutral-900 ${className}`}>
+        <h3 className={`text-[17px] font-medium text-neutral-900 sm:text-[19px] ${className}`}>
             {children}
         </h3>
     )
@@ -66,10 +65,9 @@ export function CardAction({ to, state, children, className = '' }: CardActionPr
         <Link
             to={to}
             state={state}
-            className={`inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-neutral-500 transition-colors hover:text-neutral-900 ${className}`}
+            className={`label-caps inline-flex h-11 shrink-0 items-center gap-1.5 text-[11px] text-neutral-900 transition-colors hover:text-black ${className}`}
         >
-            {children}
-            <i className="fa-solid fa-arrow-right text-xs" aria-hidden="true" />
+            {children} ›
         </Link>
     )
 }
@@ -79,5 +77,5 @@ export function CardBody({ children, className = '' }: CardProps) {
 }
 
 export function CardFooter({ children, className = '' }: CardProps) {
-    return <div className={`mt-6 pt-4 border-t border-neutral-100 ${className}`}>{children}</div>
+    return <div className={`mt-6 ${className}`}>{children}</div>
 }

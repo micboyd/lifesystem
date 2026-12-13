@@ -24,19 +24,7 @@ interface ToastProps {
  * badge and the draining rail, which is enough to tell success from failure at a
  * glance without staining the whole surface.
  */
-const variantClasses: Record<ToastVariant, { badge: string; rail: string }> = {
-    info: { badge: 'bg-neutral-900 text-neutral-50', rail: 'bg-neutral-400' },
-    success: { badge: 'bg-neutral-900 text-neutral-50', rail: 'bg-success' },
-    warning: { badge: 'bg-warning-bg text-warning', rail: 'bg-marigold' },
-    danger: { badge: 'bg-danger-bg text-danger', rail: 'bg-danger' },
-}
 
-const variantIcons: Record<ToastVariant, string> = {
-    info: 'fa-solid fa-circle-info',
-    success: 'fa-solid fa-check',
-    warning: 'fa-solid fa-triangle-exclamation',
-    danger: 'fa-solid fa-xmark',
-}
 
 /**
  * A floating, self-dismissing message. Distinct from `Alert`, which is the
@@ -55,23 +43,15 @@ export default function Toast({
     icon,
     className = '',
 }: ToastProps) {
-    const iconClass = icon === undefined ? variantIcons[variant] : icon
-    const { badge, rail } = variantClasses[variant]
+    void icon
 
     return (
         <div
             role={variant === 'danger' ? 'alert' : 'status'}
-            className={`toast-enter relative flex items-center gap-3 overflow-hidden rounded-2xl bg-white py-3 pl-3.5 pr-2.5 shadow-xl ring-1 ring-neutral-900/[0.06] ${className}`}
+            className={`toast-enter relative flex min-h-[52px] items-center gap-3 overflow-hidden bg-neutral-900 py-2.5 pl-4 pr-1.5 text-white ${variant === 'danger' ? 'shadow-[inset_4px_0_0_#c4939a]' : ''} ${className}`}
         >
-            {iconClass && (
-                <span
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-xs ${badge}`}
-                >
-                    <i className={iconClass} aria-hidden="true" />
-                </span>
-            )}
 
-            <div className="min-w-0 flex-1 text-sm leading-snug text-neutral-900">
+            <div className="min-w-0 flex-1 text-[15px] leading-snug text-white">
                 {children}
             </div>
 
@@ -80,7 +60,7 @@ export default function Toast({
                     type="button"
                     onClick={onClose}
                     aria-label="Dismiss"
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] text-neutral-500 sm:h-7 sm:w-7 transition-colors duration-150 hover:bg-neutral-100 hover:text-neutral-900"
+                    className="grid h-11 w-11 shrink-0 place-items-center text-[#bdbdbd] transition-colors duration-150 hover:bg-white/10 hover:text-white"
                 >
                     <i className="fa-solid fa-xmark text-sm" aria-hidden="true" />
                 </button>
@@ -91,7 +71,7 @@ export default function Toast({
             {!!duration && (
                 <span
                     aria-hidden="true"
-                    className={`toast-drain absolute inset-x-0 bottom-0 h-0.5 ${rail}`}
+                    className="toast-drain absolute inset-x-0 bottom-0 h-0.5 bg-white/40"
                     style={{ animationDuration: `${duration}ms` }}
                 />
             )}

@@ -1,5 +1,5 @@
 import DropdownMenu, { type MenuEntry } from '../DropdownMenu'
-import { iconForHabit } from '../../lib/habitIcons'
+
 import { streakFor } from '../../lib/habitSystem'
 import { MoreTrigger } from './ui'
 import type { HabitDef } from '../../types'
@@ -26,28 +26,41 @@ export default function HabitRow({ habit, done, days, today, busy, onToggle, men
     const streak = streakFor(done, today)
 
     return (
-        <div className="flex items-center gap-3 py-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-neutral-100 text-neutral-500">
-                <i className={iconForHabit(habit.name, habit.icon)} aria-hidden="true" />
-            </span>
+        <div className="flex min-h-[60px] items-center gap-3 bg-white py-2 pl-3 pr-2">
+            <button
+                type="button"
+                onClick={onToggle}
+                disabled={busy}
+                aria-pressed={doneToday}
+                aria-label={doneToday ? `Untick ${habit.name}` : `Tick ${habit.name} for today`}
+                className="grid h-11 w-11 shrink-0 place-items-center disabled:opacity-50"
+            >
+                <span
+                    className={`grid h-[22px] w-[22px] place-items-center transition-colors ${
+ doneToday ? 'bg-neutral-900 text-white' : 'bg-white text-transparent shadow-[inset_0_0_0_1.5px_#9e9e9e] hover:shadow-[inset_0_0_0_1.5px_#111111]'
+ }`}
+                >
+                    <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
+                </span>
+            </button>
 
             <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-neutral-900">{habit.name}</p>
+                <p className={`truncate font-medium ${doneToday ? 'text-neutral-600 line-through decoration-neutral-400' : 'text-neutral-900'}`}>{habit.name}</p>
                 <div className="mt-1.5 flex items-center gap-3">
                     <div className="flex gap-1" aria-label="Last 14 days">
                         {days.map((d, i) => (
                             <span
                                 key={d}
                                 title={d}
-                                className={`h-2 w-2 rounded-full ${
-                                    done?.has(d) ? 'bg-neutral-900' : 'bg-neutral-200'
-                                } ${i < days.length - 7 ? 'hidden sm:block' : ''}`}
+                                className={`h-2 w-2 ${
+ done?.has(d) ? 'bg-neutral-900' : 'bg-[#e2e2e2]'
+ } ${i < days.length - 7 ? 'hidden sm:block' : ''}`}
                             />
                         ))}
                     </div>
                     {streak > 0 && (
-                        <span className="text-xs font-semibold tabular-nums text-neutral-500">
-                            {streak}d streak
+                        <span className="text-[12px] tabular-nums text-neutral-600">
+                            {streak}-day streak
                         </span>
                     )}
                 </div>
@@ -55,20 +68,6 @@ export default function HabitRow({ habit, done, days, today, busy, onToggle, men
 
             <DropdownMenu align="right" trigger={<MoreTrigger label={`${habit.name} options`} />} items={menu} />
 
-            <button
-                type="button"
-                onClick={onToggle}
-                disabled={busy}
-                aria-pressed={doneToday}
-                aria-label={doneToday ? `Untick ${habit.name}` : `Tick ${habit.name} for today`}
-                className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors disabled:opacity-50 ${
-                    doneToday
-                        ? 'bg-neutral-900 text-white'
-                        : 'text-transparent ring-2 ring-inset ring-neutral-200 hover:text-neutral-300 hover:ring-neutral-300'
-                }`}
-            >
-                <i className="fa-solid fa-check text-sm" aria-hidden="true" />
-            </button>
         </div>
     )
 }

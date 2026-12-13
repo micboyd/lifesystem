@@ -50,13 +50,13 @@ const ACTION: Record<StepKind, { to: string; label: string }> = {
     habit: { to: '/goals', label: 'Tick it off' },
 }
 
-function minutesNow(): number {
+export function minutesNow(): number {
     const d = new Date()
     return d.getHours() * 60 + d.getMinutes()
 }
 
 /** The minute, kept current so "now" and "next" move through the day by themselves. */
-function useMinutes(): number {
+export function useMinutes(): number {
     const [now, setNow] = useState(minutesNow)
     useEffect(() => {
         const id = window.setInterval(() => setNow(minutesNow()), 60_000)
@@ -74,7 +74,7 @@ interface DayRecords {
 }
 
 /** The day's training, what's been logged, and the habits. */
-function useDayRecords(date: string) {
+export function useDayRecords(date: string) {
     // Refetched when habits change elsewhere — keeping what's shown meanwhile, so a tick doesn't flash.
     const habitsVersion = useDataVersion('habits')
     // Bumped when a finished run is linked from Garmin and ticks a session off.
@@ -574,8 +574,8 @@ function StepRow({
             <div className="min-w-0">
                 <p
                     className={`truncate text-sm font-medium ${
-                        quiet ? 'text-neutral-500 line-through decoration-neutral-300' : 'text-neutral-900'
-                    }`}
+ quiet ? 'text-neutral-500 line-through decoration-neutral-300' : 'text-neutral-900'
+ }`}
                 >
                     {step.title}
                 </p>

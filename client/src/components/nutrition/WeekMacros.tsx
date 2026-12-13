@@ -40,17 +40,17 @@ export function WeekMacrosButton({ open, onToggle }: { open: boolean; onToggle: 
  * against its target, over a bar, with the average day and what's been eaten
  * so far under it. Empty days count at their target (lib/dayTotals).
  */
-export function WeekMacrosPanel({ week }: { week: WeekMacros | null }) {
+export function WeekMacrosPanel({ week, bare = false }: { week: WeekMacros | null; /** No frame: it's already inside a panel. */ bare?: boolean }) {
     if (!week) {
         return (
-            <p className="rounded-xl border border-neutral-200 px-4 py-3 text-sm text-neutral-500">
+            <p className={`text-sm text-neutral-500 ${bare ? '' : 'rounded-xl border border-neutral-200 px-4 py-3'}`}>
                 Nothing planned or eaten this week yet.
             </p>
         )
     }
 
     return (
-        <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
+        <div className={`flex flex-col gap-3 ${bare ? '' : 'rounded-xl border border-neutral-200 p-4'}`}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-x-6">
                 {ROWS.map(({ key, label, unit }) => {
                     const track = week.onTrack[key]
@@ -61,9 +61,9 @@ export function WeekMacrosPanel({ week }: { week: WeekMacros | null }) {
                     const pct = target ? Math.min(100, (track / target) * 100) : 0
                     return (
                         <div key={key} className="flex min-w-0 flex-col gap-1.5">
-                            <div className="flex items-baseline justify-between gap-2">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                                 <span className="text-sm font-medium text-neutral-800">{label}</span>
-                                <span className="min-w-0 truncate text-xs text-neutral-500">
+                                <span className="min-w-0 text-xs text-neutral-500">
                                     on track to{' '}
                                     <span
                                         className={`tabular-nums font-semibold ${gap > 0 && !near ? 'text-amber-700' : 'text-neutral-900'}`}
@@ -88,7 +88,7 @@ export function WeekMacrosPanel({ week }: { week: WeekMacros | null }) {
                                 </div>
                             ) : null}
                             <div className="flex items-baseline justify-between gap-2 text-xs text-neutral-500">
-                                <span className="min-w-0 truncate">
+                                <span className="min-w-0">
                                     avg <span className="tabular-nums text-neutral-700">{num(week.average[key], unit)}</span>
                                     {avgTarget ? <span className="tabular-nums"> / {num(avgTarget, unit)}</span> : null} a day
                                     {' · '}
@@ -108,7 +108,7 @@ export function WeekMacrosPanel({ week }: { week: WeekMacros | null }) {
                 })}
             </div>
             {week.emptyDays > 0 && (
-                <p className="border-t border-neutral-100 pt-3 text-xs text-neutral-500">
+                <p className=" pt-3 text-xs text-neutral-500">
                     {week.emptyDays} day{week.emptyDays === 1 ? '' : 's'} with nothing in, counted at target.
                 </p>
             )}

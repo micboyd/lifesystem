@@ -234,12 +234,12 @@ function LiftRow({ lift }: { lift: LiftTrend }) {
                 {judged && lift.changePct !== null && (
                     <span
                         className={`text-xs ${
-                            lift.status === 'improving'
-                                ? 'text-emerald-600'
-                                : lift.status === 'declining'
-                                  ? 'text-red-600'
-                                  : 'text-neutral-500'
-                        }`}
+ lift.status === 'improving'
+ ? 'text-emerald-600'
+ : lift.status === 'declining'
+ ? 'text-red-600'
+ : 'text-neutral-500'
+ }`}
                     >
                         {signedPct(lift.changePct)}
                     </span>

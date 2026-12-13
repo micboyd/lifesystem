@@ -8,7 +8,7 @@ import type { Coord, LatLng } from './routeGeo'
  * keeps its own daily count (see routeUsage) well under that.
  */
 
-const BASE = 'https://api.openrouteservice.org/v2/directions/foot-walking/geojson'
+const BASE = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson'
 const TIMEOUT_MS = 12_000
 
 export type RouteErrorCode = 'quota' | 'down' | 'no_route' | 'config'
@@ -69,6 +69,17 @@ export function readOrsResponse(body: unknown): OrsRoute {
     }
 }
 
+/** 403 is either a used-up quota or a key the service won't accept; the body says which. */
+async function refusal(res: Response, what: string): Promise<RouteError | null> {
+    if (res.status === 429) return new RouteError('quota', `The ${what} quota is used up for now.`)
+    if (res.status !== 403) return null
+    const body = (await res.clone().json().catch(() => null)) as { error?: unknown } | null
+    const text = typeof body?.error === 'string' ? body.error : ''
+    if (/disallowed|api key|unauthori[sz]ed/i.test(text))
+        return new RouteError('config', `The ${what} rejected the API key. Check ORS_API_KEY on account.heigit.org.`)
+    return new RouteError('quota', `The ${what} quota is used up for now.`)
+}
+
 async function post(body: object, fetcher: Fetcher): Promise<OrsRoute> {
     const key = process.env.ORS_API_KEY
     if (!key) throw new RouteError('config', 'Route generation is not set up: ORS_API_KEY is missing.')
@@ -89,9 +100,9 @@ async function post(body: object, fetcher: Fetcher): Promise<OrsRoute> {
     }
     if (res.ok) return readOrsResponse(await res.json())
 
-    // 403 is the daily quota, 429 the per-minute one.
-    if (res.status === 403 || res.status === 429)
-        throw new RouteError('quota', 'The routing service quota is used up for now.')
+    // 403 is the daily quota (or a rejected key), 429 the per-minute one.
+    const refused = await refusal(res, 'routing service')
+    if (refused) throw refused
     // 2009 route not found, 2010 point not found, 2004 limits exceeded — all mean
     // "nothing walkable here", whatever status they arrive with.
     const err = (await res.json().catch(() => null)) as { error?: { code?: number } } | null
@@ -164,7 +175,7 @@ export interface Place {
     lng: number
 }
 
-const GEOCODE = 'https://api.openrouteservice.org/geocode/autocomplete'
+const GEOCODE = 'https://api.heigit.org/pelias/v1/autocomplete'
 const MAX_PLACES = 6
 
 /** Places matching `text`, the ones nearest `near` first when it's given. */
@@ -185,7 +196,8 @@ export async function searchPlaces(text: string, near: LatLng | null, fetcher: F
     } catch {
         throw new RouteError('down', 'The place search is not responding.')
     }
-    if (res.status === 403 || res.status === 429) throw new RouteError('quota', 'The place search quota is used up for now.')
+    const refused = await refusal(res, 'place search')
+    if (refused) throw refused
     if (!res.ok) throw new RouteError('down', 'The place search is down.')
     const body = (await res.json()) as {
         features?: { geometry?: { coordinates?: number[] }; properties?: { label?: string; name?: string } }[]
@@ -204,14 +216,15 @@ export async function nameOfPoint(point: LatLng, fetcher: Fetcher = fetch): Prom
     const params = new URLSearchParams({ 'point.lat': String(point.lat), 'point.lon': String(point.lng), size: '1' })
     let res: Response
     try {
-        res = await fetcher(`https://api.openrouteservice.org/geocode/reverse?${params}`, {
+        res = await fetcher(`https://api.heigit.org/pelias/v1/reverse?${params}`, {
             headers: { Authorization: key, Accept: 'application/json' },
             signal: AbortSignal.timeout(TIMEOUT_MS),
         })
     } catch {
         throw new RouteError('down', 'The place search is not responding.')
     }
-    if (res.status === 403 || res.status === 429) throw new RouteError('quota', 'The place search quota is used up for now.')
+    const refused = await refusal(res, 'place search')
+    if (refused) throw refused
     if (!res.ok) throw new RouteError('down', 'The place search is down.')
     const body = (await res.json()) as { features?: { properties?: { name?: string; label?: string } }[] }
     const found = body.features?.[0]?.properties

@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import ConditioningSession, {
     CONDITIONING_CATEGORIES,
     ConditioningCategory,
@@ -259,4 +260,16 @@ export async function deleteSession(req: AuthRequest, res: Response) {
         { $set: { session: null } }
     )
     res.json({ message: 'Deleted', data: session })
+}
+
+/** POST /api/conditioning/bulk-delete — remove several; their logs are unlinked, not lost. */
+export async function bulkDeleteSessions(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await ConditioningSession.deleteMany({ user: req.userId, _id: { $in: ids } })
+    await ConditioningLog.updateMany({ user: req.userId, session: { $in: ids } }, { $set: { session: null } })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

@@ -218,8 +218,8 @@ export function PlanSlot({
                     onClick={onAdd}
                     aria-label={addLabel}
                     className={`-mx-1.5 flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-900 ${
-                        compact ? 'min-h-8 text-[13px]' : 'min-h-10 text-sm sm:min-h-8 sm:text-[13px]'
-                    }`}
+ compact ? 'min-h-8 text-[13px]' : 'min-h-10 text-sm sm:min-h-8 sm:text-[13px]'
+ }`}
                 >
                     <i className="fa-solid fa-plus w-3 shrink-0 text-center text-[10px]" aria-hidden="true" />
                     <span>{label}</span>
@@ -234,11 +234,11 @@ export function PlanSlot({
             {...dropProps}
             onContextMenu={slotMenu}
             className={`${
-                compact
-                    ? 'flex flex-col gap-1 border-t border-hairline py-2.5 first:border-t-0 first:pt-0 last:pb-0'
-                    : // Phones: the slot's name over its rows, so rows get the full width.
-                      'flex flex-col gap-2 border-t border-hairline py-3 first:border-t-0 first:pt-0 last:pb-0 sm:grid sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:items-start sm:gap-3'
-            } ${drop ? '-mx-1.5 rounded-lg bg-coral-50 px-1.5 ring-[1.5px] ring-inset ring-coral-500' : ''}`}
+ compact
+ ? 'flex flex-col gap-1 border-t border-hairline py-2.5 first:border-t-0 first:pt-0 last:pb-0'
+ : // Phones: the slot's name over its rows, so rows get the full width.
+ 'flex flex-col gap-2 border-t border-hairline py-3 first:border-t-0 first:pt-0 last:pb-0 sm:grid sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:items-start sm:gap-3'
+ } ${drop ? '-mx-1.5 rounded-lg bg-coral-50 px-1.5 ring-[1.5px] ring-inset ring-coral-500' : ''}`}
         >
             <div className={`flex items-center justify-between gap-2 ${compact ? '' : 'sm:flex-col sm:items-start sm:pt-1.5'}`}>
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -252,14 +252,14 @@ export function PlanSlot({
                     aria-label={addLabel}
                     title={addLabel}
                     className={`grid shrink-0 place-items-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-900 hover:text-white ${
-                        compact ? 'h-6 w-6' : 'h-9 w-9 sm:h-7 sm:w-7'
-                    }`}
+ compact ? 'h-6 w-6' : 'h-9 w-9 sm:h-7 sm:w-7'
+ }`}
                 >
                     <i className="fa-solid fa-plus text-[10px]" aria-hidden="true" />
                 </button>
             </div>
             {!empty ? (
-                <ul ref={listRef} className={compact ? 'flex flex-col gap-1.5' : 'grid gap-2 sm:grid-cols-2 2xl:grid-cols-3'}>
+                <ul ref={listRef} className={compact ? 'flex flex-col gap-1.5' : 'grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3'}>
                     {children}
                     {drop && drop.refId === null && <DropLine />}
                 </ul>
@@ -293,12 +293,12 @@ export function EmptySlotTile({
     return (
         <span
             className={`flex items-center rounded-lg outline-1 -outline-offset-1 outline-dashed transition-colors ${
-                compact ? 'px-2 py-1.5' : 'px-2.5 py-2'
-            } ${
-                active
-                    ? 'bg-coral-50 text-coral-700 outline-coral-500'
-                    : 'text-neutral-500 outline-transparent group-hover:text-neutral-700 group-hover:outline-neutral-300'
-            }`}
+ compact ? 'px-2 py-1.5' : 'px-2.5 py-2'
+ } ${
+ active
+ ? 'bg-coral-50 text-coral-700 outline-coral-500'
+ : 'text-neutral-500 outline-transparent group-hover:text-neutral-700 group-hover:outline-neutral-300'
+ }`}
         >
             <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{title}</span>
@@ -412,8 +412,8 @@ export function PlanRow({
                 <span
                     aria-hidden="true"
                     className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-coral-500 ${
-                        dropEdge === 'top' ? '-top-[5px]' : '-bottom-[5px]'
-                    }`}
+ dropEdge === 'top' ? '-top-[5px]' : '-bottom-[5px]'
+ }`}
                 />
             )}
             {draggable && !compact && (
@@ -466,10 +466,10 @@ export function RowTick({
             title={title}
             onClick={onClick}
             className={`grid shrink-0 place-items-center rounded-full transition-colors ${rowButtonSize(compact)} ${
-                done
-                    ? 'bg-neutral-900 text-white hover:bg-neutral-700'
-                    : 'bg-white text-transparent ring-[1.5px] ring-inset ring-neutral-900/15 hover:text-neutral-500 hover:ring-neutral-500'
-            }`}
+ done
+ ? 'bg-neutral-900 text-white hover:bg-neutral-700'
+ : 'bg-white text-transparent ring-[1.5px] ring-inset ring-neutral-900/15 hover:text-neutral-500 hover:ring-neutral-500'
+ }`}
         >
             <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
         </button>
@@ -638,17 +638,15 @@ export function Segmented<T extends string>({
     onChange: (v: T) => void
 }) {
     return (
-        <div className="inline-flex flex-wrap gap-1 rounded-xl bg-neutral-100 p-1">
+        <div className="inline-flex max-w-full flex-wrap bg-[#f4f4f4] p-[3px]">
             {options.map(([v, label]) => (
                 <button
                     key={v}
                     type="button"
                     aria-pressed={v === value}
                     onClick={() => onChange(v)}
-                    className={`h-8 rounded-[9px] px-3 text-[13px] font-medium transition-all ${
-                        v === value
-                            ? 'bg-white text-neutral-900 shadow-sm ring-1 ring-neutral-900/[0.04]'
-                            : 'text-neutral-500 hover:text-neutral-900'
+                    className={`h-[38px] px-3.5 transition-colors ${
+                        v === value ? 'bg-white font-medium text-neutral-900' : 'text-neutral-600 hover:text-neutral-900'
                     }`}
                 >
                     {label}
@@ -678,17 +676,17 @@ export function PickRow({
                 type="button"
                 disabled={disabled}
                 onClick={onClick}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-left transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-14 w-full items-center gap-3 bg-[#f4f4f4] px-3.5 py-2 text-left transition-colors hover:bg-[#ededed] disabled:cursor-not-allowed disabled:opacity-50"
             >
                 <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-neutral-800">{title}</span>
-                    <span className="block truncate text-xs tabular-nums text-neutral-500">{detail}</span>
+                    <span className="block truncate font-medium text-neutral-900">{title}</span>
+                    <span className="block truncate text-[12px] tabular-nums text-neutral-600">{detail}</span>
                 </span>
-                <i className={`${icon} shrink-0 text-xs text-neutral-500`} aria-hidden="true" />
+                <i className={`${icon} shrink-0 text-xs text-neutral-600`} aria-hidden="true" />
             </button>
         </li>
     )
 }
 
 /** The small uppercase label over each section of the add drawer. */
-export const PICK_LABEL = 'text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600'
+export const PICK_LABEL = 'text-[13px] text-neutral-600'

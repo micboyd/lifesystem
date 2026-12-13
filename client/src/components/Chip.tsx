@@ -12,7 +12,7 @@ interface ChipProps {
 export default function Chip({ children, icon, onRemove, className = '' }: ChipProps) {
     return (
         <span
-            className={`inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-200 bg-white pl-3 ${onRemove ? 'pr-1.5' : 'pr-3'} text-[13px] font-medium text-neutral-700 ${className}`}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-full bg-[#f4f4f4] pl-3 ${onRemove ? 'pr-1.5' : 'pr-3'} text-[13px] font-medium text-neutral-700 ${className}`}
         >
             {icon && <i className={`${icon} text-xs text-neutral-500`} aria-hidden="true" />}
             {children}

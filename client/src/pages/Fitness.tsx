@@ -1,23 +1,17 @@
 import { RepList } from '../components/session/RepList'
 import { useEffect, useMemo, useState } from 'react'
 import ModuleLayout from '../components/ModuleLayout'
-import { BarButton, ModuleBar } from '../components/Blok'
 import { useSearchParams } from 'react-router-dom'
 import PhaseHeading, { phaseSpan } from '../components/PhaseHeading'
-import { Card } from '../components/Card'
-import Spinner from '../components/Spinner'
+import { BarButton, PageHero, Segmented, Tag } from '../components/Blok'
+import { ConditioningFigures, nextPlanned, sessionStatus, useConditioningWeek } from '../components/conditioning/CondParts'
 import Button from '../components/Button'
 import Input from '../components/Input'
-import LibraryToolbar, { LibraryFilters } from '../components/LibraryToolbar'
-import { useLibraryView } from '../lib/librarySort'
+import Library, { type LibraryCategory } from '../components/Library'
+import { bulkDeleteSessions } from '../services/bulkDelete'
 import Textarea from '../components/Textarea'
 import Select from '../components/Select'
-import EmptyState from '../components/EmptyState'
-import DropdownMenu from '../components/DropdownMenu'
 import Drawer from '../components/Drawer'
-import Tabs from '../components/Tabs'
-import Pagination from '../components/Pagination'
-import LineIcon from '../components/LineIcon'
 import StrengthLibraries from '../components/StrengthLibraries'
 import ConditioningSessionsLog from '../components/ConditioningSessionsLog'
 import FitnessWeeklyPlanner from '../components/FitnessWeeklyPlanner'
@@ -27,8 +21,8 @@ import BodyMetrics from '../components/BodyMetrics'
 import FitnessExportCenter from '../components/FitnessExportCenter'
 import FitnessStats from '../components/stats/FitnessStats'
 import ConditioningSessionDetail from '../components/ConditioningSessionDetail'
-import ConditioningGroupsDrawer, { GroupChip } from '../components/ConditioningGroupsDrawer'
-import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
+import ConditioningGroupsDrawer from '../components/ConditioningGroupsDrawer'
+import { findGroup, GROUP_HEX, useConditioningGroups } from '../lib/conditioningGroups'
 import ConditioningLogDrawer, { type ConditioningLogTarget } from '../components/ConditioningLogDrawer'
 import { listLogs as listConditioningLogs } from '../services/conditioningLogs'
 import { todayKey } from '../lib/calendar'
@@ -51,8 +45,7 @@ import type {
     SessionPart,
     SessionPhase,
 } from '../types'
-import { allInPhases, emptyPhases, mapPhases } from '../lib/phases'
-import { minutesLabel } from '../lib/sessionPace'
+import { emptyPhases, mapPhases } from '../lib/phases'
 
 // ─── Import template ──────────────────────────────────────────────────────────
 
@@ -176,6 +169,7 @@ const TAB_ICONS: Record<Tab, string> = {
 }
 
 
+
 export default function Fitness() {
     // `?tab=plans` / `?tab=body` lets another page (the Timeline's setup list)
     // land on a tab. Read once on arrival, then dropped from the URL.
@@ -197,15 +191,9 @@ export default function Fitness() {
 
     return (
         <>
-        <ModuleBar
-            title="Fitness"
-            actions={
-                <BarButton onClick={() => setExportOpen(true)}>Export</BarButton>
-            }
-        />
         <ModuleLayout
             asideLabel="Library"
-            sectionsLabel="Fitness sections"
+            sectionsLabel="Fitness"
             sections={TABS.map((t) => ({
                 label: t,
                 icon: TAB_ICONS[t],
@@ -216,7 +204,7 @@ export default function Fitness() {
                 },
             }))}
         >
-        <main className="px-5 pb-24 pt-10 sm:px-10">
+        <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
             <div>
 
                 {tab === 'Planner' ? (
@@ -233,7 +221,7 @@ export default function Fitness() {
                         }}
                     />
                 ) : tab === 'Stats' ? (
-                    <FitnessStats />
+                    <FitnessStats onExport={() => setExportOpen(true)} />
                 ) : tab === 'Body' ? (
                     <BodyMetrics />
                 ) : tab === 'Strength' ? (
@@ -252,45 +240,11 @@ export default function Fitness() {
 
 // ─── Conditioning section ───────────────────────────────────────────────────────
 
-const CONDITIONING_SUB_TABS = ['Session Library', 'Sessions'] as const
-type ConditioningSubTab = (typeof CONDITIONING_SUB_TABS)[number]
+type ConditioningSubTab = 'Session Library' | 'Sessions'
 
-/** Conditioning splits into logged Sessions and the reusable Session Library. */
+/** Conditioning: the session library and the log, behind one hero. */
 function ConditioningSection() {
-    const [sub, setSub] = useState<ConditioningSubTab>('Session Library')
-
-    return (
-        <div className="flex flex-col gap-6">
-            <Tabs
-                tabs={[...CONDITIONING_SUB_TABS]}
-                value={sub}
-                onChange={(t) => setSub(t as ConditioningSubTab)}
-                className="self-start"
-            />
-
-            {sub === 'Sessions' ? <ConditioningSessionsLog /> : <ConditioningLibrary />}
-        </div>
-    )
-}
-
-// ─── Category presentation ─────────────────────────────────────────────────────
-
-const CATEGORY_META: Record<ConditioningCategory, string> = {
-    HIIT: 'bg-rose-50 text-rose-700 ring-rose-600/20',
-    Cardio: 'bg-sky-50 text-sky-700 ring-sky-600/20',
-    Endurance: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
-    Mobility: 'bg-amber-50 text-amber-700 ring-amber-600/20',
-    Recovery: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-}
-
-function CategoryChip({ category }: { category: ConditioningCategory }) {
-    return (
-        <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${CATEGORY_META[category]}`}
-        >
-            {category}
-        </span>
-    )
+    return <ConditioningLibrary />
 }
 
 // ─── Library ────────────────────────────────────────────────────────────────────
@@ -302,19 +256,16 @@ type Drawered =
     | { mode: 'edit'; session: ConditioningSession }
     | null
 
-const PAGE_SIZE = 9
-
 function ConditioningLibrary() {
     const [loading, setLoading] = useState(true)
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
     const [importing, setImporting] = useState(false)
-    const [search, setSearch] = useState('')
-    const [category, setCategory] = useState<'all' | ConditioningCategory>('all')
-    const [groupFilter, setGroupFilter] = useState('all')
     const [groupsOpen, setGroupsOpen] = useState(false)
     const groups = useConditioningGroups()
-    const [page, setPage] = useState(1)
+    const [sub, setSub] = useState<ConditioningSubTab>('Session Library')
+    const week = useConditioningWeek()
+    const next = nextPlanned(week.planned, week.logs)
 
     useEffect(() => {
         listSessions()
@@ -322,29 +273,19 @@ function ConditioningLibrary() {
             .finally(() => setLoading(false))
     }, [])
 
-    // Filter by name/purpose and type, sort, then paginate the matches 9 at a time.
-    const searched = useMemo(() => {
-        const q = search.trim().toLowerCase()
-        return sessions.filter(
-            (s) =>
-                (category === 'all' || s.category === category) &&
-                (groupFilter === 'all' ||
-                    (groupFilter === 'none' ? !findGroup(groups, s.group) : s.group === groupFilter)) &&
-                (!q || s.name.toLowerCase().includes(q) || (s.purpose ?? '').toLowerCase().includes(q))
-        )
-    }, [sessions, search, category, groupFilter, groups])
-    const view = useLibraryView('sessions', searched)
-    const filtered = view.shown
-    const types = CONDITIONING_CATEGORIES.filter((c) => sessions.some((s) => s.category === c))
-
-    const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-
-    // A new search or a shrinking list can leave `page` past the end — pull it back.
-    useEffect(() => {
-        if (page > pageCount) setPage(pageCount)
-    }, [page, pageCount])
-
-    const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+    // Sessions by their category (the user's groups) when there are any, else by type.
+    const categories = useMemo((): LibraryCategory<ConditioningSession>[] => {
+        if (groups.length)
+            return [
+                ...groups.map((g) => ({ value: g._id, label: g.name, color: GROUP_HEX[g.color], match: (x: ConditioningSession) => x.group === g._id })),
+                { value: 'none', label: 'Other', match: (x: ConditioningSession) => !findGroup(groups, x.group) },
+            ]
+        return CONDITIONING_CATEGORIES.map((c) => ({ value: c, label: c, match: (x: ConditioningSession) => x.category === c }))
+    }, [groups])
+    const colorOf = (x: ConditioningSession) => {
+        const g = findGroup(groups, x.group)
+        return g ? GROUP_HEX[g.color] : '#8C9BB5'
+    }
 
     async function reload() {
         setSessions(await listSessions())
@@ -386,6 +327,12 @@ function ConditioningLibrary() {
         setSessions((prev) => prev.filter((s) => s._id !== id))
         setDrawer((d) => (d && 'session' in d && d.session._id === id ? null : d))
         await deleteSession(id)
+    }
+
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteSessions(ids)
+        const gone = new Set(ids)
+        setSessions((prev) => prev.filter((x) => !gone.has(x._id)))
     }
 
     if (importing) {
@@ -471,126 +418,74 @@ function ConditioningLibrary() {
 
     return (
         <>
-            <LibraryToolbar
-                search={search}
-                onSearch={(v) => {
-                    setSearch(v)
-                    setPage(1)
-                }}
-                placeholder="Search sessions…"
-                count={loading || !sessions.length ? undefined : filtered.length}
-                noun="session"
-                onImport={() => setImporting(true)}
-                newLabel="New session"
-                onNew={() => setDrawer({ mode: 'create' })}
-                menu={
-                    <Button
-                        variant="secondary"
-                        icon="fa-solid fa-tags"
-                        onClick={() => setGroupsOpen(true)}
-                        aria-label="Categories"
-                        className="px-3.5 sm:px-[18px]"
-                    >
-                        <span className="hidden sm:inline">Categories</span>
-                    </Button>
+            <PageHero
+                eyebrow="Runs, intervals and recovery"
+                phone
+                title="Conditioning"
+                meta={week.planned.length ? `${sessions.length} sessions` : undefined}
+                actions={
+                    <>
+                        <BarButton onClick={() => setGroupsOpen(true)}>Groups</BarButton>
+                        <BarButton onClick={() => setImporting(true)}>Import</BarButton>
+                    </>
                 }
-            >
-                {sessions.length > 0 && (
-                    <LibraryFilters
-                        sort={view.sort}
-                        onSort={(v) => {
-                            view.onSort(v)
-                            setPage(1)
-                        }}
-                        newCount={view.newCount}
-                        newOnly={view.newOnly}
-                        onNewOnly={(v) => {
-                            view.onNewOnly(v)
-                            setPage(1)
-                        }}
-                    >
-                        {groups.length > 0 && (
-                            <Select
-                                value={groupFilter}
-                                onChange={(v) => {
-                                    setGroupFilter(v)
-                                    setPage(1)
-                                }}
-                                options={[
-                                    { value: 'all', label: 'All categories' },
-                                    ...groups.map((g) => ({ value: g._id, label: g.name })),
-                                    { value: 'none', label: 'No category' },
-                                ]}
-                                className="w-full sm:w-44"
-                            />
-                        )}
-                        {types.length > 1 && (
-                            <Select
-                                value={category}
-                                onChange={(v) => {
-                                    setCategory(v as 'all' | ConditioningCategory)
-                                    setPage(1)
-                                }}
-                                options={[
-                                    { value: 'all', label: 'All types' },
-                                    ...types.map((c) => ({ value: c, label: c })),
-                                ]}
-                                className="w-full sm:w-40"
-                            />
-                        )}
-                    </LibraryFilters>
-                )}
-            </LibraryToolbar>
+            />
 
-            {loading ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
-                </div>
-            ) : sessions.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-heart-pulse"
-                    title="No sessions yet"
-                    description="Add your first conditioning session to start building a library."
-                    action={
-                        <Button
-                            icon="fa-solid fa-plus"
-                            onClick={() => setDrawer({ mode: 'create' })}
-                        >
-                            New session
-                        </Button>
-                    }
+            <div className="mt-6 sm:mt-8">
+                <ConditioningFigures logs={week.logs} planned={week.planned} monday={week.monday} />
+            </div>
+
+            <div className="mt-10 sm:mt-12">
+                <Segmented
+                    label="View"
+                    value={sub}
+                    onChange={setSub}
+                    options={[
+                        { value: 'Session Library', label: 'Session library' },
+                        { value: 'Sessions', label: 'Logged sessions' },
+                    ]}
                 />
-            ) : filtered.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-magnifying-glass"
-                    title="No matches"
-                    description={
-                        search.trim()
-                            ? `No sessions match “${search.trim()}”.`
-                            : 'No sessions fit these filters.'
-                    }
-                />
-            ) : (
-                <>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {pageItems.map((session) => (
-                            <SessionCard
-                                key={session._id}
-                                session={session}
-                                onOpen={() => setDrawer({ mode: 'view', session })}
-                                onEdit={() => setDrawer({ mode: 'edit', session })}
-                                onDelete={() => handleDelete(session._id)}
-                            />
-                        ))}
-                    </div>
-                    <Pagination
-                        page={page}
-                        pageCount={pageCount}
-                        onChange={setPage}
-                        className="mt-6 justify-center"
+            </div>
+
+            <div className="mt-6">
+                {sub === 'Sessions' ? (
+                    <ConditioningSessionsLog />
+                ) : (
+                    <Library
+                        id="sessions"
+                        action={
+                            <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                New session
+                            </BarButton>
+                        }
+                        noun="session"
+                        items={sessions}
+                        loading={loading}
+                        searchText={(x) => `${x.name} ${x.purpose ?? ''} ${x.category}`}
+                        categories={categories}
+                        color={colorOf}
+                        meta={(x) => x.purpose?.trim()}
+                        tag={(x) => (next?.session?._id === x._id ? <Tag tone="done">Next</Tag> : null)}
+                        columns={[
+                            { head: 'Length', width: '90px', align: 'right', phone: true, render: (x) => `${x.duration} min` },
+                            { head: 'Type', width: '110px', render: (x) => x.category },
+                            { head: 'When', width: 'minmax(0,1fr)', render: (x) => sessionStatus(x, week.planned, week.logs, next) },
+                        ]}
+                        onOpen={(x) => setDrawer({ mode: 'view', session: x })}
+                        onDelete={handleBulkDelete}
+                        deleteNote="Logged sessions keep their names and numbers."
+                        empty={{
+                            title: 'No sessions yet',
+                            body: 'Add your first conditioning session to start building a library.',
+                            actions: (
+                                <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                    New session
+                                </BarButton>
+                            ),
+                        }}
                     />
-                </>
-            )}
+                )}
+            </div>
 
             <SessionViewDrawer
                 session={drawer?.mode === 'view' ? drawer.session : null}
@@ -611,77 +506,6 @@ function ConditioningLibrary() {
                 onSave={handleSave}
             />
         </>
-    )
-}
-
-// ─── Session card ───────────────────────────────────────────────────────────────
-
-function SessionCard({
-    session,
-    onOpen,
-    onEdit,
-    onDelete,
-}: {
-    session: ConditioningSession
-    onOpen: () => void
-    onEdit: () => void
-    onDelete: () => void
-}) {
-    const partCount = allInPhases(session).length
-    const group = findGroup(useConditioningGroups(), session.group)
-    return (
-        <Card as="div" className="relative flex flex-col gap-3">
-            <button
-                type="button"
-                aria-label={`View ${session.name}`}
-                onClick={onOpen}
-                className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500"
-            />
-
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <p className="truncate font-semibold text-neutral-900">{session.name}</p>
-                    <p className="mt-0.5 text-xs text-neutral-500">
-                        {minutesLabel(session.duration)}
-                        {partCount > 0
-                            ? ` · ${partCount} ${partCount === 1 ? 'part' : 'parts'}`
-                            : ''}
-                    </p>
-                </div>
-                <DropdownMenu
-                    align="right"
-                    className="relative z-20 -mr-1 -mt-1 shrink-0"
-                    trigger={
-                        <span
-                            aria-label="Session actions"
-                            className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                        >
-                            <LineIcon name="more" className="h-4 w-4" />
-                        </span>
-                    }
-                    items={[
-                        { label: 'Edit', icon: 'fa-solid fa-pen', onClick: onEdit },
-                        {
-                            label: 'Delete',
-                            icon: 'fa-solid fa-trash-can',
-                            danger: true,
-                            onClick: onDelete,
-                        },
-                    ]}
-                />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-                {group && <GroupChip group={group} />}
-                <CategoryChip category={session.category} />
-            </div>
-
-            {session.purpose && (
-                <p className="mt-auto line-clamp-2 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
-                    {session.purpose}
-                </p>
-            )}
-        </Card>
     )
 }
 
@@ -1013,7 +837,7 @@ function PartsEditor({
             />
 
             {rows.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-4 text-center text-xs text-neutral-500">
+                <p className="rounded-xl bg-[#f4f4f4] px-3 py-4 text-center text-xs text-neutral-500">
                     {EMPTY_PHASE_HINT[phase]}
                 </p>
             ) : (

@@ -32,6 +32,16 @@ export async function saveWeightLog(payload: WeightLogPayload): Promise<WeightLo
     return res.data.data
 }
 
+/**
+ * Correct an existing weigh-in by id — its date too. Its photos follow it to
+ * the new date; a day that already has a weigh-in is refused (409).
+ */
+export async function updateWeightLog(id: string, payload: WeightLogPayload): Promise<WeightLog> {
+    const res = await api.put<ApiResponse<WeightLog>>(`/weight-logs/${id}`, payload)
+    return res.data.data
+}
+
+/** Deletes the weigh-in and every photo in it. */
 export async function deleteWeightLog(id: string): Promise<void> {
     await api.delete(`/weight-logs/${id}`)
 }

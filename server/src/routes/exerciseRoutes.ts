@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+    bulkDeleteExercises,
     listExercises,
     createExercise,
     updateExercise,
@@ -18,6 +19,7 @@ router.post('/', createExercise)
 router.post('/import', importExercises)
 router.get('/import/last', lastImport)
 router.delete('/import/last', undoImport)
+router.post('/bulk-delete', bulkDeleteExercises)
 router.put('/:id', updateExercise)
 router.delete('/:id', deleteExercise)
 

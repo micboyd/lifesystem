@@ -1,28 +1,22 @@
-import {
-    useEffect,
-    useMemo,
-    useState,
-    type FormEvent,
-    type PointerEvent,
-    type ReactNode,
-} from 'react'
-import { OVERLINE } from './surfaceStyles'
+import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from 'react'
+import { BarButton, FigureStrip, PageHero, SectionTitle, type Figure } from './Blok'
 import PillToggle from './PillToggle'
 import { Surface, PanelHeader } from './stats/ui'
 import Button from './Button'
 import Input from './Input'
-import DatePicker from './DatePicker'
 import Spinner from './Spinner'
-import EmptyState from './EmptyState'
 import ConfirmModal from './ConfirmModal'
 import Drawer from './Drawer'
-import BodyPhotos from './BodyPhotos'
+import WeighInDrawer, { type WeighInSaved } from './body/WeighInDrawer'
+import { listPhotos, photosConfigured } from '../services/progressPhotos'
+import Library from './Library'
+import { bulkDeleteWeightLogs } from '../services/bulkDelete'
 import { useBoxWidth } from './useBoxWidth'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { todayKey, parseDateKey, MONTHS } from '../lib/calendar'
 import { updateSettings } from '../services/users'
-import { listWeightLogs, saveWeightLog, deleteWeightLog } from '../services/weightLogs'
+import { listWeightLogs, deleteWeightLog } from '../services/weightLogs'
 import {
     trendSeries,
     bodyFatSeries,
@@ -48,30 +42,14 @@ import {
     type PlanLine,
     type PlanPace,
 } from '../lib/planPace'
-import { MEASUREMENT_FIELDS } from '../types'
+import { MEASUREMENT_FIELDS, MEASUREMENT_LABELS } from '../types'
+import { readingsOf } from '../lib/bodyMeasurements'
 import type {
     BodyGoals,
-    BodyMeasurements,
     NutritionPhase,
     ProgressPhoto,
     WeightLog,
 } from '../types'
-
-/**
- * What one weigh-in submission carries.
- *
- * The API treats a submission as the *complete* reading for that date and clears
- * anything absent, so this form has to pass through the fields it does not edit
- * — the extra circumferences and the note, which are captured on the Nutrition
- * progress check — or saving a corrected weight here would quietly wipe them.
- */
-interface WeighInPayload extends BodyMeasurements {
-    date: string
-    weight: number
-    waist?: number
-    bodyFat?: number
-    notes?: string
-}
 
 /** Windows the rate of change can be measured over. */
 const WINDOWS = [
@@ -89,20 +67,21 @@ export default function BodyMetrics() {
 
     const [logs, setLogs] = useState<WeightLog[] | null>(null)
     const [windowDays, setWindowDays] = useState<number>(28)
-    // The weigh-in drawer: a new reading, or an existing one to correct.
-    const [entry, setEntry] = useState<{ log: WeightLog | null } | null>(null)
+    // The weigh-in drawer: a new reading (maybe on a given day), or one to correct.
+    const [entry, setEntry] = useState<{ log: WeightLog | null; date?: string } | null>(null)
     const [confirmDelete, setConfirmDelete] = useState<WeightLog | null>(null)
     const [goalsOpen, setGoalsOpen] = useState(false)
     const [phases, setPhases] = useState<NutritionPhase[]>([])
-    // Reported up by the Photos panel, which owns loading and uploading them.
-    const [photos, setPhotos] = useState<ProgressPhoto[]>([])
-    /** Poses of progress photos taken each day — a weigh-in that day gets a camera tick. */
-    const photoPoses = useMemo(() => {
-        const byDate = new Map<string, Set<string>>()
-        for (const p of photos) {
+    // Progress photos live in weigh-ins (by date) and only show inside one.
+    const [photosOn, setPhotosOn] = useState<boolean | null>(null)
+    const [photos, setPhotos] = useState<ProgressPhoto[] | null>(null)
+    /** Each day's progress photos — a weigh-in's photos are the ones on its day. */
+    const photosByDate = useMemo(() => {
+        const byDate = new Map<string, ProgressPhoto[]>()
+        for (const p of photos ?? []) {
             if (p.kind !== 'progress') continue
-            if (!byDate.has(p.date)) byDate.set(p.date, new Set())
-            byDate.get(p.date)!.add(p.pose)
+            if (!byDate.has(p.date)) byDate.set(p.date, [])
+            byDate.get(p.date)!.push(p)
         }
         return byDate
     }, [photos])
@@ -115,6 +94,24 @@ export default function BodyMetrics() {
         listNutritionPhases()
             .then(setPhases)
             .catch(() => setPhases([]))
+        photosConfigured()
+            .then((ok) => {
+                setPhotosOn(ok)
+                if (!ok) return setPhotos([])
+                // A failed list is a load error, not missing setup — say so.
+                return listPhotos()
+                    .then(setPhotos)
+                    .catch(() => {
+                        setPhotos([])
+                        toast.error('Could not load your photos')
+                    })
+            })
+            .catch(() => {
+                setPhotosOn(false)
+                setPhotos([])
+            })
+        // Runs once on mount; toast is stable.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     const phase = useMemo(() => phaseFor(todayKey(), phases), [phases])
@@ -146,20 +143,47 @@ export default function BodyMetrics() {
     const eta =
         goals?.targetWeight != null ? projectTargetDate(points, goals.targetWeight, rate) : null
 
-    async function handleSave(payload: WeighInPayload) {
-        const saved = await saveWeightLog(payload)
+    function handleSaved({ log, previousDate, added, removed }: WeighInSaved) {
         setLogs((prev) => {
-            const rest = (prev ?? []).filter((l) => l.date !== saved.date)
-            return [...rest, saved].sort((a, b) => a.date.localeCompare(b.date))
+            const rest = (prev ?? []).filter((l) => l._id !== log._id && l.date !== log.date)
+            return [...rest, log].sort((a, b) => a.date.localeCompare(b.date))
         })
+        // Photos follow their weigh-in to a new date; removed ones go, new ones land.
+        const gone = new Set(removed)
+        setPhotos((prev) =>
+            [
+                ...(prev ?? [])
+                    .filter((p) => !gone.has(p._id))
+                    .map((p) =>
+                        p.kind === 'progress' && previousDate && p.date === previousDate
+                            ? { ...p, date: log.date }
+                            : p
+                    ),
+                ...added,
+            ].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
+        )
         setEntry(null)
-        toast.show('Weigh-in saved.', 'success')
+    }
+
+    /** Take a weigh-in's photos off the page with it (the server deleted them). */
+    function dropPhotosOn(dates: Set<string>) {
+        setPhotos((prev) =>
+            (prev ?? []).filter((p) => !(p.kind === 'progress' && dates.has(p.date)))
+        )
+    }
+
+    async function handleBulkDelete(ids: string[]) {
+        await bulkDeleteWeightLogs(ids)
+        const gone = new Set(ids)
+        dropPhotosOn(new Set((logs ?? []).filter((l) => gone.has(l._id)).map((l) => l.date)))
+        setLogs((prev) => (prev ?? []).filter((l) => !gone.has(l._id)))
     }
 
     async function handleDelete(log: WeightLog) {
         setLogs((prev) => (prev ?? []).filter((l) => l._id !== log._id))
         try {
             await deleteWeightLog(log._id)
+            dropPhotosOn(new Set([log.date]))
         } catch {
             toast.error('Could not delete that weigh-in')
             setLogs(await listWeightLogs())
@@ -185,157 +209,121 @@ export default function BodyMetrics() {
     const toGo =
         goals?.targetWeight != null && latest ? Math.abs(latest.trend - goals.targetWeight) : null
 
-    const actions = (
-        <div className="flex items-center gap-2">
-            <Button
-                variant="ghost"
-                size="sm"
-                icon="fa-solid fa-bullseye"
-                onClick={() => setGoalsOpen(true)}
-            >
-                Targets
-            </Button>
-            <Button size="sm" icon="fa-solid fa-plus" onClick={() => setEntry({ log: null })}>
-                Log weigh-in
-            </Button>
-        </div>
+    const actions = <BarButton onClick={() => setGoalsOpen(true)}>Targets</BarButton>
+    const logButton = (
+        <BarButton solid onClick={() => setEntry({ log: null })}>
+            Log weigh-in
+        </BarButton>
     )
+
+    // The running Plan, as the hero's caps line: "Cut · week 14 of 30".
+    const eyebrow = phase
+        ? `${phase.name} · week ${Math.floor(daysBetween(phase.startDate, todayKey()) / 7) + 1} of ${Math.max(1, Math.ceil((daysBetween(phase.startDate, phase.endDate) + 1) / 7))}`
+        : 'Weight, measurements and photos'
+    const first = points.length ? points[0] : null
+    const weekAgo = points.length ? [...points].reverse().find((p) => daysBetween(p.date, latest!.date) >= 7) ?? null : null
+    const figures: Figure[] = latest
+        ? [
+              {
+                  label: 'Weight, 7-day',
+                  value: latest.trend.toFixed(1),
+                  unit: 'kg',
+                  note: weekAgo ? `${signed(latest.trend - weekAgo.trend)} kg this week` : lastLog ? `Last weighed ${longDate(lastLog.date)}` : undefined,
+              },
+              {
+                  label: 'Since the start',
+                  value: first ? signed(latest.trend - first.trend).replace('-', '−') : '–',
+                  unit: 'kg',
+                  note: first ? `From ${longDate(first.date)}` : undefined,
+              },
+              goals?.targetWeight != null
+                  ? {
+                        label: 'Goal',
+                        value: String(goals.targetWeight),
+                        unit: eta ? `kg by ${longDate(eta)}` : 'kg',
+                        note: rate !== null ? RATE_LABELS[status] : toGo !== null ? `${toGo.toFixed(1)} kg to go` : undefined,
+                    }
+                  : { label: 'Goal', value: '–', note: 'Set a target weight' },
+              latestFat || goals?.targetBodyFat
+                  ? { label: 'Body fat', value: latestFat ? latestFat.trend.toFixed(1) : '–', unit: '%', note: bodyFatSub(latestFat, goals?.targetBodyFat) }
+                  : {
+                        label: 'Rate',
+                        value: rate !== null ? signed(rate).replace('-', '−') : '–',
+                        unit: 'kg a week',
+                        note: pct !== null ? `Over ${windowLabel}` : 'Needs two weigh-ins',
+                    },
+          ]
+        : []
+
+    // Progress photos on a day with no weigh-in — from before photos lived in
+    // weigh-ins. Logging a weigh-in that day takes them in.
+    const loggedDates = new Set(logs.map((l) => l.date))
+    const looseDates = [...photosByDate.keys()].filter((d) => !loggedDates.has(d)).sort().reverse()
+
+    const weighIns = (
+        <WeighInLibrary
+            logs={logs}
+            points={points}
+            photosByDate={photosByDate}
+            looseDates={looseDates}
+            action={logButton}
+            onOpen={(log) => setEntry({ log })}
+            onLogOn={(date) => setEntry({ log: null, date })}
+            onDelete={handleBulkDelete}
+        />
+    )
+    const confirmPhotos = confirmDelete ? (photosByDate.get(confirmDelete.date)?.length ?? 0) : 0
 
     return (
         <div className="flex flex-col gap-8">
+            <PageHero eyebrow={eyebrow} title="Body" actions={actions} />
+            <div className="-mt-3 flex flex-wrap gap-2 sm:hidden">{actions}</div>
             {points.length === 0 ? (
-                <>
-                    <div className="flex justify-end">{actions}</div>
-                    <EmptyState
-                        icon="fa-solid fa-weight-scale"
-                        title="No weigh-ins yet"
-                        description="Log your weight — first thing, after the loo, before eating — and the trend line builds itself. One reading tells you nothing; two weeks of them tell you everything."
-                    />
-                    <BodyPhotos logs={logs} onPhotosChange={setPhotos} />
-                </>
+                weighIns
             ) : (
                 <>
-                    {/* Hero: the one number that matters, then the few that frame it. */}
-                    <section className="flex flex-col gap-6">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div className="min-w-0">
-                                <p className={OVERLINE}>Trend weight</p>
-                                <p className="nums mt-1 text-[40px] font-semibold leading-none tracking-tight text-neutral-900">
-                                    {latest!.trend.toFixed(1)}
-                                    <span className="ml-1 text-xl font-medium text-neutral-500">
-                                        kg
-                                    </span>
-                                </p>
-                                <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-500">
-                                    {rate !== null && (
-                                        <Pill tone={tooEarly ? 'neutral' : STATUS_TONE[status]}>
-                                            {`${signed(rate)} kg/wk`}
-                                        </Pill>
-                                    )}
-                                    <span className="nums">
-                                        {pct !== null
-                                            ? `${signed(pct, 2)}% a week over ${windowLabel}`
-                                            : 'Needs two weigh-ins for a rate'}
-                                    </span>
-                                </div>
-                            </div>
-                            {actions}
-                        </div>
+                    <FigureStrip figures={figures} />
 
-                        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-hairline pt-4 sm:grid-cols-4">
-                            <Fact
-                                label="Last weigh-in"
-                                value={lastLog ? `${lastLog.weight.toFixed(1)} kg` : '—'}
-                                sub={lastLog ? longDate(lastLog.date) : undefined}
+                    {weighIns}
+
+                    <Surface className="flex min-w-0 flex-col gap-4">
+                            <PanelHeader
+                                title="Weight trend"
+                                hint="Dots are the scale; the line is what’s really happening."
+                                aside={
+                                    <PillToggle
+                                        label="Rate window"
+                                        options={WINDOWS.map((w) => ({
+                                            value: w.days,
+                                            label: w.label,
+                                        }))}
+                                        value={windowDays}
+                                        onChange={setWindowDays}
+                                    />
+                                }
                             />
-                            {(latestFat || goals?.targetBodyFat) && (
-                                <Fact
-                                    label="Body fat"
-                                    value={latestFat ? `${latestFat.trend.toFixed(1)}%` : '—'}
-                                    sub={bodyFatSub(latestFat, goals?.targetBodyFat)}
-                                />
-                            )}
-                            {goals?.targetWeight != null ? (
-                                <>
-                                    <Fact
-                                        label="Target"
-                                        value={`${goals.targetWeight} kg`}
-                                        sub={toGo !== null ? `${toGo.toFixed(1)} kg to go` : undefined}
-                                    />
-                                    <Fact
-                                        label="Projected"
-                                        value={eta ? longDate(eta) : '—'}
-                                        sub={
-                                            eta
-                                                ? `${daysBetween(todayKey(), eta)} days, at this rate`
-                                                : etaHint(status)
-                                        }
-                                    />
-                                </>
-                            ) : (
-                                <div className="col-span-2 flex flex-col justify-center">
-                                    <button
-                                        type="button"
-                                        onClick={() => setGoalsOpen(true)}
-                                        className="group inline-flex items-center gap-1.5 self-start text-[13px] font-medium text-neutral-500 transition-colors hover:text-neutral-900"
-                                    >
-                                        Set a target weight to see when you&rsquo;ll get there
-                                        <i
-                                            className="fa-solid fa-arrow-right text-[10px] transition-transform group-hover:translate-x-0.5"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                </div>
-                            )}
-                        </dl>
-                    </section>
+                            <TrendChart
+                                points={points.filter(
+                                    (p) => daysBetween(p.date, todayKey()) <= HISTORY_DAYS
+                                )}
+                                target={goals?.targetWeight}
+                                plan={pace?.weight?.line}
+                            />
+                            <RateVerdict
+                                status={status}
+                                rate={rate}
+                                intended={goals?.weeklyRate}
+                                tooEarly={tooEarly}
+                            />
+                    </Surface>
 
-                    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-10">
+                    <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
                         <div className="flex min-w-0 flex-col gap-8">
-                            <Surface className="flex flex-col gap-4">
-                                <PanelHeader
-                                    title="Weight trend"
-                                    hint="Dots are the scale; the line is what’s really happening."
-                                    aside={
-                                        <PillToggle
-                                            label="Rate window"
-                                            options={WINDOWS.map((w) => ({
-                                                value: w.days,
-                                                label: w.label,
-                                            }))}
-                                            value={windowDays}
-                                            onChange={setWindowDays}
-                                        />
-                                    }
-                                />
-                                <TrendChart
-                                    points={points.filter(
-                                        (p) => daysBetween(p.date, todayKey()) <= HISTORY_DAYS
-                                    )}
-                                    target={goals?.targetWeight}
-                                    plan={pace?.weight?.line}
-                                />
-                                <RateVerdict
-                                    status={status}
-                                    rate={rate}
-                                    intended={goals?.weeklyRate}
-                                    tooEarly={tooEarly}
-                                />
-                            </Surface>
-
                             <ChangePanel rows={weightChanges(points)} />
-
-                            {pace && <PlanCheck pace={pace} />}
                         </div>
-
                         <div className="flex min-w-0 flex-col gap-8">
-                            <BodyPhotos logs={logs} onPhotosChange={setPhotos} />
-                            <RecentLog
-                                logs={[...logs].reverse()}
-                                points={points}
-                                photoPoses={photoPoses}
-                                onOpen={(log) => setEntry({ log })}
-                            />
+                            <MeasurementsPanel logs={logs} onAdd={() => setEntry({ log: null })} />
+                            {pace && <PlanCheck pace={pace} />}
                         </div>
                     </div>
                 </>
@@ -343,10 +331,13 @@ export default function BodyMetrics() {
 
             <WeighInDrawer
                 // Remounted per reading so the fields start from it.
-                key={entry ? `weighin-${entry.log?._id ?? 'new'}` : 'weighin-closed'}
+                key={entry ? `weighin-${entry.log?._id ?? `new-${entry.date ?? ''}`}` : 'weighin-closed'}
                 open={!!entry}
                 initial={entry?.log ?? null}
-                onSave={handleSave}
+                startDate={entry?.date}
+                photos={photos ?? []}
+                photosOn={!!photosOn}
+                onSaved={handleSaved}
                 onDelete={(log) => setConfirmDelete(log)}
                 onClose={() => setEntry(null)}
             />
@@ -364,7 +355,11 @@ export default function BodyMetrics() {
                 title="Delete this weigh-in?"
                 message={
                     confirmDelete
-                        ? `Remove the ${confirmDelete.weight} kg reading from ${longDate(confirmDelete.date)}? The trend will be recalculated without it.`
+                        ? `Remove the ${confirmDelete.weight} kg reading from ${longDate(confirmDelete.date)}${
+                              confirmPhotos
+                                  ? ` and its ${confirmPhotos === 1 ? 'photo' : `${confirmPhotos} photos`}`
+                                  : ''
+                          }? The trend is worked out again without it. This can’t be undone.`
                         : ''
                 }
                 confirmLabel="Delete"
@@ -377,151 +372,6 @@ export default function BodyMetrics() {
                 onClose={() => setConfirmDelete(null)}
             />
         </div>
-    )
-}
-
-// ─── Weigh-in entry ─────────────────────────────────────────────────────────────
-
-/**
- * Logging or correcting one weigh-in. Passing `initial` fills it and offers
- * Delete; because the API upserts on the date, editing a past day is just
- * re-submitting it.
- */
-function WeighInDrawer({
-    open,
-    initial,
-    onSave,
-    onDelete,
-    onClose,
-}: {
-    open: boolean
-    initial: WeightLog | null
-    onSave: (payload: WeighInPayload) => Promise<void>
-    onDelete: (log: WeightLog) => void
-    onClose: () => void
-}) {
-    const toast = useToast()
-    const [date, setDate] = useState(initial?.date ?? todayKey())
-    const [weight, setWeight] = useState(initial ? String(initial.weight) : '')
-    const [waist, setWaist] = useState(initial?.waist ? String(initial.waist) : '')
-    const [bodyFat, setBodyFat] = useState(initial?.bodyFat ? String(initial.bodyFat) : '')
-    const [saving, setSaving] = useState(false)
-
-    async function submit(e?: FormEvent) {
-        e?.preventDefault()
-        const kg = Number(weight)
-        if (!Number.isFinite(kg) || kg <= 0) {
-            toast.error('Enter a weight in kg')
-            return
-        }
-        const cm = waist.trim() ? Number(waist) : undefined
-        const fat = bodyFat.trim() ? Number(bodyFat) : undefined
-        if (fat !== undefined && (!Number.isFinite(fat) || fat <= 0 || fat > 100)) {
-            toast.error('Body fat must be a percentage between 0 and 100')
-            return
-        }
-        setSaving(true)
-        try {
-            // Carry through what this form doesn't edit — the other
-            // circumferences and any note — so correcting a weight here never
-            // erases a measuring session recorded elsewhere.
-            const untouched = Object.fromEntries(
-                MEASUREMENT_FIELDS.filter((f) => f !== 'waist').map((f) => [f, initial?.[f]])
-            )
-            await onSave({
-                ...untouched,
-                date,
-                weight: kg,
-                waist: cm !== undefined && Number.isFinite(cm) && cm > 0 ? cm : undefined,
-                bodyFat: fat,
-                notes: initial?.notes,
-            })
-        } catch {
-            toast.error('Could not save that weigh-in')
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    return (
-        <Drawer
-            size="md"
-            open={open}
-            onClose={onClose}
-            title={initial ? 'Edit weigh-in' : 'Log weigh-in'}
-            footer={
-                <div className="flex w-full flex-wrap items-center justify-end gap-3">
-                    {initial && (
-                        <Button
-                            variant="ghost"
-                            icon="fa-solid fa-trash-can"
-                            className="mr-auto"
-                            onClick={() => onDelete(initial)}
-                        >
-                            Delete
-                        </Button>
-                    )}
-                    <Button variant="ghost" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button
-                        icon="fa-solid fa-check"
-                        onClick={() => void submit()}
-                        disabled={saving}
-                    >
-                        {saving ? 'Saving…' : 'Save'}
-                    </Button>
-                </div>
-            }
-        >
-            <form onSubmit={submit} className="flex flex-col gap-5">
-                <p className="text-sm leading-relaxed text-neutral-500">
-                    Weigh first thing, after the loo and before eating, so every reading is taken
-                    the same way.
-                </p>
-                <div className="flex flex-col gap-1.5">
-                    <label className="text-[13px] font-medium text-neutral-700">Date</label>
-                    <DatePicker
-                        value={date}
-                        maxDate={todayKey()}
-                        onChange={(v) => setDate(typeof v === 'string' ? v : todayKey())}
-                    />
-                </div>
-                <Input
-                    label="Weight (kg)"
-                    type="number"
-                    step="0.1"
-                    inputMode="decimal"
-                    placeholder="0.0"
-                    value={weight}
-                    onChange={(e) => setWeight(e.target.value)}
-                />
-                <div className="grid grid-cols-2 gap-3">
-                    <Input
-                        label="Waist (cm)"
-                        type="number"
-                        step="0.1"
-                        inputMode="decimal"
-                        placeholder="Optional"
-                        value={waist}
-                        onChange={(e) => setWaist(e.target.value)}
-                    />
-                    <Input
-                        label="Body fat (%)"
-                        type="number"
-                        step="0.1"
-                        min={0}
-                        max={100}
-                        inputMode="decimal"
-                        placeholder="Optional"
-                        value={bodyFat}
-                        onChange={(e) => setBodyFat(e.target.value)}
-                    />
-                </div>
-                {/* Enter in a field saves. */}
-                <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
-            </form>
-        </Drawer>
     )
 }
 
@@ -805,7 +655,7 @@ function PlanCheck({ pace }: { pace: PlanPace }) {
                 title="On plan?"
                 hint={`Against “${phase.name}”, ${longDate(phase.startDate)} – ${longDate(by)}`}
             />
-            <ul className="divide-y divide-neutral-100">
+            <ul className="divide-y divide-[#ededed]">
                 <PlanRow
                     label="Weight"
                     check={weight}
@@ -974,17 +824,6 @@ function VerdictLine({ tone, children }: { tone: Tone; children: ReactNode }) {
 }
 
 /** One framing figure under the hero: label, value, a quiet line of context. */
-function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {
-    return (
-        <div className="min-w-0">
-            <dt className="text-[13px] text-neutral-500">{label}</dt>
-            <dd className="nums mt-0.5 truncate text-lg font-semibold tracking-tight text-neutral-900">
-                {value}
-            </dd>
-            {sub && <dd className="nums mt-0.5 text-[12px] leading-snug text-neutral-500">{sub}</dd>}
-        </div>
-    )
-}
 
 // ─── Change over time ───────────────────────────────────────────────────────────
 
@@ -1000,7 +839,7 @@ function ChangePanel({ rows }: { rows: WeightChange[] }) {
                 title="Weight change"
                 hint="Trend now against the trend back then — not single scale readings."
             />
-            <ul className="divide-y divide-neutral-100">
+            <ul className="divide-y divide-[#ededed]">
                 {rows.map((r) => (
                     <li key={r.label} className="flex items-center gap-3 py-3">
                         <div className="min-w-0 flex-1">
@@ -1012,8 +851,8 @@ function ChangePanel({ rows }: { rows: WeightChange[] }) {
                         <div className="shrink-0 text-right">
                             <p
                                 className={`nums text-[15px] font-semibold ${
-                                    r.change <= -0.05 ? 'text-emerald-700' : 'text-neutral-900'
-                                }`}
+ r.change <= -0.05 ? 'text-emerald-700' : 'text-neutral-900'
+ }`}
                             >
                                 {changeText(r.change)}
                             </p>
@@ -1035,83 +874,93 @@ function changeText(kg: number): string {
     return `${kg < 0 ? 'Lost' : 'Gained'} ${Math.abs(kg).toFixed(1)} kg`
 }
 
-// ─── Recent log ─────────────────────────────────────────────────────────────────
+// ─── Weigh-ins ──────────────────────────────────────────────────────────────────
 
-function RecentLog({
+/**
+ * Every weigh-in as one record in the shared library: the reading, the trend
+ * that day and the photos in it. Deleting weigh-ins deletes their photos.
+ */
+function WeighInLibrary({
     logs,
     points,
-    photoPoses,
+    photosByDate,
+    looseDates,
+    action,
     onOpen,
+    onLogOn,
+    onDelete,
 }: {
     logs: WeightLog[]
     points: TrendPoint[]
-    photoPoses: Map<string, Set<string>>
+    photosByDate: Map<string, ProgressPhoto[]>
+    /** Days with progress photos but no weigh-in, newest first. */
+    looseDates: string[]
+    action: ReactNode
     onOpen: (log: WeightLog) => void
+    /** Start a weigh-in on a day that already has photos. */
+    onLogOn: (date: string) => void
+    onDelete: (ids: string[]) => Promise<void>
 }) {
-    const [expanded, setExpanded] = useState(false)
     const trendByDate = useMemo(() => new Map(points.map((p) => [p.date, p.trend])), [points])
-    const shown = expanded ? logs : logs.slice(0, RECENT_ROWS)
+    const listed = useMemo(
+        () => [...logs].reverse().map((l) => ({ ...l, name: shortDate(l.date) })),
+        [logs]
+    )
 
     return (
-        <Surface className="flex flex-col gap-2">
-            <PanelHeader
-                title="Weigh-ins"
-                aside={<span className="nums text-[13px] text-neutral-500">{logs.length}</span>}
-            />
-            <ul className="-mx-2 flex flex-col">
-                {shown.map((log) => {
-                    const trend = trendByDate.get(log.date)
-                    const extras = [
-                        trend !== undefined && `trend ${trend.toFixed(1)}`,
-                        log.waist && `${log.waist} cm`,
-                        log.bodyFat && `${log.bodyFat.toFixed(1)}%`,
-                    ].filter(Boolean)
-                    const poses = photoPoses.get(log.date)
-                    return (
-                        <li key={log._id}>
-                            <button
-                                type="button"
-                                onClick={() => onOpen(log)}
-                                className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-neutral-50"
-                            >
-                                <div className="min-w-0 flex-1">
-                                    <p className="flex items-center gap-1.5 text-[13px] text-neutral-900">
-                                        {shortDate(log.date)}
-                                        {poses && (
-                                            <i
-                                                className="fa-solid fa-camera text-[10px] text-neutral-400"
-                                                title={`Photos taken: ${[...poses].join(', ')}`}
-                                                aria-label="Photos taken this day"
-                                            />
-                                        )}
-                                    </p>
-                                    {extras.length > 0 && (
-                                        <p className="nums mt-0.5 truncate text-[12px] text-neutral-500">
-                                            {extras.join(' · ')}
-                                        </p>
-                                    )}
-                                </div>
-                                <span className="nums shrink-0 text-[14px] font-semibold text-neutral-900">
-                                    {log.weight.toFixed(1)}
-                                    <span className="ml-0.5 text-[12px] font-normal text-neutral-500">
-                                        kg
-                                    </span>
-                                </span>
-                            </button>
-                        </li>
-                    )
-                })}
-            </ul>
-            {logs.length > RECENT_ROWS && (
-                <button
-                    type="button"
-                    onClick={() => setExpanded((v) => !v)}
-                    className="self-start text-[13px] font-medium text-neutral-500 hover:text-neutral-900"
-                >
-                    {expanded ? 'Show fewer' : `Show all ${logs.length}`}
-                </button>
+        <section aria-labelledby="body-weigh-ins" className="flex flex-col gap-3.5">
+            <SectionTitle id="body-weigh-ins">Weigh-ins</SectionTitle>
+            {looseDates.length > 0 && (
+                <div className="flex flex-col gap-2 bg-[#f4f4f4] px-5 py-4">
+                    <p className="text-[13px] text-neutral-600">
+                        {looseDates.length === 1 ? 'One day has' : `${looseDates.length} days have`}{' '}
+                        photos but no weigh-in. Log one for the day and the photos go in it.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {looseDates.map((d) => (
+                            <BarButton key={d} onClick={() => onLogOn(d)}>
+                                {`${shortDate(d)} · ${photosByDate.get(d)!.length} ${
+                                    photosByDate.get(d)!.length === 1 ? 'photo' : 'photos'
+                                }`}
+                            </BarButton>
+                        ))}
+                    </div>
+                </div>
             )}
-        </Surface>
+            <Library
+                id="weighIns"
+                noun="weigh-in"
+                items={listed}
+                pageSize={8}
+                dateOf={(l) => l.date}
+                nameHead="Day"
+                searchText={(l) => `${l.name} ${l.notes ?? ''}`}
+                color={() => '#7E9C8A'}
+                meta={(l) => {
+                    // A count only: the photos themselves show inside the weigh-in.
+                    const n = photosByDate.get(l.date)?.length ?? 0
+                    return [n ? `${n} ${n === 1 ? 'photo' : 'photos'}` : null, l.notes?.trim()]
+                        .filter(Boolean)
+                        .join(' · ')
+                }}
+                action={action}
+                columns={[
+                    { head: 'Weight', width: '84px', align: 'right', phone: true, render: (l) => `${l.weight.toFixed(1)} kg` },
+                    { head: 'Trend', width: '76px', align: 'right', render: (l) => trendByDate.get(l.date)?.toFixed(1) ?? '–' },
+                    { head: 'Waist', width: '70px', align: 'right', render: (l) => (l.waist ? `${l.waist} cm` : '–') },
+                    { head: 'Body fat', width: '76px', align: 'right', render: (l) => (l.bodyFat ? `${l.bodyFat.toFixed(1)}%` : '–') },
+                ]}
+                onOpen={onOpen}
+                openLabel="Open"
+                onDelete={onDelete}
+                deleteNote="Their photos are deleted with them. The trend and pace are worked out again without them. This can’t be undone."
+                empty={{
+                    title: 'No weigh-ins yet',
+                    body: 'Weigh first thing, before eating, and add front, side and back photos when you want them. One reading tells you nothing; two weeks of them tell you everything.',
+                    actions: action,
+                }}
+            />
+        </section>
     )
 }
 
@@ -1269,9 +1118,6 @@ function signed(n: number, dp = 1): string {
     return `${n > 0 ? '+' : ''}${n.toFixed(dp)}`
 }
 
-/** Weigh-ins listed before "Show all". */
-const RECENT_ROWS = 6
-
 /** "Mon 4 Aug" — the year only when it isn't this one. */
 function shortDate(date: string): string {
     const { year, month, day } = parseDateKey(date)
@@ -1303,8 +1149,46 @@ function bodyFatSub(latest: BodyFatPoint | null, target?: number): string {
 }
 
 /** Why there's no projection, phrased for the reason. */
-function etaHint(status: RateStatus): string {
-    if (status === 'wrong-way') return 'Moving away from the target'
-    if (status === 'stalled') return 'Trend is flat'
-    return 'Needs a target and a rate'
+
+/**
+ * Every circumference with a reading: the latest, when it was taken, and the
+ * change since the first one. Measured on a weigh-in, so Add opens that.
+ */
+function MeasurementsPanel({ logs, onAdd }: { logs: WeightLog[]; onAdd: () => void }) {
+    const rows = MEASUREMENT_FIELDS.map((f) => ({ f, r: readingsOf(logs, f) })).filter((x) => x.r.length > 0)
+    return (
+        <Surface className="flex flex-col gap-3">
+            <PanelHeader
+                title="Measurements"
+                hint={rows.length ? 'Latest reading against the first one.' : 'Add a tape measurement with your next weigh-in.'}
+                aside={
+                    <button type="button" onClick={onAdd} className="label-caps h-11 text-[11px]">
+                        Add ›
+                    </button>
+                }
+            />
+            {rows.length > 0 && (
+                <div className="flex flex-col gap-1">
+                    <div aria-hidden="true" className="label-caps grid grid-cols-[minmax(0,1fr)_90px_80px] gap-3 px-3.5 text-[11px] text-neutral-600">
+                        <span>Site</span>
+                        <span className="text-right">{shortDate(rows.map((x) => x.r[x.r.length - 1].date).sort().pop()!)}</span>
+                        <span className="text-right">Change</span>
+                    </div>
+                    {rows.map(({ f, r }) => {
+                        const last = r[r.length - 1]
+                        const d = last.cm - r[0].cm
+                        return (
+                            <div key={f} className="grid min-h-12 grid-cols-[minmax(0,1fr)_90px_80px] items-center gap-3 bg-white px-3.5">
+                                <span className="truncate font-medium">{MEASUREMENT_LABELS[f]}</span>
+                                <span className="text-right tabular-nums">{last.cm} cm</span>
+                                <span className="text-right tabular-nums text-neutral-600">
+                                    {r.length < 2 ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(Math.round(d * 10) / 10)} cm`}
+                                </span>
+                            </div>
+                        )
+                    })}
+                </div>
+            )}
+        </Surface>
+    )
 }

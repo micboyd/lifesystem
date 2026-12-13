@@ -1,3 +1,4 @@
+import { FigureStrip, PageHero } from '../components/Blok'
 import { useEffect, useState } from 'react'
 import Spinner from '../components/Spinner'
 import EmptyState from '../components/EmptyState'
@@ -113,26 +114,21 @@ export default function Spaces() {
 
     return (
         <>
-            <header className="mb-8">
-                <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Spaces</h1>
-                <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                    A live snapshot of every Starling space and its balance.
-                </p>
-            </header>
-
-            <div className="mb-8 border-b border-hairline pb-6 sm:pb-8">
-                <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
-                    Total across all spaces
-                </p>
-                <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight sm:text-5xl">£{fmt(total)}</p>
-                <p className="mt-2 text-xs text-neutral-500">
-                    {spaces.length} space{spaces.length === 1 ? '' : 's'}
-                </p>
+            <PageHero eyebrow={`Starling spaces · £${fmt(total)} put aside`} title="Spaces" />
+            <div className="mb-10 mt-6 sm:mt-8">
+                <FigureStrip
+                    figures={[
+                        { label: 'Put aside', value: `£${fmt(total)}`, note: `${spaces.length} space${spaces.length === 1 ? '' : 's'}` },
+                        { label: 'Spending spaces', value: `£${fmt(spending.reduce((n, x) => n + x.balance, 0))}`, note: `${spending.length} space${spending.length === 1 ? '' : 's'}` },
+                        { label: 'Savings spaces', value: `£${fmt(savings.reduce((n, x) => n + x.balance, 0))}`, note: `${savings.length} space${savings.length === 1 ? '' : 's'}` },
+                    ]}
+                    cols={3}
+                />
             </div>
 
             {spending.length > 0 && (
                 <section className="mb-8">
-                    <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
+                    <h2 className="mb-3.5 text-[24px] font-normal leading-[1.1] tracking-[-0.025em] sm:text-[30px]">
                         Spending spaces
                     </h2>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
@@ -145,7 +141,7 @@ export default function Spaces() {
 
             {savings.length > 0 && (
                 <section>
-                    <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
+                    <h2 className="mb-3.5 text-[24px] font-normal leading-[1.1] tracking-[-0.025em] sm:text-[30px]">
                         Savings goals
                     </h2>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">

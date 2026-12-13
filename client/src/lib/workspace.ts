@@ -32,12 +32,6 @@ export const NAV_ITEMS: NavItem[] = [
         tone: 'bg-brand-50 text-brand-500', dot: 'bg-tint-health',
     },
     {
-        label: 'Timebox',
-        to: '/timebox',
-        icon: 'fa-table-list',
-        tone: 'bg-brand-50 text-brand-500', dot: 'bg-tint-fitness',
-    },
-    {
         label: 'Money',
         to: '/finances',
         icon: 'fa-wallet',
@@ -80,12 +74,6 @@ export const NAV_ITEMS: NavItem[] = [
         tone: 'bg-area-countdowns-bg text-area-countdowns', dot: 'bg-tint-walking',
     },
     {
-        label: 'Cleaning',
-        to: '/cleaning',
-        icon: 'fa-broom',
-        tone: 'bg-area-cleaning-bg text-area-cleaning', dot: 'bg-tint-health',
-    },
-    {
         label: 'Notes',
         to: '/notes',
         icon: 'fa-note-sticky',
@@ -110,8 +98,8 @@ export interface NavGroup {
  * above; any item left out of every group lands in a trailing "More" group.
  */
 export const NAV_GROUPS: NavGroup[] = [
-    { label: 'Day to day', paths: ['/', '/calendar', '/notes', '/weather', '/cleaning'] },
-    { label: 'Plan', paths: ['/timebox', '/goals'] },
+    { label: 'Day to day', paths: ['/', '/calendar', '/notes', '/weather'] },
+    { label: 'Plan', paths: ['/goals'] },
     { label: 'Health', paths: ['/fitness', '/nutrition', '/walking', '/timeline', '/consistency'] },
     { label: 'Money', paths: ['/finances'] },
 ]

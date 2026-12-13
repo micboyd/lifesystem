@@ -1,14 +1,12 @@
+import { BarButton, PageHero, RowText } from '../components/Blok'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import Select from '../components/Select'
-import { Link } from 'react-router-dom'
 import Container from '../components/Container'
-import { Card } from '../components/Card'
 import Input from '../components/Input'
 import Button from '../components/Button'
 import Modal from '../components/Modal'
 import Drawer from '../components/Drawer'
 import Spinner from '../components/Spinner'
-import EmptyState from '../components/EmptyState'
 import DatePicker, { type DatePickerValue } from '../components/DatePicker'
 import DropdownMenu from '../components/DropdownMenu'
 import Switch from '../components/Switch'
@@ -209,129 +207,74 @@ export default function DaysUntil() {
 
     return (
         <Container as="main" className="py-10">
-            <header className="mb-8 flex flex-wrap items-start gap-3 sm:items-center">
-                <Link
-                    to="/profile"
-                    className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-xl sm:ml-0 sm:h-9 sm:w-9 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
-                >
-                    <i className="fa-solid fa-arrow-left text-sm" aria-hidden="true" />
-                </Link>
-                <div className="min-w-0 flex-1 basis-60">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Days Until</h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        Count down to a trip, deadline or milestone — add it yourself or pull the date
-                        straight from your calendar.
-                    </p>
-                </div>
-                {items.length > 0 && (
-                    <Button icon="fa-solid fa-plus" onClick={openAdd}>
-                        New countdown
-                    </Button>
-                )}
-            </header>
+            <PageHero
+                eyebrow={`${items.length} ${items.length === 1 ? 'countdown' : 'countdowns'}`}
+                title="Days until"
+                actions={items.length > 0 ? <BarButton solid onClick={openAdd}>New countdown</BarButton> : undefined}
+            />
+            <div className="mt-4 sm:hidden">{items.length > 0 && <BarButton solid onClick={openAdd}>New countdown</BarButton>}</div>
+            <div className="mt-6 sm:mt-8" />
 
             {loading ? (
                 <div className="grid place-items-center py-20">
                     <Spinner />
                 </div>
             ) : sorted.length === 0 ? (
-                <Card>
-                    <EmptyState
-                        icon="fa-solid fa-hourglass-end"
-                        title="No countdowns yet"
-                        description="Track a trip, deadline or milestone and watch the days tick down — or pull one straight from your calendar."
-                        action={
-                            <Button icon="fa-solid fa-plus" onClick={openAdd}>
-                                Add your first countdown
-                            </Button>
-                        }
-                    />
-                </Card>
+                <div className="bg-[#f4f4f4] px-5 py-8">
+                    <p className="font-medium">No countdowns yet</p>
+                    <p className="mt-1 max-w-[60ch] text-neutral-600">
+                        Track a trip, deadline or milestone and watch the days tick down — or pull one straight from your calendar.
+                    </p>
+                    <div className="mt-4">
+                        <BarButton solid onClick={openAdd}>
+                            New countdown
+                        </BarButton>
+                    </div>
+                </div>
             ) : (
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {sorted.map((item) => {
+                <div className="flex flex-col gap-1">
+                    {sorted.map((item, n) => {
                         const days = daysUntil(item.targetDate, today)
-                        const c = DAYS_UNTIL_COLOR_CLASSES[item.color]
                         const passed = days < 0
-                        return (
-                            <Card key={item._id} className="relative overflow-hidden">
-                                <div className="relative">
-                                    <div className="flex items-start gap-3">
-                                        <span
-                                            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg ${c.tile} ${c.accent}`}
-                                        >
-                                            <i className={item.icon} aria-hidden="true" />
-                                        </span>
-                                        <div className="min-w-0 flex-1 pt-0.5">
-                                            <p className="truncate font-bold tracking-tight text-neutral-900">
-                                                {item.label}
-                                            </p>
-                                            <p className="flex items-center gap-1.5 text-xs text-neutral-500">
-                                                {formatTargetDate(item.targetDate)}
-                                                {item.followNext && (
-                                                    <i
-                                                        className="fa-solid fa-repeat text-[10px] text-neutral-500"
-                                                        title="Rolls on to the next one"
-                                                        aria-label="Repeats"
-                                                    />
-                                                )}
-                                            </p>
-                                        </div>
-                                        <DropdownMenu
-                                            align="right"
-                                            trigger={
-                                                <button
-                                                    type="button"
-                                                    aria-label="Options"
-                                                    className="grid h-8 w-8 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                                                >
-                                                    <i className="fa-solid fa-ellipsis" aria-hidden="true" />
-                                                </button>
-                                            }
-                                            items={[
-                                                {
-                                                    label: 'Edit',
-                                                    icon: 'fa-solid fa-pen',
-                                                    onClick: () => openEdit(item),
-                                                },
-                                                'divider',
-                                                {
-                                                    label: 'Delete',
-                                                    icon: 'fa-solid fa-trash-can',
-                                                    danger: true,
-                                                    onClick: () => setDeleteTarget(item),
-                                                },
-                                            ]}
-                                        />
-                                    </div>
-
-                                    <div className="mt-5 flex flex-wrap items-baseline gap-2">
-                                        {days === 0 ? (
-                                            <span className={`text-3xl font-extrabold tracking-tight ${c.accent}`}>
-                                                Today!
+                        const big = days === 0 ? 'Today' : String(Math.abs(days))
+                        const menu = (
+                            <DropdownMenu
+                                align="right"
+                                trigger={
+                                    <span aria-label="Options" className={`grid h-11 w-11 place-items-center ${n === 0 ? 'text-white hover:bg-white/10' : 'hover:bg-[#ededed]'}`}>
+                                        <i className="fa-solid fa-ellipsis" aria-hidden="true" />
+                                    </span>
+                                }
+                                items={[
+                                    { label: 'Edit', icon: 'fa-solid fa-pen', onClick: () => openEdit(item) },
+                                    'divider',
+                                    { label: 'Delete', icon: 'fa-solid fa-trash-can', danger: true, onClick: () => setDeleteTarget(item) },
+                                ]}
+                            />
+                        )
+                        if (n === 0 && !passed)
+                            return (
+                                <section key={item._id} className="mb-3 flex items-start gap-5 bg-neutral-900 p-5 text-white sm:gap-7 sm:p-7">
+                                    <button type="button" onClick={() => openEdit(item)} className="flex min-w-0 flex-1 items-end gap-5 text-left sm:gap-7">
+                                        <span className="text-[64px] font-light leading-[0.85] tracking-[-0.05em] sm:text-[96px]">{big}</span>
+                                        <span className="min-w-0 pb-1">
+                                            <span className="label-caps block text-[10px] text-[#bdbdbd] sm:text-[11px]">
+                                                {days === 0 ? 'Today' : `Days until · ${formatTargetDate(item.targetDate)}`}
                                             </span>
-                                        ) : passed ? (
-                                            <>
-                                                <span className="text-3xl font-extrabold tracking-tight text-neutral-300">
-                                                    {-days}
-                                                </span>
-                                                <span className="text-sm font-semibold text-neutral-500">
-                                                    {-days === 1 ? 'day ago' : 'days ago'}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <span className={`text-5xl font-extrabold tracking-tight ${c.accent}`}>
-                                                    {days}
-                                                </span>
-                                                <span className="text-sm font-semibold text-neutral-500">
-                                                    {days === 1 ? 'day' : 'days'} to go
-                                                </span>
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-                            </Card>
+                                            <span className="mt-2 block truncate text-[24px] leading-[1.1] tracking-[-0.025em] sm:text-[32px]">{item.label}</span>
+                                        </span>
+                                    </button>
+                                    {menu}
+                                </section>
+                            )
+                        return (
+                            <div key={item._id} className={`grid min-h-16 grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 bg-[#f4f4f4] pl-4 pr-1 ${passed ? 'text-neutral-600' : ''}`}>
+                                <span className="text-[30px] font-light leading-none tracking-[-0.04em] tabular-nums">{big}</span>
+                                <button type="button" onClick={() => openEdit(item)} className="min-w-0 py-2 text-left">
+                                    <RowText title={item.label} meta={`${passed ? `${-days} ${-days === 1 ? 'day' : 'days'} ago · ` : ''}${formatTargetDate(item.targetDate)}${item.followNext ? ' · repeats' : ''}`} />
+                                </button>
+                                {menu}
+                            </div>
                         )
                     })}
                 </div>
@@ -410,7 +353,7 @@ export default function DaysUntil() {
                             <button
                                 type="button"
                                 onClick={openEventPicker}
-                                className="flex items-center gap-3 rounded-xl border border-dashed border-neutral-300 px-4 py-3 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50"
+                                className="flex items-center gap-3 rounded-xl bg-[#f4f4f4] px-4 py-3 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50"
                             >
                                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-600">
                                     <i className="fa-solid fa-calendar-days" aria-hidden="true" />

@@ -216,7 +216,7 @@ export default function ConditioningSessionDetail({
                 if (overview)
                     return (
                         <section key={phase} className="flex flex-col gap-3.5">
-                            <div className="flex items-baseline justify-between gap-3 border-b border-neutral-100 pb-2">
+                            <div className="flex items-baseline justify-between gap-3 pb-2">
                                 <p className={`${OVERLINE} text-neutral-400`}>
                                     {SESSION_PHASE_LABELS[phase]}
                                 </p>
@@ -351,22 +351,22 @@ function LogPart({
         <li
             ref={itemRef}
             className={`scroll-mt-24 rounded-xl border transition-colors ${
-                done
-                    ? 'border-transparent bg-neutral-50'
-                    : current
-                      ? 'border-neutral-300 bg-white shadow-sm'
-                      : 'border-neutral-200 bg-white'
-            }`}
+ done
+ ? 'border-transparent bg-neutral-50'
+ : current
+ ? 'border-neutral-300 bg-white '
+ : 'border-neutral-200 bg-white'
+ }`}
         >
             <div className="flex items-center gap-3 px-4 py-3">
                 <span
                     className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${
-                        done
-                            ? 'bg-emerald-600 text-white'
-                            : current
-                              ? 'bg-neutral-900'
-                              : 'ring-1 ring-inset ring-neutral-300'
-                    }`}
+ done
+ ? 'bg-emerald-600 text-white'
+ : current
+ ? 'bg-neutral-900'
+ : 'ring-1 ring-inset ring-neutral-300'
+ }`}
                     aria-hidden="true"
                 >
                     {done ? (
@@ -378,8 +378,8 @@ function LogPart({
                 <div className="min-w-0 flex-1">
                     <p
                         className={`truncate text-[15px] font-semibold leading-snug ${
-                            done ? 'text-neutral-500' : 'text-neutral-900'
-                        }`}
+ done ? 'text-neutral-500' : 'text-neutral-900'
+ }`}
                     >
                         {part.name}
                     </p>
@@ -389,12 +389,12 @@ function LogPart({
                             {delta != null && (
                                 <span
                                     className={`ml-1.5 font-semibold ${
-                                        {
-                                            on: 'text-emerald-700',
-                                            behind: 'text-amber-700',
-                                            ahead: 'text-sky-700',
-                                        }[driftTone(delta)]
-                                    }`}
+ {
+ on: 'text-emerald-700',
+ behind: 'text-amber-700',
+ ahead: 'text-sky-700',
+ }[driftTone(delta)]
+ }`}
                                 >
                                     · {driftLabel(delta)}
                                 </span>
@@ -443,10 +443,10 @@ function LogPart({
                             type="button"
                             onClick={onComplete}
                             className={`h-12 w-full rounded-lg text-sm font-semibold transition-colors ${
-                                current
-                                    ? 'bg-neutral-900 text-white hover:bg-neutral-800 active:bg-neutral-700'
-                                    : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
-                            }`}
+ current
+ ? 'bg-neutral-900 text-white hover:bg-neutral-800 active:bg-neutral-700'
+ : ' bg-[#f4f4f4] text-neutral-700 hover:bg-[#ededed]'
+ }`}
                         >
                             <i className="fa-solid fa-check mr-2 text-xs" aria-hidden="true" />
                             Done

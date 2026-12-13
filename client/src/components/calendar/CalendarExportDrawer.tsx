@@ -245,12 +245,12 @@ export default function CalendarExportDrawer({
                             <label
                                 key={t.key}
                                 className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
-                                    disabled ? 'pointer-events-none opacity-50' : ''
-                                } ${
-                                    options[t.key]
-                                        ? 'border-coral-200 bg-coral-50/50'
-                                        : 'border-neutral-200 hover:bg-neutral-50'
-                                }`}
+ disabled ? 'pointer-events-none opacity-50' : ''
+ } ${
+ options[t.key]
+ ? 'border-coral-200 bg-coral-50/50'
+ : 'border-neutral-200 hover:bg-neutral-50'
+ }`}
                             >
                                 <span className="pt-0.5">
                                     <Checkbox

@@ -28,8 +28,8 @@ export function BigFigure({
             <p className={OVERLINE}>{label}</p>
             <p
                 className={`mt-2 text-[40px] font-medium leading-none tracking-[-0.04em] sm:text-[52px] ${
-                    tone === 'good' ? 'text-emerald-600' : 'text-neutral-950'
-                }`}
+ tone === 'good' ? 'text-emerald-600' : 'text-neutral-950'
+ }`}
             >
                 {value}
             </p>
@@ -60,8 +60,8 @@ export function Stat({
             </p>
             <p
                 className={`mt-1.5 truncate text-xl font-medium tracking-[-0.03em] sm:text-2xl ${
-                    tone === 'good' ? 'text-emerald-600' : tone === 'bad' ? 'text-red-600' : 'text-neutral-950'
-                }`}
+ tone === 'good' ? 'text-emerald-600' : tone === 'bad' ? 'text-red-600' : 'text-neutral-950'
+ }`}
             >
                 {value}
             </p>

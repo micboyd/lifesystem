@@ -39,7 +39,7 @@ export default function SystemCard({
                 <div className="order-2 min-w-0 flex-1 px-4 pb-3 pt-4 sm:px-6 lg:order-1 lg:py-5">
                     <SectionLabel>{goal ? 'Daily habits' : 'Standalone habits'}</SectionLabel>
                     {habitCount > 0 ? (
-                        <div className="divide-y divide-neutral-100">{children}</div>
+                        <div className="mt-3 flex flex-col gap-1">{children}</div>
                     ) : (
                         <p className="py-3 text-sm text-neutral-500">
                             Nothing feeding this yet. What will you do each day to get there?
@@ -52,16 +52,14 @@ export default function SystemCard({
 
                 {/* The arrow between them, wide screens only */}
                 {goal && (
-                    <div className="order-2 hidden items-center text-neutral-300 lg:flex" aria-hidden="true">
-                        <i className="fa-solid fa-arrow-right" />
-                    </div>
+                    <div className="order-2 hidden w-0 lg:block" aria-hidden="true" />
                 )}
 
                 {/* Outcome: the goal */}
                 {goal ? (
                     <GoalPanel goal={goal} today={today} onOpen={onOpenGoal} menu={goalMenu ?? []} />
                 ) : (
-                    <div className="order-1 border-b border-neutral-100 bg-neutral-50 px-4 py-4 sm:px-6 lg:order-3 lg:w-80 lg:border-b-0 lg:border-l">
+                    <div className="order-1 bg-[#ededed] px-4 py-4 sm:px-6 lg:order-3 lg:w-80">
                         <p className="text-sm font-semibold text-neutral-900">Kept for their own sake</p>
                         <p className="mt-1 text-sm text-neutral-500">
                             Routines that don&apos;t build toward a goal. Link one to a goal from its menu.
@@ -89,7 +87,7 @@ function GoalPanel({
     const fromHabits = goal.progressMode === 'auto'
 
     return (
-        <div className="order-1 border-b border-neutral-100 bg-neutral-50 px-4 py-4 sm:px-6 lg:order-3 lg:w-80 lg:border-b-0 lg:border-l lg:py-5">
+        <div className="order-1 bg-[#ededed] px-4 py-4 sm:px-6 lg:order-3 lg:w-80 lg:py-5">
             <div className="flex items-start justify-between gap-2">
                 <SectionLabel>Goal</SectionLabel>
                 <div className="-mr-2 -mt-2">
@@ -97,7 +95,7 @@ function GoalPanel({
                 </div>
             </div>
             <button type="button" onClick={onOpen} className="mt-1 block w-full text-left">
-                <p className="text-lg font-bold tracking-tight text-neutral-950">{goal.title}</p>
+                <p className="text-[22px] leading-[1.15] tracking-[-0.02em] text-neutral-950">{goal.title}</p>
                 {goal.targetDate && days !== null && (
                     <p className="mt-0.5 text-xs font-semibold">
                         <span className="text-neutral-500">{formatTargetDate(goal.targetDate)}</span>
@@ -106,15 +104,15 @@ function GoalPanel({
                 )}
                 <div className="mt-4">
                     {/* Own bar rather than <Progress>: its track vanishes on the tinted panel. */}
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-200" role="progressbar" aria-valuenow={goal.progress} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="h-1 w-full overflow-hidden bg-white" role="progressbar" aria-valuenow={goal.progress} aria-valuemin={0} aria-valuemax={100}>
                         <div
-                            className={`h-full rounded-full transition-all ${goal.progress >= 100 ? 'bg-herb' : 'bg-neutral-900'}`}
+                            className="h-full bg-neutral-900 transition-all"
                             style={{ width: `${Math.min(100, goal.progress)}%` }}
                         />
                     </div>
                     <p className="mt-1.5 flex justify-between gap-2 text-xs text-neutral-500">
                         <span>
-                            <span className="font-bold tabular-nums text-neutral-700">{goal.progress}%</span>
+                            <span className="tabular-nums text-neutral-900">{goal.progress}%</span>
                             {fromHabits ? ' consistency' : ' done'}
                         </span>
                         {goal.milestones.length > 0 && (

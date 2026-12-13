@@ -20,10 +20,10 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<Variant, string> = {
     primary: 'bg-neutral-900 text-white hover:bg-black active:bg-neutral-800',
-    secondary: 'bg-transparent text-neutral-900 border border-neutral-900 hover:bg-neutral-100 active:bg-neutral-200',
-    ghost: 'bg-transparent text-neutral-900 border border-neutral-300 hover:border-neutral-900 active:bg-neutral-100',
+    secondary: 'bg-[#f4f4f4] text-neutral-900 hover:bg-[#ebebeb] active:bg-[#e2e2e2]',
+    ghost: 'bg-transparent text-neutral-900 shadow-[inset_0_0_0_1px_#111111] hover:bg-neutral-100 active:bg-neutral-200',
     strong: 'bg-white text-neutral-900 hover:bg-neutral-100 active:bg-neutral-200',
-    danger: 'bg-transparent text-[#8e3b47] border border-neutral-300 hover:border-[#8e3b47] active:bg-red-50',
+    danger: 'bg-transparent text-[#8e3b46] shadow-[inset_0_0_0_1px_#8e3b46] hover:bg-[#f2e4e6] active:bg-[#ecd6da]',
 }
 
 // Small capital labels, square corners. 44px default so every primary control

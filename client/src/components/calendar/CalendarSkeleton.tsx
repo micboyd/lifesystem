@@ -82,7 +82,7 @@ export function MonthSkeleton() {
                         </div>
                     ))}
                 </div>
-                <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100">
+                <div className="grid grid-cols-7 divide-x divide-y divide-[#ededed]">
                     {Array.from({ length: 35 }, (_, i) => (
                         <div key={i} className="min-h-28 min-w-0 p-2 lg:aspect-square lg:min-h-0">
                             <div className="mb-2 flex justify-end">

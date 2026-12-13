@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
+import { readBulkIds } from '../lib/bulkIds'
 import Walk from '../models/Walk'
 import WalkSeries, { type IWalkSeries } from '../models/WalkSeries'
 import WalkFavourite from '../models/WalkFavourite'
@@ -103,6 +104,17 @@ export async function deleteLibraryItem(req: AuthRequest, res: Response) {
     }
     await item.deleteOne()
     res.json({ message: 'Deleted', data: null })
+}
+
+/** POST /api/walks/library/bulk-delete — remove several saved routes; walks on days are copies and stay. */
+export async function bulkDeleteLibraryItems(req: AuthRequest, res: Response) {
+    const ids = readBulkIds(req.body)
+    if (!ids) {
+        res.status(400).json({ message: 'Send the ids to delete' })
+        return
+    }
+    const { deletedCount } = await WalkLibraryItem.deleteMany({ user: req.userId, _id: { $in: ids } })
+    res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }
 
 /** Put a copy of a library walk on a day, so that day can have its own route. */

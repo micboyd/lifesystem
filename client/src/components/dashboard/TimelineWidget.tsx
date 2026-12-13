@@ -110,8 +110,8 @@ function WeekBar({ week, total, progress }: { week: number; total: number; progr
                 <span
                     key={i}
                     className={`h-1.5 min-w-0 flex-1 rounded-full ${
-                        i + 1 < week ? 'bg-coral-500' : i + 1 === week ? 'bg-coral-300' : 'bg-neutral-200'
-                    }`}
+ i + 1 < week ? 'bg-coral-500' : i + 1 === week ? 'bg-coral-300' : 'bg-neutral-200'
+ }`}
                 />
             ))}
         </div>

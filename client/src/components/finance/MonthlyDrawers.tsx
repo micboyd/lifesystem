@@ -1,8 +1,8 @@
+import { Segmented } from '../planner/PlannerParts'
 import { useState, type FormEvent } from 'react'
 import Drawer from '../Drawer'
 import Button from '../Button'
 import Input from '../Input'
-import Switch from '../Switch'
 import PillToggle from '../PillToggle'
 import DatePicker, { type DateRange, type DatePickerValue } from '../DatePicker'
 import { FIELD_LABEL } from '../fieldStyles'
@@ -54,16 +54,16 @@ export function RowDrawer({
 }) {
     const shown = useLast(target)
     return (
-        <Drawer open={!!target} onClose={onClose} title={shown?.row.name ?? 'Row'} badge={shown?.row.recurring === false ? 'One-time' : 'Monthly'}
+        <Drawer open={!!target} onClose={onClose} title={shown?.row.name ?? 'Row'} eyebrow={`${monthLabel} plan · ${shown?.row.recurring === false ? 'one-time' : 'monthly'}`}
             footer={shown && (
                 <div className="flex w-full items-center gap-3">
                     {shown.canDelete && (
-                        <Button variant="ghost" icon="fa-solid fa-trash-can" onClick={() => onDelete(shown.row)} aria-label="Delete row">
+                        <Button variant="danger" onClick={() => onDelete(shown.row)} aria-label="Delete row">
                             Delete
                         </Button>
                     )}
                     <span className="flex-1" />
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="secondary" onClick={onClose}>Cancel</Button>
                     <Button type="submit" form="finance-row-form">Save</Button>
                 </div>
             )}
@@ -111,14 +111,36 @@ function RowForm({
                 onChange={(e) => setAmount(e.target.value)}
                 hint={oneTime ? `Only counts in ${monthLabel}.` : 'Used every month. To change one month only, tap its amount on the sheet.'}
             />
-            <div className="flex items-start justify-between gap-4 rounded-xl bg-neutral-50 px-4 py-3">
-                <div>
-                    <p className="text-[15px] text-neutral-900">Track in Budgets</p>
-                    <p className="text-[13px] text-neutral-500">Shows on the Budgets tab and the dashboard.</p>
-                </div>
-                <Switch checked={budgeted} onChange={setBudgeted} />
+            <div>
+                <span className="mb-1.5 block text-[13px] text-neutral-600">Type</span>
+                <Segmented
+                    value={budgeted ? 'budget' : 'bill'}
+                    options={[
+                        ['bill', 'Bill or fixed'],
+                        ['budget', 'Day-to-day budget'],
+                    ]}
+                    onChange={(v) => setBudgeted(v === 'budget')}
+                />
+                <p className="mt-1.5 text-[13px] text-neutral-600">
+                    {budgeted ? 'Tracked on Budgets, with a daily allowance and the bank spends against it.' : 'Paid once, ticked off on the sheet.'}
+                </p>
             </div>
-            <Button type="button" variant="secondary" icon="fa-solid fa-chart-pie" onClick={() => onBreakdown(row)} fullWidth>
+            {(() => {
+                const before = target.amount ?? 0
+                const after = Number(amount) || 0
+                const delta = after - before
+                if (!amount || Math.abs(delta) < 0.005) return null
+                return (
+                    <div className="bg-[#f7f7f7] px-4 py-3.5">
+                        <p className="text-[13px] text-neutral-600">What changes</p>
+                        <p className="mt-1">
+                            {oneTime ? monthLabel : 'Every month'}, left over goes {delta > 0 ? 'down' : 'up'} by{' '}
+                            <span className="font-medium tabular-nums">£{Math.abs(delta).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>.
+                        </p>
+                    </div>
+                )
+            })()}
+            <Button type="button" variant="secondary" onClick={() => onBreakdown(row)} fullWidth>
                 View breakdown
             </Button>
         </form>
@@ -435,7 +457,7 @@ export function SpaceDrawer({
                     ) : spaces.length === 0 ? (
                         <p className="text-[13px] text-neutral-500">No spaces found.</p>
                     ) : (
-                        <ul className="-mx-4 divide-y divide-neutral-100 sm:-mx-5">
+                        <ul className="-mx-4 divide-y divide-[#ededed] sm:-mx-5">
                             {spaces.map((s) => {
                                 const active = s.id === linked
                                 return (

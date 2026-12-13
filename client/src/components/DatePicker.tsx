@@ -776,7 +776,7 @@ export default function DatePicker({
                     )}
 
                     {/* Footer */}
-                    <div className="mt-3 flex items-center justify-between border-t border-neutral-100 pt-3">
+                    <div className="mt-3 flex items-center justify-between pt-3">
                         <button
                             type="button"
                             onClick={goToday}

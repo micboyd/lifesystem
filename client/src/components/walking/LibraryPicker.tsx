@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import Drawer from '../Drawer'
 import Button from '../Button'
 import { FIELD_LABEL } from '../fieldStyles'
+import { Segmented } from '../Blok'
 import { formatGoal, formatWalkKm, libraryTitle, PART_HOURS, SLOT_TIMES, walkEstimate } from '../../lib/walking'
 import { formatDateShort } from '../../lib/calendar'
-import type { DayPart } from '../../lib/yourDay'
+import { DAY_PARTS, type DayPart } from '../../lib/yourDay'
 import { assignLibraryItem, type Walk, type WalkLibraryItem } from '../../services/walks'
 
 const PART_LABEL: Record<DayPart, string> = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' }
 
-/** Put a library walk in a part of the day, or start a new one for that slot. */
+/** Put a saved route on a day in a part of the day (chosen here), or start a new walk. */
 export default function LibraryPicker({
     open,
     part,
@@ -21,6 +22,7 @@ export default function LibraryPicker({
     onAssigned,
 }: {
     open: boolean
+    /** The part picked when it opens; changeable inside. */
     part: DayPart
     date: string
     items: WalkLibraryItem[]
@@ -29,17 +31,20 @@ export default function LibraryPicker({
     onAssigned: (walk: Walk) => void
 }) {
     const navigate = useNavigate()
+    const [chosen, setChosen] = useState<DayPart>(part)
     // Walks have no start time: the part's anchor just files it in that part.
-    const time = SLOT_TIMES[part]
+    const time = SLOT_TIMES[chosen]
     const [busyId, setBusyId] = useState<string | null>(null)
     const [error, setError] = useState('')
 
-    // Clear any old error each time it opens on a slot.
-    const [openFor, setOpenFor] = useState<DayPart | null>(null)
-    const key = open ? part : null
-    if (key !== openFor) {
-        setOpenFor(key)
-        if (key) setError('')
+    // Each time it opens: start on the given part, clear any old error.
+    const [wasOpen, setWasOpen] = useState(false)
+    if (open !== wasOpen) {
+        setWasOpen(open)
+        if (open) {
+            setChosen(part)
+            setError('')
+        }
     }
 
     async function assign(item: WalkLibraryItem) {
@@ -56,9 +61,12 @@ export default function LibraryPicker({
     }
 
     return (
-        <Drawer open={open} onClose={onClose} size="lg" title={`Add to ${PART_LABEL[part].toLowerCase()} · ${formatDateShort(date)}`}>
+        <Drawer open={open} onClose={onClose} size="lg" title={`Add a walk · ${formatDateShort(date)}`}>
             <div className="flex flex-col gap-5">
-                <p className="text-sm text-neutral-600">Any time {PART_HOURS[part].toLowerCase()}.</p>
+                <div className="flex flex-col gap-2">
+                    <Segmented label="Part of the day" value={chosen} onChange={setChosen} options={DAY_PARTS.map((p) => ({ value: p, label: PART_LABEL[p] }))} />
+                    <p className="text-sm text-neutral-600">Any time {PART_HOURS[chosen].toLowerCase()}.</p>
+                </div>
 
                 {error && (
                     <p role="alert" className="rounded-xl bg-red-50/70 p-4 text-sm text-neutral-800">
@@ -67,11 +75,11 @@ export default function LibraryPicker({
                 )}
 
                 <div className="flex flex-col gap-2">
-                    <span className={FIELD_LABEL}>From your library</span>
+                    <span className={FIELD_LABEL}>From your routes</span>
                     {items.length === 0 ? (
                         <p className="rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600">Nothing here yet. Make a walk and it’ll be kept for next time.</p>
                     ) : (
-                        <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
+                        <ul className="divide-y divide-[#ededed] rounded-xl border border-neutral-200">
                             {items.map((item) => {
                                 const e = walkEstimate(item, weightKg)
                                 return (

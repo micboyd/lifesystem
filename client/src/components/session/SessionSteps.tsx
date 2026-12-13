@@ -45,7 +45,7 @@ export default function SessionSteps({
                     <section key={i} className="flex flex-col gap-3">
                         {firstOfPhase && (
                             <p
-                                className={`${OVERLINE} border-b border-neutral-100 pb-2 text-neutral-400`}
+                                className={`${OVERLINE} pb-2 text-neutral-400`}
                             >
                                 {PHASE_NAME[phase] ?? phase}
                             </p>
@@ -53,8 +53,8 @@ export default function SessionSteps({
                         <div className="flex items-baseline justify-between gap-3">
                             <h4
                                 className={`min-w-0 text-[15px] font-semibold tracking-[-0.01em] ${
-                                    finished ? 'text-neutral-400' : 'text-neutral-950'
-                                }`}
+ finished ? 'text-neutral-400' : 'text-neutral-950'
+ }`}
                             >
                                 {finished && (
                                     <i

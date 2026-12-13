@@ -57,9 +57,11 @@ export interface WalkLibraryItem {
     stops: WalkPoint[]
     end: WalkPoint | null
     route: WalkRoute | null
+    createdAt?: string
+    updatedAt?: string
 }
 
-export type LibraryPayload = Omit<WalkLibraryItem, '_id'>
+export type LibraryPayload = Omit<WalkLibraryItem, '_id' | 'createdAt' | 'updatedAt'>
 
 export async function listLibrary(): Promise<WalkLibraryItem[]> {
     const res = await api.get<ApiResponse<WalkLibraryItem[]>>('/walks/library')

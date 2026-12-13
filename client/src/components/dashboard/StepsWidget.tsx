@@ -207,17 +207,17 @@ function WeekBars({ week, today, target }: { week: StepsWeekDay[]; today: number
                         >
                             <span
                                 className={`relative w-full rounded-md transition-opacity ${
-                                    d.steps === null
-                                        ? 'bg-neutral-100'
-                                        : d.hit
-                                          ? 'bg-success'
-                                          : 'bg-neutral-300'
-                                } ${shown !== null && !open ? 'opacity-50' : ''}`}
+ d.steps === null
+ ? 'bg-neutral-100'
+ : d.hit
+ ? 'bg-success'
+ : 'bg-neutral-300'
+ } ${shown !== null && !open ? 'opacity-50' : ''}`}
                                 style={{ height: d.steps === null ? 4 : px(d.steps) }}
                             >
                                 {open && (
                                     <span
-                                        className={`pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-neutral-900 px-2 py-1 text-[12px] font-medium tabular-nums text-white shadow-sm ${align}`}
+                                        className={`pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-neutral-900 px-2 py-1 text-[12px] font-medium tabular-nums text-white ${align}`}
                                     >
                                         {d.steps === null ? 'No data' : `${fmt(d.steps)} steps`}
                                     </span>

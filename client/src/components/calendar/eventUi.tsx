@@ -108,10 +108,10 @@ export function Segment({
             aria-pressed={on}
             onClick={onClick}
             className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[13px] font-medium transition-all duration-150 ${
-                on
-                    ? 'bg-white text-neutral-900 shadow-sm ring-1 ring-neutral-900/[0.04]'
-                    : 'text-neutral-600 hover:text-neutral-900'
-            }`}
+ on
+ ? 'bg-white text-neutral-900 '
+ : 'text-neutral-600 hover:text-neutral-900'
+ }`}
         >
             {icon && <i className={`${icon} text-[11px] ${on ? 'text-neutral-700' : 'text-neutral-500'}`} aria-hidden="true" />}
             {children}
@@ -121,7 +121,7 @@ export function Segment({
 
 /** A bordered list of setting rows. */
 export function SettingList({ children }: { children: ReactNode }) {
-    return <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">{children}</div>
+    return <div className="divide-y divide-[#ededed] rounded-xl border border-neutral-200">{children}</div>
 }
 
 /** One setting: icon, label and hint, a control on the right, and anything it reveals underneath. */

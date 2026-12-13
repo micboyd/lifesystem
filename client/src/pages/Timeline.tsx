@@ -1,3 +1,4 @@
+import { PageHero } from '../components/Blok'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import Container from '../components/Container'
@@ -99,23 +100,13 @@ export default function Timeline() {
 
     return (
         <Container as="main" className="py-8 sm:py-10">
-            <header className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
-                <div className="min-w-0">
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">
-                        Timeline
-                    </h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">
-                        {timeline
-                            ? `Where your plans could take you, to ${fmtDate(timeline.end, true)}.`
-                            : 'Where your plans could take you, week by week.'}
-                    </p>
-                </div>
-                {quiz && gaps.length === 0 && data && (
+            <div className="mb-6 sm:mb-8">
+                <PageHero phone eyebrow={timeline ? `To ${fmtDate(timeline.end, true)}` : "Week by week"} title="Timeline" actions={<>{quiz && gaps.length === 0 && data && (
                     <Button variant="secondary" icon="fa-solid fa-sliders" onClick={() => setQuizOpen(true)}>
                         Retake quiz
                     </Button>
-                )}
-            </header>
+                )}</>} />
+            </div>
 
             {error ? (
                 <Alert variant="danger">Couldn’t load your plans. Please try again shortly.</Alert>
@@ -155,7 +146,7 @@ function SetupList({ gaps }: { gaps: TimelineGap[] }) {
                 The timeline is built from your plans, so it needs a training plan and a nutrition plan that haven’t
                 finished yet.
             </p>
-            <ul className="mt-6 divide-y divide-neutral-200 border-y border-neutral-200">
+            <ul className="mt-6 divide-y divide-[#ededed] border-y border-neutral-200">
                 {gaps.map((gap) => {
                     const copy = GAP_COPY[gap]
                     return (
@@ -167,7 +158,7 @@ function SetupList({ gaps }: { gaps: TimelineGap[] }) {
                             </div>
                             <Link
                                 to={copy.to}
-                                className="inline-flex h-9 items-center rounded-[10px] border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-neutral-50"
+                                className="inline-flex h-9 items-center rounded-[10px] bg-[#f4f4f4] px-3.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-[#ededed]"
                             >
                                 {copy.action}
                             </Link>
@@ -390,8 +381,8 @@ function Headline({
                 {change && (
                     <span
                         className={`nums inline-flex h-6 items-center rounded-full px-2 text-[12px] font-medium ${
-                            good ? 'bg-success-bg text-success' : 'bg-neutral-100 text-neutral-600'
-                        }`}
+ good ? 'bg-success-bg text-success' : 'bg-neutral-100 text-neutral-600'
+ }`}
                     >
                         {change}
                     </span>
@@ -511,7 +502,7 @@ function CloseTheGap({ timeline }: { timeline: TimelineData }) {
                 {paceReaches ? 'Get there sooner' : 'Close the gap'}
             </h2>
             <p className="nums mt-1 text-[13px] text-neutral-500">{intro}</p>
-            <ul className={`${PANEL} mt-4 divide-y divide-neutral-200 overflow-hidden`}>
+            <ul className={`${PANEL} mt-4 divide-y divide-[#ededed] overflow-hidden`}>
                 {suggestions.map((s) => {
                     const style = SUGGESTION_STYLE[s.key] ?? { icon: 'fa-solid fa-bolt', tone: 'coral' as AreaTone }
                     return (
@@ -698,7 +689,7 @@ function WeekTable({ timeline, view, today }: { timeline: TimelineData; view: Vi
                         >
                             {month}
                         </h3>
-                        <ol className="divide-y divide-neutral-200">
+                        <ol className="divide-y divide-[#ededed]">
                             {items.map((r) =>
                                 r.kind === 'past' ? (
                                     <PastRow key={r.start} week={r.week} />

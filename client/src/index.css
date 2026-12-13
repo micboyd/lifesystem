@@ -26,35 +26,27 @@
     /* Hybrid (editorial + compact): one near-white page, content separated by
        hairlines dark enough to read as structure. */
     --color-canvas: #ffffff;
-    --color-hairline: #e6e6e6;
+    --color-hairline: #efefef;
     --color-surface-muted: #f4f4f4;
     --color-surface: #ffffff;
     --color-surface-sunken: #f4f4f4;
-    --color-line: #e6e6e6;
+    --color-line: #efefef;
     --color-ink: #111111;
     --color-ink-secondary: #444444;
     --color-ink-tertiary: #555555;
     --color-accent: #111111;
     --color-on: #111111;
 
-    --color-success: #1f7a45;
-    --color-success-bg: #ecfdf3;
-    --color-warning: #9a5200;
-    --color-warning-bg: #fff7eb;
-    --color-danger: #c02639;
-    --color-danger-bg: #fef1f2;
-    --color-info: #0b5c7d;
-    --color-info-bg: #eef4f7;
+    --color-success: #4f7a63;
+    --color-success-bg: #eef3f0;
+    --color-warning: #8a3b1e;
+    --color-warning-bg: #f3e1d9;
+    --color-danger: #8e3b46;
+    --color-danger-bg: #f7eeef;
+    --color-info: #56698c;
+    --color-info-bg: #eef0f5;
 
     /* Coral, deepened so white on 500 passes 4.6:1. */
-    --color-coral-50: #fff1f2;
-    --color-coral-100: #ffe1e5;
-    --color-coral-200: #ffc2cb;
-    --color-coral-300: #ff8e9f;
-    --color-coral-400: #ff6b80;
-    --color-coral-500: #e0294a;
-    --color-coral-600: #c92343;
-    --color-coral-700: #b81e3b;
 
     /* Brand navy: info and charts. */
     --color-brand: #013d5a;
@@ -67,12 +59,12 @@
     --color-brand-700: #013d5a;
 
     /* Herb and marigold now resolve to the 2.0 success and warning hues. */
-    --color-herb: #1f7a45;
-    --color-herb-50: #ecfdf3;
-    --color-herb-200: #c6ebd3;
-    --color-marigold: #e89a3c;
-    --color-marigold-50: #fff7eb;
-    --color-marigold-200: #fce3bf;
+    --color-herb: #4f7a63;
+    --color-herb-50: #eef3f0;
+    --color-herb-200: #c3d6ca;
+    --color-marigold: #b5734f;
+    --color-marigold-50: #f8efe9;
+    --color-marigold-200: #e8c8b8;
 
     /* Stone: warm-tinted greys in place of Tailwind's pure neutral. */
     --color-neutral-50: #fafafa;
@@ -88,21 +80,6 @@
     --color-neutral-950: #0a0a0a;
 
     /* Status steps used as text, retuned so each passes 4.5:1 on its tint. */
-    --color-emerald-50: #ecfdf3;
-    --color-emerald-100: #d3f5e0;
-    --color-emerald-600: #1f7a45;
-    --color-emerald-700: #1a6a3c;
-    --color-emerald-800: #155632;
-    --color-amber-50: #fff7eb;
-    --color-amber-100: #ffeccf;
-    --color-amber-600: #a65a00;
-    --color-amber-700: #9a5200;
-    --color-amber-800: #7f4400;
-    --color-red-50: #fef1f2;
-    --color-red-100: #fde0e3;
-    --color-red-500: #c02639;
-    --color-red-600: #c02639;
-    --color-red-700: #a11f30;
 
     /* Square, not soft: no radius anywhere (rounded-full stays for dots). */
     --radius-xs: 0px;
@@ -168,69 +145,36 @@
     --color-area-countdowns-bg: #f4f0ec;
     --color-area-habits: #4f7a63;
     --color-area-habits-bg: #eef3f0;
-    --color-area-cleaning: #56698c;
-    --color-area-cleaning-bg: #eef0f5;
 
     /* The hues screens reach for directly, retuned to the area colours above so
        every page picks them up without touching its classes. Text steps (600+)
        pass 4.5:1 on their own 50 and 100 tints. */
-    --color-sky-50: #eaf5fc;
-    --color-sky-100: #d3eaf7;
-    --color-sky-200: #a9d4ee;
-    --color-sky-300: #74b9e2;
-    --color-sky-400: #3e9bd3;
-    --color-sky-500: #1a80bf;
-    --color-sky-600: #0b6a9e;
-    --color-sky-700: #08577f;
-    --color-sky-800: #074566;
-
-    --color-violet-50: #f3f0ff;
-    --color-violet-100: #e6e0ff;
-    --color-violet-200: #cec2fd;
-    --color-violet-300: #af9cf8;
-    --color-violet-400: #8e74ee;
-    --color-violet-500: #7356e2;
-    --color-violet-600: #5b3cc4;
-    --color-violet-700: #4a2fa3;
-    --color-violet-800: #3b2683;
 
     /* Rose folds into coral, so there's one red-pink in the app. */
-    --color-rose-50: #fff1f2;
-    --color-rose-100: #ffe1e5;
-    --color-rose-200: #ffc2cb;
-    --color-rose-300: #ff8e9f;
-    --color-rose-400: #ff6b80;
-    --color-rose-500: #e0294a;
-    --color-rose-600: #c92343;
-    --color-rose-700: #b81e3b;
-    --color-rose-800: #8a1530;
-
-    --color-teal-50: #e7f6f3;
-    --color-teal-100: #c9ece5;
-    --color-teal-200: #97d8cc;
-    --color-teal-300: #5dbfae;
-    --color-teal-400: #2ea391;
-    --color-teal-500: #138778;
-    --color-teal-600: #0f6e66;
-    --color-teal-700: #0c5a54;
-    --color-teal-800: #0a4843;
-
-    --color-orange-50: #fff4e5;
-    --color-orange-100: #ffe5c2;
-    --color-orange-200: #ffcb8a;
-    --color-orange-300: #fbaa52;
-    --color-orange-400: #ef8a2a;
-    --color-orange-500: #d06e12;
-    --color-orange-600: #a14a00;
-    --color-orange-700: #843d00;
-    --color-orange-800: #6a3100;
 
     /* Green is success. */
-    --color-green-50: #ecfdf3;
-    --color-green-100: #d3f5e0;
-    --color-green-200: #a8e6bf;
-    --color-green-600: #1f7a45;
-    --color-green-700: #1a6a3c;
+    /* AdminLife 3.0: every bright hue the older screens reach for folds into
+       the five muted area tones (and ink for the old coral accent), so no
+       page shows a colour the boards don't have. */
+    --color-coral-50: #f4f4f4; --color-coral-100: #ededed; --color-coral-200: #d9d9d9; --color-coral-300: #9e9e9e; --color-coral-400: #555555; --color-coral-500: #111111; --color-coral-600: #111111; --color-coral-700: #111111; --color-coral-800: #0a0a0a; --color-coral-900: #0a0a0a;
+    --color-rose-50: #f4f4f4; --color-rose-100: #ededed; --color-rose-200: #d9d9d9; --color-rose-300: #9e9e9e; --color-rose-400: #555555; --color-rose-500: #111111; --color-rose-600: #111111; --color-rose-700: #111111; --color-rose-800: #0a0a0a; --color-rose-900: #0a0a0a;
+    --color-emerald-50: #eef3f0; --color-emerald-100: #dde8e1; --color-emerald-200: #c3d6ca; --color-emerald-300: #8fa79a; --color-emerald-400: #6f9280; --color-emerald-500: #4f7a63; --color-emerald-600: #4f7a63; --color-emerald-700: #3f6450; --color-emerald-800: #2f4b3c; --color-emerald-900: #243a2e;
+    --color-green-50: #eef3f0; --color-green-100: #dde8e1; --color-green-200: #c3d6ca; --color-green-300: #8fa79a; --color-green-400: #6f9280; --color-green-500: #4f7a63; --color-green-600: #4f7a63; --color-green-700: #3f6450; --color-green-800: #2f4b3c; --color-green-900: #243a2e;
+    --color-teal-50: #eef3f0; --color-teal-100: #dde8e1; --color-teal-200: #c3d6ca; --color-teal-300: #8fa79a; --color-teal-400: #6f9280; --color-teal-500: #4f7a63; --color-teal-600: #4f7a63; --color-teal-700: #3f6450; --color-teal-800: #2f4b3c; --color-teal-900: #243a2e;
+    --color-amber-50: #f8efe9; --color-amber-100: #f3e1d9; --color-amber-200: #e8c8b8; --color-amber-300: #cf9d84; --color-amber-400: #b5734f; --color-amber-500: #9a5232; --color-amber-600: #8a3b1e; --color-amber-700: #7a3419; --color-amber-800: #622a14; --color-amber-900: #4d2210;
+    --color-orange-50: #f8efe9; --color-orange-100: #f3e1d9; --color-orange-200: #e8c8b8; --color-orange-300: #cf9d84; --color-orange-400: #b5734f; --color-orange-500: #9a5232; --color-orange-600: #8a3b1e; --color-orange-700: #7a3419; --color-orange-800: #622a14; --color-orange-900: #4d2210;
+    --color-yellow-50: #f8efe9; --color-yellow-100: #f3e1d9; --color-yellow-200: #e8c8b8; --color-yellow-300: #cf9d84; --color-yellow-400: #b5734f; --color-yellow-500: #9a5232; --color-yellow-600: #8a3b1e; --color-yellow-700: #7a3419; --color-yellow-800: #622a14; --color-yellow-900: #4d2210;
+    --color-red-50: #f7eeef; --color-red-100: #eedcde; --color-red-200: #ddbcc0; --color-red-300: #c4939a; --color-red-400: #a8626c; --color-red-500: #8e3b46; --color-red-600: #8e3b46; --color-red-700: #7a313b; --color-red-800: #62272f; --color-red-900: #4d1f25;
+    --color-sky-50: #eef0f5; --color-sky-100: #dde2eb; --color-sky-200: #c4cddc; --color-sky-300: #8c9bb5; --color-sky-400: #7385a3; --color-sky-500: #56698c; --color-sky-600: #56698c; --color-sky-700: #46587a; --color-sky-800: #384661; --color-sky-900: #2b3649;
+    --color-blue-50: #eef0f5; --color-blue-100: #dde2eb; --color-blue-200: #c4cddc; --color-blue-300: #8c9bb5; --color-blue-400: #7385a3; --color-blue-500: #56698c; --color-blue-600: #56698c; --color-blue-700: #46587a; --color-blue-800: #384661; --color-blue-900: #2b3649;
+    --color-indigo-50: #eef0f5; --color-indigo-100: #dde2eb; --color-indigo-200: #c4cddc; --color-indigo-300: #8c9bb5; --color-indigo-400: #7385a3; --color-indigo-500: #56698c; --color-indigo-600: #56698c; --color-indigo-700: #46587a; --color-indigo-800: #384661; --color-indigo-900: #2b3649;
+    --color-violet-50: #f1eef5; --color-violet-100: #e3dcec; --color-violet-200: #cbbfd9; --color-violet-300: #a08cb5; --color-violet-400: #8a72a9; --color-violet-500: #6f57a0; --color-violet-600: #6f57a0; --color-violet-700: #5b4785; --color-violet-800: #49396b; --color-violet-900: #382c52;
+    --color-purple-50: #f1eef5; --color-purple-100: #e3dcec; --color-purple-200: #cbbfd9; --color-purple-300: #a08cb5; --color-purple-400: #8a72a9; --color-purple-500: #6f57a0; --color-purple-600: #6f57a0; --color-purple-700: #5b4785; --color-purple-800: #49396b; --color-purple-900: #382c52;
+    --color-pink-50: #f7eeef; --color-pink-100: #eedcde; --color-pink-200: #ddbcc0; --color-pink-300: #c4939a; --color-pink-400: #a8626c; --color-pink-500: #8e3b46; --color-pink-600: #8e3b46; --color-pink-700: #7a313b; --color-pink-800: #62272f; --color-pink-900: #4d1f25;
+    --color-lime-50: #eef3f0; --color-lime-100: #dde8e1; --color-lime-200: #c3d6ca; --color-lime-300: #8fa79a; --color-lime-400: #6f9280; --color-lime-500: #4f7a63; --color-lime-600: #4f7a63; --color-lime-700: #3f6450; --color-lime-800: #2f4b3c; --color-lime-900: #243a2e;
+    --color-cyan-50: #eef0f5; --color-cyan-100: #dde2eb; --color-cyan-200: #c4cddc; --color-cyan-300: #8c9bb5; --color-cyan-400: #7385a3; --color-cyan-500: #56698c; --color-cyan-600: #56698c; --color-cyan-700: #46587a; --color-cyan-800: #384661; --color-cyan-900: #2b3649;
+    --color-fuchsia-50: #f1eef5; --color-fuchsia-100: #e3dcec; --color-fuchsia-200: #cbbfd9; --color-fuchsia-300: #a08cb5; --color-fuchsia-400: #8a72a9; --color-fuchsia-500: #6f57a0; --color-fuchsia-600: #6f57a0; --color-fuchsia-700: #5b4785; --color-fuchsia-800: #49396b; --color-fuchsia-900: #382c52;
+
 }
 
 body {
@@ -482,5 +426,13 @@ input[type='number']::-webkit-outer-spin-button {
 @media (prefers-reduced-motion: reduce) {
     .skeleton::after {
         animation: none;
+    }
+}
+
+/* AdminLife 3.0: square everywhere, dots and chips included. Only a spinner
+   keeps its circle, so it still reads as turning. */
+@layer utilities {
+    .rounded-full:not(.animate-spin) {
+        border-radius: 0;
     }
 }

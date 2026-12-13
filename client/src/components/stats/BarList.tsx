@@ -24,8 +24,8 @@ export default function BarList({ items }: { items: BarItem[] }) {
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                         <span
                             className={`min-w-0 truncate font-semibold ${
-                                item.muted ? 'text-neutral-500' : 'text-neutral-700'
-                            }`}
+ item.muted ? 'text-neutral-500' : 'text-neutral-700'
+ }`}
                         >
                             {item.label}
                         </span>
@@ -36,8 +36,8 @@ export default function BarList({ items }: { items: BarItem[] }) {
                     <div className="h-2 overflow-hidden rounded-full bg-neutral-100">
                         <div
                             className={`h-full rounded-full ${
-                                item.muted ? 'bg-neutral-300' : 'bg-coral-500'
-                            }`}
+ item.muted ? 'bg-neutral-300' : 'bg-coral-500'
+ }`}
                             style={{ width: `${Math.max(2, (item.value / max) * 100)}%` }}
                         />
                     </div>

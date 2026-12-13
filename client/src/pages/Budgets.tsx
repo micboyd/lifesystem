@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Input from '../components/Input'
 import Spinner from '../components/Spinner'
+import { FigureStrip, PageHero, Tag } from '../components/Blok'
 import EmptyState from '../components/EmptyState'
 import Modal from '../components/Modal'
 import Drawer from '../components/Drawer'
 import Button from '../components/Button'
 import DropdownMenu, { type MenuEntry } from '../components/DropdownMenu'
 import Tabs from '../components/Tabs'
-import { Card } from '../components/Card'
 import {
     listRows,
     listGroups,
@@ -297,7 +297,6 @@ interface MonthlyOverviewProps {
 }
 
 function MonthlyOverview({ rows, groups, entries, spends, topUps, excludedDates, month }: MonthlyOverviewProps) {
-    const [open, setOpen] = useState(false)
 
     const monthStart = `${month}-01`
     const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
@@ -325,66 +324,33 @@ function MonthlyOverview({ rows, groups, entries, spends, topUps, excludedDates,
     const overallPct = totalBudget > 0 ? Math.min(100, (totalSpent / totalBudget) * 100) : 0
 
     if (stats.length === 0) return null
+    const over = stats.filter((x) => x.spent > x.budget + 0.005)
+    const [y, m] = month.split('-').map(Number)
+    const now = new Date()
+    const gone = now.getFullYear() === y && now.getMonth() + 1 === m ? now.getDate() / daysInMonth(month) : 1
+    const onTrack = stats.filter((x) => x.spent <= x.budget * Math.min(1, gone + 0.1)).length
 
     return (
-        <div className="mb-6 overflow-hidden border-y border-hairline">
-            <button
-                type="button"
-                onClick={() => setOpen((o) => !o)}
-                className="flex w-full items-center justify-between px-5 py-4 text-left transition-colors hover:bg-neutral-50"
-            >
-                <div className="flex items-center gap-3">
-                    <span className="text-sm font-semibold text-neutral-800">Monthly overview</span>
-                    <span className={`text-xs font-semibold tabular-nums ${totalRemaining < 0 ? 'text-red-500' : 'text-neutral-500'}`}>
-                        £{fmt(Math.abs(totalRemaining))} {totalRemaining < 0 ? 'over' : 'remaining'}
-                    </span>
-                </div>
-                <i className={`fa-solid fa-chevron-down text-[11px] text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-            </button>
-
-            {open && (
-                <div className="border-t border-neutral-100 px-5 py-4 flex flex-col gap-4">
-                    {/* Overall progress */}
-                    <div>
-                        <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                            <span className="text-xs font-semibold text-neutral-500">Total</span>
-                            <span className="text-xs tabular-nums text-neutral-500">
-                                £{fmt(totalSpent)} of £{fmt(totalBudget)}
-                            </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-100">
-                            <div
-                                className={`h-full rounded-full transition-all duration-300 ${overallPct >= 100 ? 'bg-red-400' : overallPct >= 80 ? 'bg-amber-400' : 'bg-emerald-400'}`}
-                                style={{ width: `${overallPct}%` }}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Per-row breakdown */}
-                    <div className="flex flex-col gap-3">
-                        {stats.map((s) => {
-                            const pct = s.budget > 0 ? Math.min(100, (s.spent / s.budget) * 100) : 0
-                            const remaining = s.budget - s.spent
-                            return (
-                                <div key={s.name}>
-                                    <div className="mb-1 flex items-baseline justify-between gap-2">
-                                        <span className="truncate text-xs font-semibold text-neutral-700">{s.name}</span>
-                                        <span className={`shrink-0 text-xs tabular-nums ${remaining < 0 ? 'text-red-500' : 'text-neutral-500'}`}>
-                                            {remaining < 0 ? '-' : ''}£{fmt(Math.abs(remaining))} {remaining < 0 ? 'over' : 'left'} · £{fmt(s.budget)}
-                                        </span>
-                                    </div>
-                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-100">
-                                        <div
-                                            className={`h-full rounded-full transition-all duration-300 ${pct >= 100 ? 'bg-red-400' : pct >= 80 ? 'bg-amber-400' : 'bg-emerald-400'}`}
-                                            style={{ width: `${pct}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            )
-                        })}
-                    </div>
-                </div>
-            )}
+        <div className="mb-10 mt-2">
+            <FigureStrip
+                figures={[
+                    { label: 'Budgeted', value: `£${fmt(totalBudget)}` },
+                    {
+                        label: 'Spent',
+                        value: `£${fmt(totalSpent)}`,
+                        pct: overallPct,
+                        color: totalRemaining < 0 ? '#8E3B46' : '#8E5A63',
+                        note: `£${fmt(Math.abs(totalRemaining))} ${totalRemaining < 0 ? 'over' : 'left'}`,
+                    },
+                    { label: 'On track', value: String(onTrack), unit: `of ${stats.length}` },
+                    {
+                        label: 'Over',
+                        value: <span className={over.length ? 'text-[#8e3b46]' : ''}>{over.length}</span>,
+                        unit: over.length ? over.map((x) => x.name).slice(0, 2).join(', ') : undefined,
+                        note: over.length ? undefined : 'Nothing over',
+                    },
+                ]}
+            />
         </div>
     )
 }
@@ -1164,35 +1130,23 @@ function AllowanceHero({ periodLabel, rangeLabel, allowance, remaining, spent, s
     const over = remaining < -RECONCILE_EPSILON
     const pct = Math.min(100, (spent / (allowance || 1)) * 100)
     return (
-        <div className="border-t border-hairline pt-4 sm:pt-5">
+        <div className="bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
-                    {periodLabel}
-                </span>
-                <span className="text-[11px] font-medium nums text-neutral-500">{rangeLabel}</span>
+                <span className="label-caps text-[11px] text-neutral-600">{periodLabel}</span>
+                <span className="nums text-[12px] text-neutral-600">{rangeLabel}</span>
             </div>
-
-            {/* Wraps on narrow cards: a four-figure amount plus its caption is
-                wider than a phone-width card at the desktop type size. */}
-            <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
-                <p className={['text-3xl font-bold tabular-nums tracking-tight sm:text-4xl', over ? 'text-red-600' : 'text-neutral-950'].join(' ')}>
-                    £{fmt(Math.abs(remaining))}
-                </p>
-                <span className="text-sm font-medium text-neutral-500">{over ? 'over budget' : 'left to spend'}</span>
+            <p className={`mt-2.5 text-[26px] leading-none tracking-[-0.03em] ${over ? 'text-[#8e3b46]' : 'text-neutral-950'}`}>
+                £{fmt(Math.abs(remaining))}
+                <span className="ml-1.5 text-[13px] tracking-normal text-neutral-600">{over ? 'over this week' : 'left this week'}</span>
+            </p>
+            <div className="mt-3 h-1.5 w-full bg-[#ededed]">
+                <div className="h-full transition-all duration-500" style={{ width: `${pct}%`, background: over ? '#8e3b46' : '#b58c93' }} />
             </div>
-
-            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                <div
-                    className={['h-full rounded-full transition-all duration-500', over ? 'bg-red-500' : 'bg-success'].join(' ')}
-                    style={{ width: `${pct}%` }}
-                />
-            </div>
-            <div className="mt-2 flex justify-between text-[11px] tabular-nums text-neutral-500">
+            <div className="mt-2 flex justify-between text-[12px] tabular-nums text-neutral-600">
                 <span>£{fmt(spent)} spent</span>
                 <span>of £{fmt(allowance)}</span>
             </div>
-
-            {subline && <div className="mt-3 text-xs font-medium">{subline}</div>}
+            {subline && <div className="mt-2.5 text-[13px]">{subline}</div>}
         </div>
     )
 }
@@ -1398,50 +1352,76 @@ function BudgetCard({
     menuItems.push({ label: trackingLabel, icon: 'fa-solid fa-repeat', onClick: () => onToggleDailySpend(row) })
 
     return (
-        <Card as="article" hover={false} className="flex h-full flex-col gap-5">
-            {/* Header — category, name, and the monthly figure with its status */}
-            <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">{group.name}</p>
-                    <p className="mt-1 truncate text-lg font-bold tracking-tight text-neutral-900">{row.name}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">Monthly budget</p>
-                    <p className="mt-0.5 text-xl font-bold tabular-nums tracking-tight text-neutral-900">
-                        {effectiveMonthlyAmount > 0 ? `£${fmt(effectiveMonthlyAmount)}` : '—'}
-                    </p>
-                    {effectiveMonthlyAmount > 0 && (
-                        canReconcile ? (
-                            // Linked budgets defer to the bank: the space balance is the
-                            // money that's actually left, the ledger is just the plan.
-                            <p className="mt-0.5 text-xs font-semibold tabular-nums text-neutral-500">
-                                £{fmt(linkedSpace!.balance)} in space
-                            </p>
+        <article className="flex h-full flex-col gap-4 bg-[#f7f7f7] p-5">
+            {(() => {
+                const used = effectiveMonthlyAmount > 0 ? (effectiveMonthlyAmount - monthlyRemaining) / effectiveMonthlyAmount : 0
+                const [y, m, d] = today.split('-').map(Number)
+                const sameMonth = today.slice(0, 7) === weekStart.slice(0, 7)
+                const gone = sameMonth ? d / new Date(y, m, 0).getDate() : weekStart.slice(0, 7) < today.slice(0, 7) ? 1 : 0
+                const daysLeft = sameMonth ? new Date(y, m, 0).getDate() - d + 1 : 0
+                const status: { tone: 'good' | 'warn' | 'bad'; label: string } =
+                    monthlyRemaining < -RECONCILE_EPSILON
+                        ? { tone: 'bad', label: 'Over' }
+                        : used > gone + 0.1
+                          ? { tone: 'warn', label: 'Close' }
+                          : { tone: 'good', label: 'On track' }
+                return (
+                    <div>
+                        <p className="flex items-baseline justify-between gap-3">
+                            <span className="min-w-0">
+                                <span className="label-caps block text-[10px] text-neutral-600">{group.name}</span>
+                                <span className="mt-1 block truncate text-[19px] font-medium">{row.name}</span>
+                            </span>
+                            {effectiveMonthlyAmount > 0 && <Tag tone={status.tone}>{status.label}</Tag>}
+                        </p>
+                        {effectiveMonthlyAmount > 0 ? (
+                            <>
+                                <p className={`mt-3.5 text-[30px] leading-none tracking-[-0.03em] ${monthlyRemaining < 0 ? 'text-[#8e3b46]' : ''}`}>
+                                    {monthlyRemaining < 0 ? '−' : ''}£{fmt(Math.abs(monthlyRemaining))}
+                                    <span className="ml-1.5 text-[13px] tracking-normal text-neutral-600">
+                                        {monthlyRemaining < 0 ? `over £${fmt(effectiveMonthlyAmount)}` : `left of £${fmt(effectiveMonthlyAmount)}`}
+                                    </span>
+                                </p>
+                                <div
+                                    role="img"
+                                    aria-label={`${Math.round(used * 100)}% used, ${Math.round(gone * 100)}% of the month gone`}
+                                    className="relative mt-3.5 h-1.5 bg-white"
+                                >
+                                    <div className="h-1.5" style={{ width: `${Math.min(100, Math.max(0, used * 100))}%`, background: monthlyRemaining < 0 ? '#8e3b46' : '#b58c93' }} />
+                                    {gone > 0 && gone < 1 && <span className="absolute -top-1 h-3.5 w-0.5 bg-neutral-900" style={{ left: `${gone * 100}%` }} />}
+                                </div>
+                                <p className="mt-2.5 text-[13px] text-neutral-600">
+                                    {canReconcile
+                                        ? `£${fmt(linkedSpace!.balance)} in the bank space`
+                                        : monthlyRemaining > 0 && daysLeft > 0
+                                          ? `£${fmt(monthlyRemaining / daysLeft)} a day to stay on plan`
+                                          : monthlyRemaining < 0
+                                            ? 'Taken from day-to-day'
+                                            : 'Nothing left this month'}
+                                </p>
+                            </>
                         ) : (
-                            <p className={['mt-0.5 text-xs font-semibold tabular-nums', monthlyRemaining < 0 ? 'text-red-500' : 'text-neutral-500'].join(' ')}>
-                                £{fmt(Math.abs(monthlyRemaining))} {monthlyRemaining < 0 ? 'over' : 'left'}
-                            </p>
-                        )
-                    )}
-                    {outOfSync && (
-                        <button
-                            type="button"
-                            onClick={() => onOpenReconcile(row)}
-                            className="relative mt-1.5 inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-700"
-                        >
-                            <i className="fa-solid fa-triangle-exclamation text-[9px]" aria-hidden="true" />
-                            Out of sync
-                        </button>
-                    )}
-                </div>
-            </div>
+                            <p className="mt-3 text-[13px] text-neutral-600">No monthly amount set.</p>
+                        )}
+                        {outOfSync && (
+                            <button
+                                type="button"
+                                onClick={() => onOpenReconcile(row)}
+                                className="mt-3 inline-flex h-11 items-center bg-[#f3e1d9] px-3 text-[13px] font-medium text-[#8a3b1e] lg:h-9"
+                            >
+                                Out of sync with the bank ›
+                            </button>
+                        )}
+                    </div>
+                )
+            })()}
 
             {/* Allowance hero — the week's spending against target, fed by bank sync.
                 When every day of the shown week is excluded there's no allowance to
                 spread, so surface the day-off state instead of a bare £0. */}
             {trackingView &&
                 (allWeekExcluded ? (
-                    <div className="flex items-center gap-3 rounded-xl bg-neutral-100 p-4 ring-1 ring-neutral-900/[0.04]">
+                    <div className="flex items-center gap-3 rounded-xl bg-neutral-100 p-4">
                         <i className="fa-solid fa-plane-departure text-neutral-500" aria-hidden="true" />
                         <div>
                             <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
@@ -1511,7 +1491,7 @@ function BudgetCard({
 
             {/* Footer — an action toolbar: quiet links on the left, the actions menu on
                 the right. Only things you click to do something live here. */}
-            <div className="mt-auto flex items-center gap-4 border-t border-neutral-100 pt-2 text-xs sm:pt-3">
+            <div className="mt-auto flex items-center gap-4 pt-2 text-xs sm:pt-3">
                 <button
                     type="button"
                     onClick={() => onOpenTransactions(row)}
@@ -1549,7 +1529,7 @@ function BudgetCard({
                     }
                 />
             </div>
-        </Card>
+        </article>
     )
 }
 
@@ -1882,10 +1862,7 @@ export default function Budgets() {
     return (
         <>
             <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-[34px] font-medium leading-[1.1] tracking-[-0.045em] text-neutral-950 sm:text-[44px]">Budgets</h1>
-                    <p className="mt-2 max-w-2xl text-[18px] leading-[26px] tracking-[-0.01em] text-neutral-600">Spending targets derived from your monthly figures.</p>
-                </div>
+                <PageHero className="min-w-0 flex-1" eyebrow={`${monthLabel} · week ${weekNum} of ${totalWeeks}`} title="Budgets" />
 
                 {/* On phones this becomes its own full-width row with the arrows
                     pushed to the edges — the fixed-size children can't shrink, so
@@ -1897,7 +1874,7 @@ export default function Budgets() {
                             onClick={() => setExclusionsOpen(true)}
                             aria-label="Removed transactions"
                             title="Removed transactions"
-                            className="relative grid h-11 w-11 place-items-center border border-neutral-300 bg-white text-neutral-900 transition-colors hover:border-neutral-900 lg:h-10 lg:w-10"
+                            className="relative grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 transition-colors hover:bg-[#ebebeb] lg:h-10 lg:w-10"
                         >
                             <i className="fa-solid fa-clock-rotate-left text-xs" aria-hidden="true" />
                             {liveExclusionCount > 0 && (
@@ -1911,7 +1888,7 @@ export default function Budgets() {
                     <button
                         type="button"
                         onClick={goToPrevWeek}
-                        className="grid h-11 w-11 place-items-center border border-neutral-300 bg-white text-neutral-900 transition-colors hover:border-neutral-900 lg:h-10 lg:w-10"
+                        className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 transition-colors hover:bg-[#ebebeb] lg:h-10 lg:w-10"
                     >
                         <i className="fa-solid fa-chevron-left text-xs" aria-hidden="true" />
                     </button>
@@ -1926,7 +1903,7 @@ export default function Budgets() {
                     <button
                         type="button"
                         onClick={goToNextWeek}
-                        className="grid h-11 w-11 place-items-center border border-neutral-300 bg-white text-neutral-900 transition-colors hover:border-neutral-900 lg:h-10 lg:w-10"
+                        className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 transition-colors hover:bg-[#ebebeb] lg:h-10 lg:w-10"
                     >
                         <i className="fa-solid fa-chevron-right text-xs" aria-hidden="true" />
                     </button>
@@ -1935,7 +1912,7 @@ export default function Budgets() {
                         <button
                             type="button"
                             onClick={() => { if (todayDate.slice(0, 7) !== month) setLoading(true); setWeekAnchor(todayDate) }}
-                            className="ml-1 rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-900"
+                            className="label-caps ml-1 h-11 bg-[#f4f4f4] px-3.5 text-[11px] text-neutral-900 transition-colors hover:bg-[#ebebeb] lg:h-10"
                         >
                             Today
                         </button>
@@ -1960,7 +1937,7 @@ export default function Budgets() {
                     description="On the Monthly tab, hover a row and click the bookmark icon to add it here."
                 />
             ) : (
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
                     {budgetedRows.map((row) => {
                         const group = groups.find((g) => g._id === row.group)
                         if (!group) return null

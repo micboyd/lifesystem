@@ -78,7 +78,7 @@ export function PaceBanner({
             : { label: driftLabel(pace.drift), cls: TONE[driftTone(pace.drift)] }
 
     return (
-        <div className="sticky top-0 z-10 flex flex-col gap-1.5 rounded-xl border border-neutral-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+        <div className="sticky top-0 z-10 flex flex-col gap-1.5 rounded-xl bg-[#f4f4f4]/95 px-4 py-3 backdrop-blur">
             <div className="flex items-center justify-between gap-3">
                 <span className={`rounded-full px-2.5 py-1 text-sm font-bold ${status.cls}`}>
                     {done ? `Done · ${status.label.toLowerCase()}` : status.label}
@@ -133,10 +133,10 @@ export function CompleteButton({
                 type="button"
                 onClick={onComplete}
                 className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors ${
-                    isNext
-                        ? 'bg-coral-500 text-white hover:bg-coral-600 active:bg-coral-700'
-                        : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 active:bg-neutral-100'
-                }`}
+ isNext
+ ? 'bg-coral-500 text-white hover:bg-coral-600 active:bg-coral-700'
+ : ' bg-[#f4f4f4] text-neutral-700 hover:bg-[#ededed] active:bg-neutral-100'
+ }`}
             >
                 <i className="fa-solid fa-check text-xs" aria-hidden="true" />
                 Completed

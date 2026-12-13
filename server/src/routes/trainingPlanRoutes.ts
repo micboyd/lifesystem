@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+    bulkDeletePlans,
     listPlans,
     getPlan,
     exportPlan,
@@ -19,6 +20,7 @@ router.get('/', listPlans)
 // Kept above the /:id routes so "import" isn't read as a plan id.
 router.post('/import', importPlan)
 
+router.post('/bulk-delete', bulkDeletePlans)
 router.get('/:id', getPlan)
 router.get('/:id/export', exportPlan)
 router.patch('/:id', updatePlan)

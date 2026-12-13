@@ -154,13 +154,13 @@ function WeekBars({ week, today, average }: { week: WeekDay[]; today: number | n
                         >
                             <span
                                 className={`relative w-full rounded-md transition-opacity ${
-                                    d.kcal === null ? 'bg-neutral-100' : 'bg-orange-500'
-                                } ${shown !== null && !open ? 'opacity-50' : ''}`}
+ d.kcal === null ? 'bg-neutral-100' : 'bg-orange-500'
+ } ${shown !== null && !open ? 'opacity-50' : ''}`}
                                 style={{ height: d.kcal === null ? 4 : px(d.kcal) }}
                             >
                                 {open && (
                                     <span
-                                        className={`pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-neutral-900 px-2 py-1 text-[12px] font-medium tabular-nums text-white shadow-sm ${align}`}
+                                        className={`pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-neutral-900 px-2 py-1 text-[12px] font-medium tabular-nums text-white ${align}`}
                                     >
                                         {d.kcal === null ? 'No data' : `${fmt(d.kcal)} kcal`}
                                     </span>

@@ -16,16 +16,12 @@ export default function EmptyState({
     action,
     className = '',
 }: EmptyStateProps) {
+    void icon
     return (
-        <div
-            className={`flex flex-col items-center justify-center px-6 py-12 text-center ${className}`}
-        >
-            <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-100 text-lg text-neutral-600">
-                <i className={icon} aria-hidden="true" />
-            </div>
-            <h3 className="mt-4 text-base font-semibold tracking-[-0.015em] text-neutral-900">{title}</h3>
-            {description && <p className="mt-1 max-w-sm text-sm leading-6 text-neutral-600">{description}</p>}
-            {action && <div className="mt-5">{action}</div>}
+        <div className={`bg-[#f4f4f4] px-5 py-8 ${className}`}>
+            <h3 className="font-medium text-neutral-900">{title}</h3>
+            {description && <p className="mt-1 max-w-[60ch] text-neutral-600">{description}</p>}
+            {action && <div className="mt-4 flex flex-wrap gap-2">{action}</div>}
         </div>
     )
 }

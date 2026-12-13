@@ -147,7 +147,7 @@ export default function Sidebar({
                     onClick={onToggle}
                     aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                     title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    className="absolute -right-3 top-1/2 -translate-y-1/2 grid h-6 w-6 place-items-center rounded-full border border-neutral-200 bg-white text-neutral-500 transition-colors hover:text-neutral-700"
+                    className="absolute -right-3 top-1/2 -translate-y-1/2 grid h-6 w-6 place-items-center rounded-full bg-[#f4f4f4] text-neutral-500 transition-colors hover:text-neutral-700"
                 >
                     <i
                         className={`fa-solid fa-chevron-left text-[11px] transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}
@@ -308,7 +308,7 @@ function MobileNav({ pathname }: { pathname: string }) {
                         ].join(' ')}
                     >
                         {/* Header: who's signed in, plus close */}
-                        <div className="flex shrink-0 items-center gap-2 border-b border-neutral-100 px-3 py-3">
+                        <div className="flex shrink-0 items-center gap-2 px-3 py-3">
                             <Link
                                 to="/profile"
                                 className={[

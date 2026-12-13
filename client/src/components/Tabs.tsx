@@ -31,12 +31,12 @@ export default function Tabs({ tabs, value, defaultTab, onChange, className = ''
         onChange?.(tab)
     }
 
-    // Open and editorial: plain text links on a hairline, the current one underlined.
+    // AdminLife 3.0: a grey track with the current one on white — an in-page switch, no rule.
     return (
         <div
             ref={rowRef}
             role="tablist"
-            className={`flex max-w-full gap-6 overflow-x-auto scrollbar-none border-b border-hairline ${className}`}
+            className={`inline-flex max-w-full overflow-x-auto bg-[#f4f4f4] p-[3px] scrollbar-none ${className}`}
         >
             {tabs.map((tab) => {
                 const selected = tab === active
@@ -48,10 +48,8 @@ export default function Tabs({ tabs, value, defaultTab, onChange, className = ''
                         aria-selected={selected}
                         onClick={() => select(tab)}
                         className={[
-                            'h-10 shrink-0 whitespace-nowrap text-sm font-medium transition-colors duration-150',
-                            selected
-                                ? 'text-neutral-900 shadow-[inset_0_-2px_0_var(--color-ink)]'
-                                : 'text-neutral-500 hover:text-neutral-900',
+                            'h-[38px] shrink-0 whitespace-nowrap px-4 transition-colors duration-150',
+                            selected ? 'bg-white font-medium text-neutral-900' : 'text-neutral-600 hover:text-neutral-900',
                         ].join(' ')}
                     >
                         {tab}

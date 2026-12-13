@@ -246,7 +246,7 @@ export function DayDrawer({
 
                     {slices.length > 0 && (
                         <Section title="Through the day">
-                            <ul className="divide-y divide-neutral-100 overflow-hidden rounded-xl ring-1 ring-neutral-900/[0.06]">
+                            <ul className="divide-y divide-[#ededed] overflow-hidden rounded-xl">
                                 {slices.map((h) => {
                                     const past = d.date === today && h.hour + 3 <= nowHour
                                     return (
@@ -266,8 +266,8 @@ export function DayDrawer({
                                             </span>
                                             <span
                                                 className={`w-11 shrink-0 text-right text-xs tabular-nums ${
-                                                    h.precipitationProbability >= 40 ? 'font-semibold text-sky-600' : 'text-neutral-500'
-                                                }`}
+ h.precipitationProbability >= 40 ? 'font-semibold text-sky-600' : 'text-neutral-500'
+ }`}
                                             >
                                                 {h.precipitationProbability}%
                                             </span>

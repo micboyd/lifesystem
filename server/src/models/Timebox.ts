@@ -35,7 +35,7 @@ export interface ITimebox extends Document {
     location?: string
     /** Video call link on an imported meeting. */
     joinUrl?: string
-    /** 'cleaning' on blocks sent from the Cleaning module — editable, but replaced when it sends again. */
+    /** 'cleaning' on blocks sent from the retired Cleaning module (kept so old blocks stay valid). */
     origin?: 'cleaning'
     createdAt: Date
     updatedAt: Date
