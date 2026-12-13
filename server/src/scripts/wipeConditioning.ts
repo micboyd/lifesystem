@@ -33,11 +33,11 @@ dotenv.config({ path: path.resolve(process.cwd(), '../.env') })
  * log pointed at which session if you ever need to.)
  *
  * WIPE_EMAIL      whose library to clear (defaults to the seeded user).
- * WIPE_BACKUP_DIR where the backup lands (defaults to the server directory).
+ * WIPE_BACKUP_DIR where the backup lands (defaults to <repo>/backups, which is gitignored).
  */
 const email = process.env.WIPE_EMAIL ?? 'michael_boyd@live.co.uk'
 const confirm = process.env.WIPE_CONFIRM === '1'
-const backupDir = process.env.WIPE_BACKUP_DIR ?? process.cwd()
+const backupDir = process.env.WIPE_BACKUP_DIR ?? path.resolve(process.cwd(), '../backups')
 
 async function wipe() {
     await connectDB()
@@ -114,7 +114,7 @@ async function wipe() {
         logsUnlinked: logs.modifiedCount,
     })
     console.log(
-        `Restore with: RESTORE_FILE=${path.basename(backupPath)} ` +
+        `Restore with: RESTORE_FILE=${backupPath} ` +
             'RESTORE_CATEGORIES=conditioning,planEntries RESTORE_CONFIRM=1 npm run fitness:restore'
     )
 

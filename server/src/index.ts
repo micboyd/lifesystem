@@ -39,7 +39,6 @@ import reminderRoutes from './routes/reminderRoutes'
 import routeRoutes from './routes/routeRoutes'
 import walkRoutes from './routes/walkRoutes'
 import savingsTargetRoutes from './routes/savingsTargetRoutes'
-import taskRoutes from './routes/taskRoutes'
 import timeboxRoutes from './routes/timeboxRoutes'
 import totalsRoutes from './routes/totalsRoutes'
 import trainingPlanRoutes from './routes/trainingPlanRoutes'
@@ -87,7 +86,6 @@ app.use('/api/habits', habitRoutes)
 app.use('/api/day-status', dayStatusRoutes)
 app.use('/api/month-notes', monthNoteRoutes)
 app.use('/api/reminders', reminderRoutes)
-app.use('/api/tasks', taskRoutes)
 app.use('/api/totals', totalsRoutes)
 app.use('/api/finances', financeRoutes)
 app.use('/api/birthdays', birthdayRoutes)

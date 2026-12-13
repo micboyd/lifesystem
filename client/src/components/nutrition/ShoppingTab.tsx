@@ -98,7 +98,7 @@ export default function ShoppingTab({
                 }
             />
 
-            <div className="mt-6 grid gap-10 sm:mt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
+            <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-10 sm:mt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
                 <section>
                     <Eyebrow className="pb-3">What you’re making</Eyebrow>
                     {making.length === 0 ? (

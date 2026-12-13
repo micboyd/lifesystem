@@ -1,9 +1,22 @@
+# Dependencies and builds
 node_modules/
 dist/
+*.tsbuildinfo
+*.timestamp-*.mjs
+
+# Secrets
 .env
 .env.local
-*.log
-fitness-cleanup-backup-*.json
+
+# Local data dumps (backup / wipe scripts write here)
 backups/
+*-backup-*.json
+
+# Python (Garmin worker)
 server/garmin-service/.venv/
 __pycache__/
+
+# Tooling and OS
+*.log
+.DS_Store
+.claude/worktrees/

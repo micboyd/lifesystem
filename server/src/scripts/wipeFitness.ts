@@ -28,12 +28,12 @@ dotenv.config({ path: path.resolve(process.cwd(), '../.env') })
  * WIPE_EMAIL      whose fitness data to clear (defaults to the seeded user).
  * WIPE_KEEP_LOGS  set to 1 to keep the completion logs — the history of what
  *                 was done — and clear only the libraries and the planner.
- * WIPE_BACKUP_DIR where the backup lands (defaults to the server directory).
+ * WIPE_BACKUP_DIR where the backup lands (defaults to <repo>/backups, which is gitignored).
  */
 const email = process.env.WIPE_EMAIL ?? 'michael_boyd@live.co.uk'
 const confirm = process.env.WIPE_CONFIRM === '1'
 const keepLogs = process.env.WIPE_KEEP_LOGS === '1'
-const backupDir = process.env.WIPE_BACKUP_DIR ?? process.cwd()
+const backupDir = process.env.WIPE_BACKUP_DIR ?? path.resolve(process.cwd(), '../backups')
 
 /**
  * The slice of a Mongoose model this script needs, declared structurally so one
@@ -131,7 +131,7 @@ async function wipe() {
     console.log('\nDeleted:', deleted)
     console.log(
         `Total removed: ${Object.values(deleted).reduce((a, b) => a + b, 0)}. ` +
-            `Restore with: RESTORE_FILE=${path.basename(backupPath)} npm run fitness:restore`
+            `Restore with: RESTORE_FILE=${backupPath} npm run fitness:restore`
     )
 
     await mongoose.disconnect()
