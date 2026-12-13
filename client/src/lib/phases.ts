@@ -70,19 +70,20 @@ function blockMinutes(lines: SetsLine[], perSet: number, perLine: number): numbe
  * lighter lines, and a workout without a warm-up is assumed to need 8 minutes.
  * Deliberately transparent so the number reads as the ballpark it is.
  */
-export function estimateWorkoutMinutes(workout: Phased<SetsLine>): number {
+export function estimateWorkoutMinutes(workout: Partial<Phased<SetsLine>>): number {
     const lines = allInPhases(workout)
     if (lines.length === 0) return 0
     // Every line timed: the session ends when its last slot does.
     if (lines.every((l) => l.endMin !== undefined))
         return Math.ceil(Math.max(...lines.map((l) => l.endMin!)))
-    const warmUp = workout.warmUp.length
-        ? blockMinutes(workout.warmUp, PER_EASY_SET_MIN, PER_EASY_EXERCISE_MIN)
+    const { warmUp = [], main = [], coolDown = [] } = workout
+    const warmUpMin = warmUp.length
+        ? blockMinutes(warmUp, PER_EASY_SET_MIN, PER_EASY_EXERCISE_MIN)
         : DEFAULT_WARMUP_MIN
     return (
-        warmUp +
-        blockMinutes(workout.main, PER_SET_MIN, PER_EXERCISE_MIN) +
-        blockMinutes(workout.coolDown, PER_EASY_SET_MIN, PER_EASY_EXERCISE_MIN)
+        warmUpMin +
+        blockMinutes(main, PER_SET_MIN, PER_EXERCISE_MIN) +
+        blockMinutes(coolDown, PER_EASY_SET_MIN, PER_EASY_EXERCISE_MIN)
     )
 }
 
