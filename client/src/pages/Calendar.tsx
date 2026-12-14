@@ -1112,7 +1112,7 @@ interface MonthBlockProps {
 // Today's column: one grey line down its right edge, through every row. A real
 // border (not an inset shadow) so it runs unbroken through the row hairlines.
 /** Width of one day column in the Year view grid (a minimum: wide screens stretch it to fill). */
-const DAY_COL = 'w-10'
+const DAY_COL = 'w-[100px]'
 const TODAY_COL_LINE = 'border-r border-r-[#a3a3a3]'
 
 function MonthBlock({
@@ -1206,11 +1206,11 @@ function MonthBlock({
             <div ref={scrollRef} className="mt-6 overflow-x-auto overscroll-x-contain">
                 <table
                     // Day columns are at least DAY_COL wide; narrower screens swipe sideways.
-                    // An explicit width (part label + 40px per day + totals) keeps table-fixed
+                    // An explicit width (part label + 100px per day + totals) keeps table-fixed
                     // honest: long titles truncate instead of stretching their column. On
                     // wide screens min-w-full stretches the grid to fill the card instead.
-                    style={{ '--grid-w': `${dayNums.length * 40 + (totalsOn ? 64 : 0)}px` } as React.CSSProperties}
-                    className={`w-[calc(78px+var(--grid-w))] min-w-full table-fixed border-collapse sm:w-[calc(104px+var(--grid-w))] ${dragging ? 'select-none' : ''}`}
+                    style={{ '--days': dayNums.length, '--totals-w': `${totalsOn ? 64 : 0}px` } as React.CSSProperties}
+                    className={`[--grid-w:calc(var(--days)*100px+var(--totals-w))] w-[calc(78px+var(--grid-w))] min-w-full table-fixed border-collapse sm:w-[calc(104px+var(--grid-w))] ${dragging ? 'select-none' : ''}`}
                 >
                     <thead>
                         <tr className="border-b border-hairline">
