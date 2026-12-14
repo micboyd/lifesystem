@@ -11,7 +11,7 @@ import Textarea from './Textarea'
 import ConfirmModal from './ConfirmModal'
 import Modal from './Modal'
 import ContextMenu from './ContextMenu'
-import DropdownMenu, { type MenuEntry, type MenuItem } from './DropdownMenu'
+import DropdownMenu, { type MenuEntry } from './DropdownMenu'
 import LineIcon from './LineIcon'
 import ConditioningSessionDetail from './ConditioningSessionDetail'
 import { clearTicks, useStepTicks, workoutStepsKey } from './session/SessionUI'
@@ -111,6 +111,7 @@ import {
     CopiedBanner,
     CopyWeekDrawer,
 } from './planner/PlannerParts'
+import { DropGap, placeAt, usePlanDrag } from './planner/usePlanDrag'
 import { estimateWorkoutMinutes } from '../lib/phases'
 import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
 import type { ConditioningCategory, ConditioningGroup, DayStatus } from '../types'
@@ -502,6 +503,9 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     // that completed it, so a planned row can show a tick once its matching log
     // exists — and undo it by deleting that log again.
     const [doneLogs, setDoneLogs] = useState<Map<string, string>>(new Map())
+    // Desktop only: last week drawn greyed out under this one, to plan against.
+    const [showLastWeek, setShowLastWeek] = useState(() => localStorage.getItem('fitness.showLastWeek') === '1')
+    const [lastWeek, setLastWeek] = useState<{ start: string; entries: FitnessPlanEntry[]; done: Set<string> } | null>(null)
     // Rows whose tick is being saved, so a double tap can't log twice.
     const [ticking, setTicking] = useState<Set<string>>(new Set())
     const [loading, setLoading] = useState(true)
@@ -529,7 +533,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     const [exportOpen, setExportOpen] = useState(false)
     // A session copied to paste into another slot or day, and an open right-click menu.
     const [copied, setCopied] = useState<FitnessPlanEntry | null>(null)
-    const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+    const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
     // A done session whose tick was tapped — un-ticking deletes its log, so it asks first.
     const [unlogTarget, setUnlogTarget] = useState<FitnessPlanEntry | null>(null)
     // A copied week held for pasting elsewhere: the source Monday plus which
@@ -835,6 +839,31 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
         }
     }, [range.start, range.end])
 
+    useEffect(() => {
+        localStorage.setItem('fitness.showLastWeek', showLastWeek ? '1' : '0')
+        if (!showLastWeek || !board) return
+        let active = true
+        const start = addDays(range.start, -7)
+        const end = addDays(range.start, -1)
+        const inLast = (date: string) => date >= start && date <= end
+        Promise.all([
+            listPlanEntries(start, end),
+            listWorkoutLogs().catch(() => []),
+            listConditioningLogs().catch(() => []),
+        ])
+            .then(([rows, wLogs, cLogs]) => {
+                if (!active) return
+                const done = new Set<string>()
+                for (const l of wLogs) if (l.workout && inLast(l.date)) done.add(doneKey('workout', l.workout, l.date))
+                for (const l of cLogs) if (l.session && inLast(l.date)) done.add(doneKey('conditioning', l.session, l.date))
+                setLastWeek({ start, entries: rows, done })
+            })
+            .catch(() => active && setLastWeek({ start, entries: [], done: new Set() }))
+        return () => {
+            active = false
+        }
+    }, [showLastWeek, board, range.start])
+
     function step(dir: -1 | 1) {
         setAnchor((a) => addDays(mondayOf(a), dir * 7))
     }
@@ -880,6 +909,33 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
             return
         }
         await handleAdd(date, src.kind, item, part)
+    }
+
+    // Right-click on a day's empty space. The parts aren't drawn until a drag,
+    // so the menu offers each one by name.
+    function openDayMenu(ev: { clientX: number; clientY: number }, date: string) {
+        const name = copied ? planItemName(copied) ?? 'session' : null
+        setMenu({
+            x: ev.clientX,
+            y: ev.clientY,
+            items: [
+                ...(name
+                    ? [
+                          ...FITNESS_PLAN_PARTS.map((part) => ({
+                              label: `Paste ${name} into ${PART_META[part].label.toLowerCase()}`,
+                              icon: 'fa-solid fa-paste',
+                              onClick: () => void pasteInto(date, part),
+                          })),
+                          'divider' as const,
+                      ]
+                    : []),
+                ...FITNESS_PLAN_PARTS.map((part) => ({
+                    label: `Add to ${PART_META[part].label.toLowerCase()}…`,
+                    icon: PART_META[part].icon,
+                    onClick: () => setPicker({ date, part }),
+                })),
+            ],
+        })
     }
 
     function openRowMenu(ev: { clientX: number; clientY: number }, entry: FitnessPlanEntry) {
@@ -1087,14 +1143,14 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
             !statuses.some((s) => s.startDate <= date && s.endDate >= date)
     }, [workDays, statuses])
 
-    // What's on the calendar each day, in the morning, afternoon or evening — an
-    // all-day event covers all three; "Other" events (no slot) are left out.
+    // Everything on the calendar each day — slotted, all-day and "Other" events —
+    // for the calendar icon beside each day's name.
     const calendarByDate = useMemo(() => {
         const m = new Map<string, Event[]>()
         for (let i = 0; i < 7; i++) {
             const date = addDays(range.start, i)
-            const on = events.filter((e) =>
-                FITNESS_PLAN_PARTS.some((part) => eventCoversSlot(e, date, part))
+            const on = events.filter(
+                (e) => eventCoversAllDay(e, date) || FITNESS_PLAN_PARTS.some((part) => eventCoversSlot(e, date, part))
             )
             if (on.length) m.set(date, on)
         }
@@ -1303,9 +1359,19 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 {board ? (
                     <>
                         <section aria-labelledby="plan-week" className="mt-4">
-                            <h2 id="plan-week" className="mb-3.5 text-[30px] font-normal leading-[1.1] tracking-[-0.025em]">
-                                {formatWeekLong(range.start, range.end)}
-                            </h2>
+                            <div className="mb-3.5 flex items-end justify-between gap-4">
+                                <h2 id="plan-week" className="text-[30px] font-normal leading-[1.1] tracking-[-0.025em]">
+                                    {formatWeekLong(range.start, range.end)}
+                                </h2>
+                                <button
+                                    type="button"
+                                    aria-pressed={showLastWeek}
+                                    onClick={() => setShowLastWeek((v) => !v)}
+                                    className="label-caps mb-1 text-[10px] text-neutral-600 hover:text-neutral-900"
+                                >
+                                    {showLastWeek ? 'Hide last week' : 'Show last week'}
+                                </button>
+                            </div>
                             <DayPanels
                                 weekStart={range.start}
                                 today={today}
@@ -1317,9 +1383,47 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                                 onOpen={setDetail}
                                 onTick={handleTick}
                                 onRowMenu={openRowMenu}
+                                onDayMenu={openDayMenu}
                                 onReorder={handleReorder}
+                                eventsByDate={calendarByDate}
+                                onShowEvents={setEventsDate}
                             />
                         </section>
+                        {showLastWeek && (
+                            <section aria-labelledby="plan-last-week" className="mt-8">
+                                <h2 id="plan-last-week" className="mb-3.5 text-[20px] font-normal leading-[1.1] tracking-[-0.02em] text-neutral-400">
+                                    Last week · {formatWeekLong(addDays(range.start, -7), addDays(range.start, -1))}
+                                </h2>
+                                {lastWeek?.start === addDays(range.start, -7) ? (
+                                    // A shadow: greyed, and nothing in it can be clicked or dragged.
+                                    <div ref={(el) => el?.setAttribute('inert', '')} className="pointer-events-none select-none opacity-50 grayscale">
+                                        <DayPanels
+                                            weekStart={lastWeek.start}
+                                            today={today}
+                                            entries={lastWeek.entries}
+                                            isDone={(e) => {
+                                                const k = entryDoneKey(e)
+                                                return k ? lastWeek.done.has(k) : false
+                                            }}
+                                            clashesByDate={new Map()}
+                                            overloadsByDate={new Map()}
+                                            onAdd={() => {}}
+                                            onOpen={() => {}}
+                                            onTick={() => {}}
+                                            onRowMenu={() => {}}
+                                            onReorder={() => {}}
+                                            eventsByDate={new Map()}
+                                            onShowEvents={() => {}}
+                                            readOnly
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="grid place-items-center py-10">
+                                        <Spinner />
+                                    </div>
+                                )}
+                            </section>
+                        )}
                     </>
                 ) : (
                     <DayFeed
@@ -1334,6 +1438,8 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                         onOpen={setDetail}
                         onTick={handleTick}
                         onMove={setMoving}
+                        eventsByDate={calendarByDate}
+                        onShowEvents={setEventsDate}
                         totals={<WeekTotals entries={entries} isDone={isDone} logs={weekLogs} weights={weights} weekEnd={range.end} today={today} cols={2} compact />}
                     />
                 )}
@@ -1629,11 +1735,7 @@ function UndoDoneConfirm({
  * clash is real but fine, and the warning goes quiet for that item until it's
  * taken back — which the accepted list below keeps within reach.
  */
-/**
- * What's on the calendar on one day, in its morning, afternoon or evening —
- * opened from the calendar icon on a day card. A sheet from the bottom, so
- * it's a thumb's reach on a phone.
- */
+/** What's on the calendar on one day — opened from the calendar icon beside the day's name. */
 function DayEventsSheet({
     date,
     events,
@@ -1650,12 +1752,16 @@ function DayEventsSheet({
     }, [date, events])
 
     return (
-        <BottomSheet
+        <Modal
             open={!!date}
             onClose={onClose}
             title={shown ? `On the calendar · ${shortDayLabel(shown.date)}` : 'On the calendar'}
+            size="sm"
         >
-            {shown && (
+            {shown && shown.events.length === 0 && (
+                <p className="pb-2 text-sm text-neutral-500">Nothing on the calendar this day.</p>
+            )}
+            {shown && shown.events.length > 0 && (
                 <ul className="flex flex-col gap-2 pb-2">
                     {shown.events.map((event) => (
                         <li
@@ -1681,7 +1787,7 @@ function DayEventsSheet({
                     ))}
                 </ul>
             )}
-        </BottomSheet>
+        </Modal>
     )
 }
 
@@ -3390,44 +3496,34 @@ function SessionCard({
     done,
     flag,
     flagNote,
-    dragging,
-    dropBefore,
+    dragProps,
+    settled = false,
     onOpen,
     onTick,
     onContextMenu,
-    onDragStart,
-    onDragEnd,
 }: {
     entry: FitnessPlanEntry
     done: boolean
     flag: string | null
     flagNote?: string
-    dragging: boolean
-    dropBefore: boolean
+    /** From usePlanDrag's itemProps: makes the card a drag handle. */
+    dragProps?: ReturnType<ReturnType<typeof usePlanDrag>['itemProps']>
+    /** Just dropped here — a brief outline. */
+    settled?: boolean
     onOpen: () => void
     onTick: () => void
     onContextMenu: (ev: MouseEvent) => void
-    onDragStart: () => void
-    onDragEnd: () => void
 }) {
     const name = planItemName(entry) ?? KIND_META[entry.kind].noun
     const skipped = !done && entry.skipped === true
     const mins = entryMinutes(entry)
     return (
         <div
-            draggable
-            onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', entry._id)
-                onDragStart()
-            }}
-            onDragEnd={onDragEnd}
+            {...dragProps}
             onContextMenu={onContextMenu}
-            data-plan-tile={entry._id}
-            className={`relative cursor-grab bg-white active:cursor-grabbing ${dragging ? 'opacity-40' : ''} ${skipped || done ? 'text-neutral-600' : ''}`}
+            className={`relative bg-white ${dragProps && !dragProps['data-drag-locked'] ? 'cursor-grab' : ''} ${settled ? 'plan-drop-settle' : ''} ${skipped || done ? 'text-neutral-600' : ''}`}
             style={{ boxShadow: `inset 3px 0 0 ${skipped ? '#dce3de' : hexOf(entry)}` }}
         >
-            {dropBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-1 z-10 h-0.5 bg-neutral-900" />}
             <button
                 type="button"
                 onClick={onOpen}
@@ -3468,6 +3564,41 @@ function SessionCard({
  * part of any day. The cards sit in those bands all the time (headers hidden),
  * so the dragged card is never remounted mid-drag.
  */
+/**
+ * A small calendar icon beside a day's name: opens what's on the calendar that
+ * day. Shows the count when there's something on, and fades when there isn't.
+ */
+function DayEventsButton({
+    date,
+    count,
+    dark = false,
+    onShow,
+}: {
+    date: string
+    count: number
+    dark?: boolean
+    onShow: (date: string) => void
+}) {
+    const tone = dark
+        ? count ? 'text-white hover:bg-white/15' : 'text-[#8a8a8a] hover:bg-white/15 hover:text-white'
+        : count ? 'text-neutral-900 hover:bg-black/5' : 'text-neutral-400 hover:bg-black/5 hover:text-neutral-700'
+    return (
+        <button
+            type="button"
+            onClick={(e) => {
+                e.stopPropagation()
+                onShow(date)
+            }}
+            aria-label={`${count ? `${count} event${count === 1 ? '' : 's'}` : 'No events'} on ${shortDayLabel(date)}`}
+            title={count ? `${count} on the calendar` : 'Nothing on the calendar'}
+            className={`-my-1 inline-flex h-6 items-center gap-1 rounded px-1 text-[11px] font-medium ${tone}`}
+        >
+            <i aria-hidden="true" className="fa-regular fa-calendar text-[11px]" />
+            {count > 0 && <span className="nums">{count}</span>}
+        </button>
+    )
+}
+
 function DayPanels({
     weekStart,
     today,
@@ -3479,7 +3610,11 @@ function DayPanels({
     onOpen,
     onTick,
     onRowMenu,
+    onDayMenu,
     onReorder,
+    eventsByDate,
+    onShowEvents,
+    readOnly = false,
 }: {
     weekStart: string
     today: string
@@ -3491,12 +3626,33 @@ function DayPanels({
     onOpen: (entry: FitnessPlanEntry) => void
     onTick: (entry: FitnessPlanEntry) => void
     onRowMenu: (ev: { clientX: number; clientY: number }, entry: FitnessPlanEntry) => void
+    /** Right-click on a day's empty space (paste / add). Left out on last week's copy. */
+    onDayMenu?: (ev: { clientX: number; clientY: number }, date: string) => void
     onReorder: (date: string, part: FitnessPlanPart, ids: string[]) => void
+    eventsByDate: Map<string, Event[]>
+    onShowEvents: (date: string) => void
+    /** Last week's shadow copy: no Add buttons, no events icon, a shorter day. */
+    readOnly?: boolean
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-    const [dragId, setDragId] = useState<string | null>(null)
-    const [dropAt, setDropAt] = useState<{ date: string; part: FitnessPlanPart; refId: string | null } | null>(null)
-    const dragging = dragId !== null
+    const zoneKey = (date: string, part: FitnessPlanPart) => `${date}|${part}`
+    const parseZone = (zone: string) => {
+        const [date, part] = zone.split('|')
+        return { date, part: part as FitnessPlanPart }
+    }
+    const drag = usePlanDrag({
+        disabled: readOnly,
+        describe: (zone) => {
+            const { date, part } = parseZone(zone)
+            return `${shortDayLabel(date)} · ${PART_META[part].label}`
+        },
+        onDrop: (id, to) => {
+            const { date, part } = parseZone(to.zone)
+            onReorder(date, part, placeAt(slotItems(date, part).map((e) => e._id), id, to.index))
+        },
+    })
+    const dragging = drag.dragging
+    const dragged = drag.active ? entries.find((e) => e._id === drag.active!.id) : undefined
 
     const dayItems = (date: string) => entries.filter((e) => e.date === date).sort(dayOrder)
     const slotItems = (date: string, part: FitnessPlanPart) =>
@@ -3509,33 +3665,8 @@ function DayPanels({
         return { flag: over ? 'Three hard sessions' : null }
     }
 
-    /** The card the pointer is above, within one band — or null for the band's end. */
-    function refIdForY(band: HTMLElement, clientY: number): string | null {
-        for (const tile of Array.from(band.querySelectorAll<HTMLElement>('[data-plan-tile]'))) {
-            const id = tile.getAttribute('data-plan-tile')
-            if (id === dragId) continue
-            const rect = tile.getBoundingClientRect()
-            if (clientY < rect.top + rect.height / 2) return id
-        }
-        return null
-    }
-
-    function drop() {
-        const target = dropAt
-        const dragged = dragId ? entries.find((e) => e._id === dragId) : null
-        setDragId(null)
-        setDropAt(null)
-        if (!target || !dragged) return
-        const ids = slotItems(target.date, target.part)
-            .map((e) => e._id)
-            .filter((id) => id !== dragged._id)
-        const at = target.refId ? ids.indexOf(target.refId) : -1
-        ids.splice(at === -1 ? ids.length : at, 0, dragged._id)
-        onReorder(target.date, target.part, ids)
-    }
-
     return (
-        <div className="grid grid-cols-7 gap-2">
+        <div {...drag.boardProps} className="grid grid-cols-7 gap-2">
             {days.map((date) => {
                 const isToday = date === today
                 const items = dayItems(date)
@@ -3545,12 +3676,24 @@ function DayPanels({
                 return (
                     <section
                         key={date}
+                        {...drag.dayProps(date)}
                         aria-label={d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
+                        onContextMenu={
+                            onDayMenu && !readOnly
+                                ? (ev) => {
+                                      ev.preventDefault()
+                                      onDayMenu(ev, date)
+                                  }
+                                : undefined
+                        }
+                        className={`flex ${readOnly ? 'min-h-[200px]' : 'min-h-[340px]'} min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
                     >
                         <div className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}>
-                            <p className="flex items-center justify-between">
-                                <span className="label-caps">{d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+                            <p className="flex items-center justify-between gap-1">
+                                <span className="flex items-center gap-1">
+                                    <span className="label-caps">{d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+                                    {!readOnly && <DayEventsButton date={date} count={eventsByDate.get(date)?.length ?? 0} dark={isToday} onShow={onShowEvents} />}
+                                </span>
                                 {isToday && <span className="label-caps text-[10px] text-[#bdbdbd]">Today</span>}
                             </p>
                             <p className="mt-1.5 text-[36px] font-light leading-none tracking-[-0.04em]">{d.getDate()}</p>
@@ -3567,31 +3710,20 @@ function DayPanels({
                         </div>
                         <div className="flex flex-1 flex-col">
                             {FITNESS_PLAN_PARTS.map((part, i) => {
+                                const zone = zoneKey(date, part)
                                 const band = slotItems(date, part)
-                                const isTarget = dropAt?.date === date && dropAt.part === part
+                                const laid = drag.arrange(zone, band, (e) => e._id)
+                                const isTarget = drag.active?.over.zone === zone
                                 return (
                                     <div
                                         key={part}
                                         role="group"
                                         aria-label={`${shortDayLabel(date)} ${PART_META[part].label.toLowerCase()}`}
-                                        onDragOver={(e) => {
-                                            if (!dragging) return
-                                            e.preventDefault()
-                                            e.dataTransfer.dropEffect = 'move'
-                                            const refId = refIdForY(e.currentTarget, e.clientY)
-                                            if (!isTarget || dropAt.refId !== refId) setDropAt({ date, part, refId })
-                                        }}
-                                        onDragLeave={(e) => {
-                                            if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null)
-                                        }}
-                                        onDrop={(e) => {
-                                            e.preventDefault()
-                                            drop()
-                                        }}
+                                        {...drag.zoneProps(zone)}
                                         className={
                                             dragging
-                                                ? `flex flex-1 flex-col gap-1.5 px-2 pb-2.5 ${i === 0 ? 'pt-2.5' : 'pt-1'} ${
-                                                      isTarget ? 'bg-white/70 shadow-[inset_0_0_0_2px_#111111]' : ''
+                                                ? `flex flex-1 flex-col gap-1.5 px-2 pb-2 transition-colors duration-150 ${i === 0 ? 'pt-2.5' : 'pt-1.5'} ${
+                                                      isTarget ? 'bg-white/80' : ''
                                                   }`
                                                 : band.length
                                                   ? `flex flex-col gap-1.5 px-2 ${i === 0 ? 'pt-2' : 'pt-1.5'}`
@@ -3599,12 +3731,20 @@ function DayPanels({
                                         }
                                     >
                                         {dragging && (
-                                            <h4 className={`flex items-center gap-1.5 pl-1 text-[11px] font-medium uppercase tracking-[0.08em] ${band.length ? 'text-neutral-700' : 'text-neutral-400'}`}>
+                                            <h4
+                                                className={`flex items-center gap-1.5 pl-1 text-[11px] font-medium uppercase tracking-[0.08em] transition-colors ${
+                                                    isTarget ? 'text-neutral-900' : laid.length ? 'text-neutral-600' : 'text-neutral-400'
+                                                }`}
+                                            >
                                                 <i aria-hidden="true" className={`${PART_META[part].icon} text-[10px]`} />
                                                 {PART_META[part].label}
                                             </h4>
                                         )}
-                                        {band.map((entry) => {
+                                        {laid.map((slot) => {
+                                            if (slot.kind === 'gap') {
+                                                return <DropGap key="gap" height={drag.active!.height} color={dragged ? hexOf(dragged) : undefined} />
+                                            }
+                                            const entry = slot.item
                                             const f = flagFor(entry)
                                             return (
                                                 <SessionCard
@@ -3613,8 +3753,8 @@ function DayPanels({
                                                     done={isDone(entry)}
                                                     flag={f.flag}
                                                     flagNote={f.note}
-                                                    dragging={dragId === entry._id}
-                                                    dropBefore={isTarget && dropAt.refId === entry._id}
+                                                    dragProps={drag.itemProps(entry._id)}
+                                                    settled={drag.settledId === entry._id}
                                                     onOpen={() => onOpen(entry)}
                                                     onTick={() => onTick(entry)}
                                                     onContextMenu={(ev) => {
@@ -3622,22 +3762,16 @@ function DayPanels({
                                                         ev.stopPropagation()
                                                         onRowMenu(ev, entry)
                                                     }}
-                                                    onDragStart={() => window.setTimeout(() => setDragId(entry._id), 0)}
-                                                    onDragEnd={() => {
-                                                        setDragId(null)
-                                                        setDropAt(null)
-                                                    }}
                                                 />
                                             )
                                         })}
-                                        {isTarget && dropAt.refId === null && <span aria-hidden="true" className="h-0.5 bg-neutral-900" />}
-                                        {band.length === 0 && dragging && !isTarget && (
-                                            <span aria-hidden="true" className="min-h-8 flex-1 bg-white/60" />
+                                        {dragging && laid.length === 0 && (
+                                            <span aria-hidden="true" className="min-h-10 flex-1" />
                                         )}
                                     </div>
                                 )
                             })}
-                            {!dragging && (
+                            {!dragging && !readOnly && (
                                 <div className="mt-auto p-2 pt-1.5">
                                     <button
                                         type="button"
@@ -3670,6 +3804,8 @@ function DayFeed({
     onOpen,
     onTick,
     onMove,
+    eventsByDate,
+    onShowEvents,
     totals,
 }: {
     weekStart: string
@@ -3683,6 +3819,8 @@ function DayFeed({
     onOpen: (entry: FitnessPlanEntry) => void
     onTick: (entry: FitnessPlanEntry) => void
     onMove: (entry: FitnessPlanEntry) => void
+    eventsByDate: Map<string, Event[]>
+    onShowEvents: (date: string) => void
     totals: ReactNode
 }) {
     const [list, setList] = useState(false)
@@ -3758,9 +3896,10 @@ function DayFeed({
                 })}
             </div>
 
-            <div className="mt-1 flex items-baseline justify-between">
-                <p className="label-caps text-[10px] text-neutral-600">
+            <div className="mt-1 flex items-center justify-between">
+                <p className="flex items-center gap-1 label-caps text-[10px] text-neutral-600">
                     {list ? 'The whole week' : `${dayName} · ${live.length} session${live.length === 1 ? '' : 's'}${liveMinutes(sel, isDone) ? ` · ${minsLabel(liveMinutes(sel, isDone))}` : ''}`}
+                    {!list && <DayEventsButton date={selected} count={eventsByDate.get(selected)?.length ?? 0} onShow={onShowEvents} />}
                 </p>
                 <button type="button" onClick={() => setList((v) => !v)} className="label-caps text-[10px] text-neutral-900">
                     {list ? 'One day ›' : 'Week list ›'}
@@ -3775,8 +3914,11 @@ function DayFeed({
                         const d = new Date(`${date}T00:00:00`)
                         return (
                             <section key={date}>
-                                <p className="mb-1.5 flex justify-between text-[13px]">
-                                    <span className="font-semibold">{date === today ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })}</span>
+                                <p className="mb-1.5 flex items-center justify-between text-[13px]">
+                                    <span className="flex items-center gap-1 font-semibold">
+                                        {date === today ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })}
+                                        <DayEventsButton date={date} count={eventsByDate.get(date)?.length ?? 0} onShow={onShowEvents} />
+                                    </span>
                                     <span className="text-neutral-600">{minsLabel(liveMinutes(items, isDone))}</span>
                                 </p>
                                 <div className="flex flex-col gap-1">{items.map(row)}</div>

@@ -49,6 +49,7 @@ import {
     CopiedBanner,
     CopyWeekDrawer,
 } from '../planner/PlannerParts'
+import { DropGap, placeAt, usePlanDrag } from '../planner/usePlanDrag'
 import { BoxParts, CATEGORY, MacroBar, MacroLegend } from './mealUi'
 import { fmt, kcal, signedKcal } from './format'
 import {
@@ -2474,24 +2475,22 @@ function MealCard({
     entry,
     canTick,
     clash,
-    dragging,
-    dropBefore,
+    dragProps,
+    settled = false,
     onOpen,
     onToggle,
     onRowMenu,
-    onDragStart,
-    onDragEnd,
 }: {
     entry: MealPlanEntry
     canTick: boolean
     clash: boolean
-    dragging: boolean
-    dropBefore: boolean
+    /** From usePlanDrag's itemProps: makes the card a drag handle. */
+    dragProps?: ReturnType<ReturnType<typeof usePlanDrag>['itemProps']>
+    /** Just dropped here — a brief outline. */
+    settled?: boolean
     onOpen: (entry: MealPlanEntry) => void
     onToggle: (entry: MealPlanEntry) => void
     onRowMenu: (ev: { clientX: number; clientY: number }, entry: MealPlanEntry) => void
-    onDragStart: (id: string) => void
-    onDragEnd: () => void
 }) {
     const eaten = isEaten(entry)
     const skipped = isSkipped(entry)
@@ -2500,30 +2499,17 @@ function MealCard({
     const muted = eaten || skipped || away
     return (
         <div
-            draggable={!away}
-            onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', entry._id)
-                onDragStart(entry._id)
-            }}
-            onDragEnd={onDragEnd}
+            {...dragProps}
             onContextMenu={(ev) => {
                 ev.preventDefault()
                 ev.stopPropagation()
                 onRowMenu(ev, entry)
             }}
-            data-meal-tile={entry._id}
-            className={`relative bg-white ${away ? '' : 'cursor-grab active:cursor-grabbing'} ${dragging ? 'opacity-40' : ''} ${muted ? 'text-neutral-600' : ''}`}
+            className={`relative bg-white ${dragProps && !dragProps['data-drag-locked'] ? 'cursor-grab' : ''} ${settled ? 'plan-drop-settle' : ''} ${muted ? 'text-neutral-600' : ''}`}
             style={{
                 boxShadow: `inset 3px 0 0 ${skipped || away ? '#dce3de' : MEAL_HEX[entry.slot]}`,
             }}
         >
-            {dropBefore && (
-                <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 -top-1 z-10 h-0.5 bg-neutral-900"
-                />
-            )}
             <button
                 type="button"
                 onClick={() => onOpen(entry)}
@@ -2600,9 +2586,11 @@ function MealDayPanels({
     onReorder: (date: string, slot: MealType, ids: string[]) => void
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-    const [dragId, setDragId] = useState<string | null>(null)
-    const [dropAt, setDropAt] = useState<{ date: string; refId: string | null } | null>(null)
-    const dragging = dragId !== null
+    const zoneKey = (date: string, slot: MealType) => `${date}|${slot}`
+    const parseZone = (zone: string) => {
+        const [date, slot] = zone.split('|')
+        return { date, slot: slot as MealType }
+    }
 
     const dayItems = (date: string) =>
         entries.filter((e) => e.date === date && !coveredAway(e, events)).sort(byPlannerOrder)
@@ -2617,39 +2605,35 @@ function MealDayPanels({
         !e.ignoreClash &&
         eventsInMealSlot(events, e.date, e.slot).length > 0
 
-    function refIdForY(panel: HTMLElement, clientY: number): string | null {
-        for (const tile of Array.from(panel.querySelectorAll<HTMLElement>('[data-meal-tile]'))) {
-            const id = tile.getAttribute('data-meal-tile')
-            if (id === dragId) continue
-            const rect = tile.getBoundingClientRect()
-            if (clientY < rect.top + rect.height / 2) return id
-        }
-        return null
-    }
+    // Cards in a meal as the board shows them — the order a drop's index counts in.
+    const zoneItems = (date: string, slot: MealType) =>
+        dayItems(date).filter((e) => e.slot === slot)
 
-    /** The meal a drop lands in: the card it goes above, else the dragged meal's own. */
-    function targetSlot(date: string, refId: string | null, fallback: MealType): MealType {
-        const ref = refId ? dayItems(date).find((e) => e._id === refId) : null
-        return ref && !ref.extra ? ref.slot : fallback
-    }
-
-    function drop() {
-        const target = dropAt
-        const dragged = dragId ? entries.find((e) => e._id === dragId) : null
-        setDragId(null)
-        setDropAt(null)
-        if (!target || !dragged) return
-        const slot = targetSlot(target.date, target.refId, dragged.slot)
-        const ids = slotItems(target.date, slot)
-            .map((e) => e._id)
-            .filter((id) => id !== dragged._id)
-        const at = target.refId ? ids.indexOf(target.refId) : -1
-        ids.splice(at === -1 ? ids.length : at, 0, dragged._id)
-        onReorder(target.date, slot, ids)
-    }
+    const drag = usePlanDrag({
+        describe: (zone) => {
+            const { date, slot } = parseZone(zone)
+            return `${shortDayLabel(date)} · ${CATEGORY[slot].label}`
+        },
+        onDrop: (id, to) => {
+            const { date, slot } = parseZone(to.zone)
+            const shown = placeAt(
+                zoneItems(date, slot).map((e) => e._id),
+                id,
+                to.index
+            )
+            const extras = new Set(entries.filter((e) => e.extra).map((e) => e._id))
+            const ids = shown.filter((x) => !extras.has(x))
+            // Meals hidden under an away event keep their place, at the end.
+            for (const e of slotItems(date, slot))
+                if (!ids.includes(e._id) && e._id !== id) ids.push(e._id)
+            onReorder(date, slot, ids)
+        },
+    })
+    const dragging = drag.dragging
+    const dragged = drag.active ? entries.find((e) => e._id === drag.active!.id) : undefined
 
     return (
-        <div className="grid grid-cols-7 gap-2">
+        <div {...drag.boardProps} className="grid grid-cols-7 gap-2">
             {days.map((date, i) => {
                 const isToday = date === today
                 const items = dayItems(date)
@@ -2657,7 +2641,6 @@ function MealDayPanels({
                 const planned = weekDays[i]?.totals.plan.calories ?? 0
                 const goal = weekDays[i]?.goals?.calories
                 const d = new Date(`${date}T00:00:00`)
-                const isTarget = dropAt?.date === date
                 return (
                     <section
                         key={date}
@@ -2666,24 +2649,8 @@ function MealDayPanels({
                             day: 'numeric',
                             month: 'long',
                         })}
-                        onDragOver={(e) => {
-                            if (!dragging) return
-                            e.preventDefault()
-                            e.dataTransfer.dropEffect = 'move'
-                            const refId = refIdForY(e.currentTarget, e.clientY)
-                            if (!isTarget || dropAt.refId !== refId) setDropAt({ date, refId })
-                        }}
-                        onDragLeave={(e) => {
-                            if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node))
-                                setDropAt(null)
-                        }}
-                        onDrop={(e) => {
-                            e.preventDefault()
-                            drop()
-                        }}
-                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'} ${
-                            isTarget ? 'shadow-[inset_0_0_0_2px_#111111]' : ''
-                        }`}
+                        {...drag.dayProps(date)}
+                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
                     >
                         <div
                             className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}
@@ -2718,58 +2685,101 @@ function MealDayPanels({
                                     : `${kcal(planned)} kcal · ${meals.length} meal${meals.length === 1 ? '' : 's'}`}
                             </p>
                         </div>
-                        <div className="flex flex-1 flex-col gap-3 p-2 pt-3">
-                            {PLANNER_ORDER.filter((slot) => items.some((e) => e.slot === slot)).map(
-                                (slot) => (
-                                    <div key={slot} className="flex flex-col gap-1.5">
-                                        <h4 className="px-1 text-[12px] font-medium text-neutral-900">
+                        <div
+                            className={`flex flex-1 flex-col p-2 pt-3 ${dragging ? 'gap-1' : 'gap-3'}`}
+                        >
+                            {PLANNER_ORDER.map((slot) => {
+                                const zone = zoneKey(date, slot)
+                                const inSlot = items.filter((e) => e.slot === slot)
+                                const laid = drag.arrange(zone, inSlot, (e) => e._id)
+                                const isTarget = drag.active?.over.zone === zone
+                                return (
+                                    // Every meal is always here (empty ones hidden), so a
+                                    // card never remounts mid-drag; while dragging they all
+                                    // open out, so a meal can go to an empty one too.
+                                    <div
+                                        key={slot}
+                                        role="group"
+                                        aria-label={`${shortDayLabel(date)} ${CATEGORY[slot].label.toLowerCase()}`}
+                                        {...drag.zoneProps(zone)}
+                                        className={
+                                            dragging
+                                                ? `-mx-1 flex flex-1 flex-col gap-1.5 px-1 pb-2 pt-1 transition-colors duration-150 ${isTarget ? 'bg-white/80' : ''}`
+                                                : inSlot.length
+                                                  ? 'flex flex-col gap-1.5'
+                                                  : 'hidden'
+                                        }
+                                    >
+                                        <h4
+                                            className={`px-1 text-[12px] font-medium transition-colors ${
+                                                dragging && !isTarget && !laid.length
+                                                    ? 'text-neutral-400'
+                                                    : 'text-neutral-900'
+                                            }`}
+                                        >
                                             {CATEGORY[slot].label}
                                         </h4>
-                                        {items
-                                            .filter((e) => e.slot === slot)
-                                            .map((entry) => (
+                                        {laid.map((spot) => {
+                                            if (spot.kind === 'gap') {
+                                                return (
+                                                    <DropGap
+                                                        key="gap"
+                                                        height={drag.active!.height}
+                                                        color={
+                                                            dragged
+                                                                ? MEAL_HEX[dragged.slot]
+                                                                : undefined
+                                                        }
+                                                    />
+                                                )
+                                            }
+                                            const entry = spot.item
+                                            return (
                                                 <MealCard
                                                     key={entry._id}
                                                     entry={entry}
                                                     canTick={date <= today}
                                                     clash={clashOn(entry)}
-                                                    dragging={dragId === entry._id}
-                                                    dropBefore={
-                                                        isTarget && dropAt.refId === entry._id
-                                                    }
+                                                    dragProps={drag.itemProps(entry._id, {
+                                                        // Away notes and "also ate" extras stay put.
+                                                        locked: !!entry.away || !!entry.extra,
+                                                    })}
+                                                    settled={drag.settledId === entry._id}
                                                     onOpen={onOpen}
                                                     onToggle={onToggle}
                                                     onRowMenu={onRowMenu}
-                                                    onDragStart={setDragId}
-                                                    onDragEnd={() => {
-                                                        setDragId(null)
-                                                        setDropAt(null)
-                                                    }}
                                                 />
-                                            ))}
+                                            )
+                                        })}
+                                        {dragging && laid.length === 0 && (
+                                            <span
+                                                aria-hidden="true"
+                                                className="min-h-10 flex-1"
+                                            />
+                                        )}
                                     </div>
                                 )
+                            })}
+                            {!dragging && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onAdd(
+                                            date,
+                                            PLANNER_ORDER.find(
+                                                (s) => !items.some((e) => e.slot === s)
+                                            ) ?? 'snack'
+                                        )
+                                    }
+                                    aria-label={`Add to ${shortDayLabel(date)}`}
+                                    className="mt-auto flex h-10 items-center justify-center gap-1.5 text-[13px] text-neutral-600 hover:bg-white/70 hover:text-neutral-900"
+                                >
+                                    <span aria-hidden="true" className="text-[15px] leading-none">
+                                        +
+                                    </span>{' '}
+                                    Add
+                                </button>
                             )}
-                            {isTarget && dropAt.refId === null && (
-                                <span aria-hidden="true" className="h-0.5 bg-neutral-900" />
-                            )}
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    onAdd(
-                                        date,
-                                        PLANNER_ORDER.find((s) => !items.some((e) => e.slot === s)) ??
-                                            'snack'
-                                    )
-                                }
-                                aria-label={`Add to ${shortDayLabel(date)}`}
-                                className="mt-auto flex h-10 items-center justify-center gap-1.5 text-[13px] text-neutral-600 hover:bg-white/70 hover:text-neutral-900"
-                            >
-                                <span aria-hidden="true" className="text-[15px] leading-none">
-                                    +
-                                </span>{' '}
-                                Add
-                            </button>
                         </div>
                     </section>
                 )

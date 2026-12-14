@@ -1,7 +1,7 @@
 import { exerciseKey } from './exerciseProgress'
 import { estimatedMax, MAX_USABLE_REPS } from './strengthTrend'
 import { isMainWork } from './phases'
-import { addDays, parseDateKey } from './calendar'
+import { addDays, addMonths, formatDateShort, parseDateKey } from './calendar'
 import type { ConditioningLog, FitnessGoal, FitnessGoalScope, WorkoutLog } from '../types'
 
 /**
@@ -139,6 +139,34 @@ export function mondayOf(date: string): string {
     const { year, month, day } = parseDateKey(date)
     const dow = new Date(Date.UTC(year, month, day)).getUTCDay()
     return addDays(date, -((dow + 6) % 7))
+}
+
+// ─── Time frames ─────────────────────────────────────────────────────────────
+
+/** A goal's window: a week (Mon–Sun), a calendar month, a calendar year, or any two dates. */
+export type GoalPeriod = 'week' | 'month' | 'year' | 'custom'
+
+/** Where a week/month/year holding `date` starts. */
+export function periodStart(period: Exclude<GoalPeriod, 'custom'>, date: string): string {
+    if (period === 'week') return mondayOf(date)
+    if (period === 'month') return `${date.slice(0, 7)}-01`
+    return `${date.slice(0, 4)}-01-01`
+}
+
+/** The last day of a week/month/year that starts on `start`. */
+export function periodEnd(period: Exclude<GoalPeriod, 'custom'>, start: string): string {
+    if (period === 'week') return addDays(start, 6)
+    if (period === 'month') return addDays(addMonths(start, 1), -1)
+    return addDays(addMonths(start, 12), -1)
+}
+
+/** Which time frame a start and deadline make: "custom" when they aren't a whole week, month or year. */
+export function periodOf(start: string, deadline: string | null | undefined): GoalPeriod {
+    if (!deadline) return 'custom'
+    for (const p of ['week', 'month', 'year'] as const) {
+        if (periodStart(p, start) === start && periodEnd(p, start) === deadline) return p
+    }
+    return 'custom'
 }
 
 // ─── The kinds ───────────────────────────────────────────────────────────────
@@ -504,8 +532,11 @@ export function goalProgress(goal: FitnessGoal, data: GoalData, today: string, g
               ? 'going'
               : 'none'
 
+    // A goal set for later (all of 2027, next month) has nothing to read yet.
+    const notStarted = !hitOn && today < goal.startDate
     return {
         ...reading,
+        ...(notStarted ? { note: `Starts ${formatDateShort(goal.startDate)}.`, recent: [] } : {}),
         status,
         pct: status === 'hit' ? 100 : Math.max(0, Math.round(reading.pct)),
         hitOn,
