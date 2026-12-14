@@ -59,11 +59,11 @@ export default function MonthView({
         // Phones: fixed-width month that scrolls sideways so every day stays readable.
         // sm and up: unchanged, fills the width.
         <div className="overflow-x-auto overscroll-x-contain sm:overflow-visible">
-            <section className="min-w-[784px] bg-[#ededed] p-[2px] sm:min-w-0">
+            <section className="min-w-[1120px] bg-[#ededed] p-[2px] sm:min-w-0">
                 {/* Weekday headers */}
-                <div className="label-caps grid grid-cols-7 gap-[2px] text-[10px] text-neutral-600 sm:text-[11px]">
+                <div className="label-caps grid grid-cols-7 gap-[2px] text-[11px] text-neutral-600">
                     {WEEKDAY_HEADERS.map((d) => (
-                        <div key={d} className="bg-[#f7f7f7] px-1.5 py-2.5 sm:px-2">
+                        <div key={d} className="bg-[#f7f7f7] px-2 py-2.5">
                             {d}
                         </div>
                     ))}
@@ -101,7 +101,7 @@ export default function MonthView({
                                 className={[
                                     // Square days from lg up; phones keep a fixed height, as a
                                     // ~50px square couldn't fit a single event chip.
-                                    'group/day flex min-h-28 min-w-0 cursor-pointer flex-col gap-[3px] px-1 pb-2 pt-1.5 transition-colors sm:min-h-[132px] sm:px-1.5 lg:overflow-hidden',
+                                    'group/day flex min-h-[132px] min-w-0 cursor-pointer flex-col gap-[3px] px-1.5 pb-2 pt-1.5 transition-colors lg:overflow-hidden',
                                     !isCurrentMonth || isPast
                                         ? 'bg-[#fafafa]'
                                         : 'bg-white hover:bg-[#fcfcfc]',
@@ -139,7 +139,7 @@ export default function MonthView({
                                             onOpenDay(date)
                                         }}
                                         className={[
-                                            'order-first inline-grid h-7 min-w-7 place-items-center px-1 text-[14px] hover:shadow-[inset_0_0_0_1px_#9e9e9e] sm:text-[15px]',
+                                            'order-first inline-grid h-7 min-w-7 place-items-center px-1 text-[15px] hover:shadow-[inset_0_0_0_1px_#9e9e9e]',
                                             isToday
                                                 ? 'bg-neutral-900 text-white'
                                                 : isCurrentMonth && !isPast
@@ -173,15 +173,15 @@ export default function MonthView({
                                                     ev.stopPropagation()
                                                     onEventClick(e)
                                                 }}
-                                                className={`relative flex w-full items-center gap-1 truncate py-1 pl-[7px] pr-1.5 text-left text-[11px] font-medium leading-[1.25] text-neutral-900 transition hover:brightness-95 sm:py-1.5 sm:pl-2.5 sm:pr-2 sm:text-[13px] ${colors.light} ${date < tk ? 'opacity-55' : ''}`}
+                                                className={`relative flex w-full items-center gap-1 truncate py-1.5 pl-2.5 pr-2 text-left text-[13px] font-medium leading-[1.25] text-neutral-900 transition hover:brightness-95 ${colors.light} ${date < tk ? 'opacity-55' : ''}`}
                                             >
                                                 <span
-                                                    className={`absolute inset-y-0 left-0 w-[3px] sm:w-1 ${colors.bg}`}
+                                                    className={`absolute inset-y-0 left-0 w-1 ${colors.bg}`}
                                                     aria-hidden="true"
                                                 />
                                                 <span className="truncate">
                                                     {e.time && e.startDate === date && (
-                                                        <span className="hidden tabular-nums sm:inline">
+                                                        <span className="tabular-nums">
                                                             {e.time}{' '}
                                                         </span>
                                                     )}
@@ -200,7 +200,7 @@ export default function MonthView({
                                         )
                                     })}
                                     {overflow > 0 && (
-                                        <span className="px-1.5 text-[11px] text-neutral-600 sm:text-[12px]">
+                                        <span className="px-1.5 text-[12px] text-neutral-600">
                                             +{overflow} more
                                         </span>
                                     )}
