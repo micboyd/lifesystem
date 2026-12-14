@@ -18,6 +18,7 @@ import conditioningLogRoutes from './routes/conditioningLogRoutes'
 import daysSinceRoutes from './routes/daysSinceRoutes'
 import daysUntilRoutes from './routes/daysUntilRoutes'
 import goalRoutes from './routes/goalRoutes'
+import fitnessGoalRoutes from './routes/fitnessGoalRoutes'
 import dayStatusRoutes from './routes/dayStatusRoutes'
 import dotenv from 'dotenv'
 import eventRoutes from './routes/eventRoutes'
@@ -92,6 +93,7 @@ app.use('/api/birthdays', birthdayRoutes)
 app.use('/api/days-since', daysSinceRoutes)
 app.use('/api/days-until', daysUntilRoutes)
 app.use('/api/goals', goalRoutes)
+app.use('/api/fitness-goals', fitnessGoalRoutes)
 app.use('/api/conditioning', conditioningRoutes)
 app.use('/api/conditioning-logs', conditioningLogRoutes)
 app.use('/api/exercises', exerciseRoutes)

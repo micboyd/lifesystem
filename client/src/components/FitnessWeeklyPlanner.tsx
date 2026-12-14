@@ -68,7 +68,7 @@ import {
     savePlanNote,
     deletePlanNote,
 } from '../services/fitnessPlan'
-import { FITNESS_PLAN_KINDS, FITNESS_PLAN_PARTS, FITNESS_FLAG_COLORS } from '../types'
+import { FITNESS_PLAN_KINDS, FITNESS_PLAN_PARTS, FITNESS_FLAG_COLORS, CONDITIONING_CATEGORIES } from '../types'
 import { logVolume } from '../lib/trainingLoad'
 import { listWeightLogs } from '../services/weightLogs'
 import { daysBetween } from '../lib/weightTrend'
@@ -410,20 +410,10 @@ function isRecoveryEntry(entry: FitnessPlanEntry): boolean {
 }
 
 /**
- * How many hard sessions flag a slot: two in a work day's afternoon, where
- * there's only so much time around work, and three anywhere else.
+ * How many hard sessions flag a slot: three anywhere, work afternoons included —
+ * sharing an afternoon with work is fine.
  */
-const WORK_AFTERNOON_LIMIT = 2
-
-function slotLimitFor(isWorkDay: (date: string) => boolean): SlotLimit {
-    return (date, part) =>
-        part === 'afternoon' && isWorkDay(date) ? WORK_AFTERNOON_LIMIT : OVERLOAD_AT
-}
-
-/** Whether an overload was flagged by the work-afternoon rule rather than the usual one. */
-function isWorkAfternoon(overload: DayOverload): boolean {
-    return overload.limit < OVERLOAD_AT
-}
+const slotLimit: SlotLimit = () => OVERLOAD_AT
 
 /** The slots holding too many hard sessions, in date then slot order. */
 function overloadsIn(dayEntries: FitnessPlanEntry[], limitFor: SlotLimit): DayOverload[] {
@@ -899,6 +889,9 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
             items: [
                 { label: 'Copy', icon: 'fa-solid fa-copy', onClick: () => copyEntry(entry) },
                 { label: 'Open', icon: 'fa-solid fa-up-right-from-square', onClick: () => setDetail(entry) },
+                ...(!isDone(entry)
+                    ? [{ label: 'Move…', icon: 'fa-solid fa-arrows-up-down-left-right', onClick: () => setMoving(entry) }]
+                    : []),
                 ...(entry.kind === 'conditioning' && entry.session
                     ? [
                           {
@@ -1130,7 +1123,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     }, [entries, events])
 
     // How many hard sessions flag each slot — fewer on a work day's afternoon.
-    const limitFor = useMemo(() => slotLimitFor(isWorkDay), [isWorkDay])
+    const limitFor = slotLimit
 
     // Overloaded slots keyed by day: each slot holding three or more hard sessions,
     // or two in a work day's afternoon. Days with nothing doubled up are absent
@@ -1941,9 +1934,7 @@ function SlotChoices({
  */
 /** Why a slot was flagged, in a few words. */
 function overloadReason(overload: DayOverload): string {
-    return isWorkAfternoon(overload)
-        ? `${overload.entries.length} sessions on a work afternoon`
-        : `${overload.entries.length} hard sessions`
+    return `${overload.entries.length} hard sessions`
 }
 
 function OverloadModal({
@@ -2342,16 +2333,63 @@ function AddDrawer({
         return [...base].sort((a, b) => a.name.localeCompare(b.name))
     }, [workouts, q])
 
+    const workoutDetail = (w: Workout) => {
+        const mins = estimateWorkoutMinutes(w)
+        return [
+            `${w.main.length} ${w.main.length === 1 ? 'exercise' : 'exercises'}`,
+            mins > 0 ? `~${mins} min` : '',
+        ]
+            .filter(Boolean)
+            .join(' · ')
+    }
+    const sessionColor = (cat?: string) => (cat === 'Recovery' || cat === 'Mobility' ? '#8fa79a' : cat === 'HIIT' ? '#b58c93' : '#8c9bb5')
+
+    const groups = useConditioningGroups()
     const sessionResults = useMemo(() => {
         const base = q
             ? sessions.filter(
                   (s) =>
                       s.name.toLowerCase().includes(q) ||
-                      (s.purpose ?? '').toLowerCase().includes(q)
+                      (s.purpose ?? '').toLowerCase().includes(q) ||
+                      s.category.toLowerCase().includes(q) ||
+                      (findGroup(groups, s.group)?.name ?? '').toLowerCase().includes(q)
               )
             : sessions
         return [...base].sort((a, b) => a.name.localeCompare(b.name))
-    }, [sessions, q])
+    }, [sessions, q, groups])
+
+    // Searching looks through everything, grouped by category: strength
+    // workouts first, then sessions under their own category (Running, Rugby…)
+    // in the user's order, else their type.
+    const searchGroups = useMemo(() => {
+        if (!q) return []
+        const out: { key: string; label: string; rows: { id: string; kind: FitnessPlanKind; title: string; detail: string; color: string }[] }[] = []
+        if (workoutResults.length > 0)
+            out.push({
+                key: 'workout',
+                label: KIND_META.workout.label,
+                rows: workoutResults.map((w) => ({ id: w._id, kind: 'workout', title: w.name, detail: workoutDetail(w), color: '#a08cb5' })),
+            })
+        const byGroup = new Map<string, typeof out[number]>()
+        const order = (key: string) => {
+            const i = groups.findIndex((g) => g._id === key)
+            return i >= 0 ? i : groups.length + CONDITIONING_CATEGORIES.indexOf(key as ConditioningCategory)
+        }
+        for (const s of sessionResults) {
+            const group = findGroup(groups, s.group)
+            const key = group?._id ?? s.category
+            if (!byGroup.has(key)) byGroup.set(key, { key, label: group?.name ?? s.category, rows: [] })
+            byGroup.get(key)!.rows.push({
+                id: s._id,
+                kind: 'conditioning',
+                title: s.name,
+                detail: `${group ? `${s.category} · ` : ''}${minutesLabel(s.duration)}`,
+                color: sessionColor(s.category),
+            })
+        }
+        out.push(...[...byGroup.values()].sort((a, b) => order(a.key) - order(b.key)))
+        return out
+    }, [q, workoutResults, sessionResults, groups])
 
     // Workouts pinned to the planner (showInPlanner), offered first.
     const pinned = kind === 'workout' && !q ? workoutResults.filter((w) => w.showInPlanner) : []
@@ -2364,16 +2402,6 @@ function AddDrawer({
 
     const date = view?.date ?? todayKey()
     const add = (id: string) => run(() => onAdd(date, kind, id, part))
-
-    const workoutDetail = (w: Workout) => {
-        const mins = estimateWorkoutMinutes(w)
-        return [
-            `${w.main.length} ${w.main.length === 1 ? 'exercise' : 'exercises'}`,
-            mins > 0 ? `~${mins} min` : '',
-        ]
-            .filter(Boolean)
-            .join(' · ')
-    }
 
     const empty =
         kind === 'workout'
@@ -2401,7 +2429,6 @@ function AddDrawer({
             </button>
         </li>
     )
-    const sessionColor = (cat?: string) => (cat === 'Recovery' || cat === 'Mobility' ? '#8fa79a' : cat === 'HIIT' ? '#b58c93' : '#8c9bb5')
 
     return (
         <BottomSheet open={!!target} onClose={onClose} eyebrow="Add to" title={longDay}>
@@ -2430,7 +2457,7 @@ function AddDrawer({
                             setPage(1)
                         }}
                     />
-                    <TextTabs
+                    {!q && <TextTabs
                         label="Kind"
                         size={15}
                         value={kind}
@@ -2439,7 +2466,7 @@ function AddDrawer({
                             setKind(k)
                             setPage(1)
                         }}
-                    />
+                    />}
 
                     {copied && !q && (
                         <ul className="flex flex-col gap-1">
@@ -2456,9 +2483,23 @@ function AddDrawer({
                         </section>
                     )}
 
-                    <section className="flex flex-col gap-1">
+                    {q && searchGroups.length === 0 && (
+                        <p className="bg-[#f7f7f7] px-4 py-4 text-neutral-600">Nothing found.</p>
+                    )}
+                    {searchGroups.map((g) => (
+                        <section key={g.key} className="flex flex-col gap-1">
+                            <p className="label-caps mb-1 text-[10px] text-neutral-600">
+                                {g.label} · {g.rows.length}
+                            </p>
+                            <ul className="flex flex-col gap-1">
+                                {g.rows.map((r) => pickRow(r.id, r.title, r.detail, r.color, () => void run(() => onAdd(date, r.kind, r.id, part))))}
+                            </ul>
+                        </section>
+                    ))}
+
+                    {!q && <section className="flex flex-col gap-1">
                         <p className="label-caps mb-1 text-[10px] text-neutral-600">
-                            {q ? `${meta.label} results` : kind === 'workout' ? 'All workouts' : 'All sessions'}
+                            {kind === 'workout' ? 'All workouts' : 'All sessions'}
                         </p>
                         {total === 0 ? (
                             <p className="bg-[#f7f7f7] px-4 py-4 text-neutral-600">{empty}</p>
@@ -2476,7 +2517,7 @@ function AddDrawer({
                                 <Pagination page={current} pageCount={pageCount} onChange={setPage} />
                             </div>
                         )}
-                    </section>
+                    </section>}
                 </div>
             )}
         </BottomSheet>
@@ -3146,7 +3187,7 @@ function ToSort({
         for (const o of list.filter((o) => !o.acknowledged))
             items.push({
                 key: `o-${date}-${o.part}`,
-                text: `${o.entries.length} hard sessions share ${shortDayLabel(date)} ${PART_META[o.part].label.toLowerCase()}${isWorkAfternoon(o) ? ', a work afternoon' : ''}: ${o.entries.map((e) => planItemName(e) ?? KIND_META[e.kind].noun).join(' and ')}.`,
+                text: `${o.entries.length} hard sessions share ${shortDayLabel(date)} ${PART_META[o.part].label.toLowerCase()}: ${o.entries.map((e) => planItemName(e) ?? KIND_META[e.kind].noun).join(' and ')}.`,
                 onSort: () => onShowOverloads(date),
                 onIgnore: () => onAcceptOverload(o.entries.map((e) => e._id)),
             })
@@ -3420,7 +3461,13 @@ function SessionCard({
     )
 }
 
-/** The week as seven day panels: date, load bar, the day's sessions in order, and Add. */
+/**
+ * The week as seven day panels: date, load bar, the day's sessions in order,
+ * and Add. While a session is dragged, each day opens out into Morning,
+ * Afternoon and Evening bands — empty ones too — so it can be dropped into any
+ * part of any day. The cards sit in those bands all the time (headers hidden),
+ * so the dragged card is never remounted mid-drag.
+ */
 function DayPanels({
     weekStart,
     today,
@@ -3448,7 +3495,7 @@ function DayPanels({
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const [dragId, setDragId] = useState<string | null>(null)
-    const [dropAt, setDropAt] = useState<{ date: string; refId: string | null } | null>(null)
+    const [dropAt, setDropAt] = useState<{ date: string; part: FitnessPlanPart; refId: string | null } | null>(null)
     const dragging = dragId !== null
 
     const dayItems = (date: string) => entries.filter((e) => e.date === date).sort(dayOrder)
@@ -3459,11 +3506,12 @@ function DayPanels({
         const clash = (clashesByDate.get(entry.date) ?? []).find((c) => c.entry._id === entry._id && !c.acknowledged)
         if (clash) return { flag: 'Clash', note: `clashes with ${clash.events.map((e) => e.title).join(', ')}` }
         const over = (overloadsByDate.get(entry.date) ?? []).find((o) => !o.acknowledged && o.entries.some((e) => e._id === entry._id))
-        return { flag: over ? (isWorkAfternoon(over) ? 'Work afternoon' : 'Three hard sessions') : null }
+        return { flag: over ? 'Three hard sessions' : null }
     }
 
-    function refIdForY(panel: HTMLElement, clientY: number): string | null {
-        for (const tile of Array.from(panel.querySelectorAll<HTMLElement>('[data-plan-tile]'))) {
+    /** The card the pointer is above, within one band — or null for the band's end. */
+    function refIdForY(band: HTMLElement, clientY: number): string | null {
+        for (const tile of Array.from(band.querySelectorAll<HTMLElement>('[data-plan-tile]'))) {
             const id = tile.getAttribute('data-plan-tile')
             if (id === dragId) continue
             const rect = tile.getBoundingClientRect()
@@ -3472,30 +3520,18 @@ function DayPanels({
         return null
     }
 
-    /** Where a drop lands: the part of the card it goes above, else the part of the day's last card. */
-    function targetPart(date: string, refId: string | null, fallback: FitnessPlanPart): FitnessPlanPart {
-        const items = dayItems(date).filter((e) => e._id !== dragId)
-        if (refId) {
-            const ref = items.find((e) => e._id === refId)
-            if (ref) return partOf(ref)
-        }
-        return items.length ? partOf(items[items.length - 1]) : fallback
-    }
-
     function drop() {
         const target = dropAt
         const dragged = dragId ? entries.find((e) => e._id === dragId) : null
         setDragId(null)
         setDropAt(null)
-        if (!target) return
-        if (!dragged) return
-        const part = targetPart(target.date, target.refId, partOf(dragged))
-        const ids = slotItems(target.date, part)
+        if (!target || !dragged) return
+        const ids = slotItems(target.date, target.part)
             .map((e) => e._id)
             .filter((id) => id !== dragged._id)
         const at = target.refId ? ids.indexOf(target.refId) : -1
         ids.splice(at === -1 ? ids.length : at, 0, dragged._id)
-        onReorder(target.date, part, ids)
+        onReorder(target.date, target.part, ids)
     }
 
     return (
@@ -3506,28 +3542,11 @@ function DayPanels({
                 const mins = liveMinutes(items, isDone)
                 const live = items.filter((e) => !(e.skipped && !isDone(e)))
                 const d = new Date(`${date}T00:00:00`)
-                const isTarget = dropAt?.date === date
                 return (
                     <section
                         key={date}
                         aria-label={d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-                        onDragOver={(e) => {
-                            if (!dragging) return
-                            e.preventDefault()
-                            e.dataTransfer.dropEffect = 'move'
-                            const refId = dragId ? refIdForY(e.currentTarget, e.clientY) : null
-                            if (!isTarget || dropAt.refId !== refId) setDropAt({ date, refId })
-                        }}
-                        onDragLeave={(e) => {
-                            if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null)
-                        }}
-                        onDrop={(e) => {
-                            e.preventDefault()
-                            drop()
-                        }}
-                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'} ${
-                            isTarget ? 'shadow-[inset_0_0_0_2px_#111111]' : ''
-                        }`}
+                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
                     >
                         <div className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}>
                             <p className="flex items-center justify-between">
@@ -3546,42 +3565,90 @@ function DayPanels({
                                 {items.length === 0 ? 'Rest' : `${minsLabel(mins)} · ${live.length} session${live.length === 1 ? '' : 's'}`}
                             </p>
                         </div>
-                        <div className="flex flex-1 flex-col gap-1.5 p-2">
-                            {items.map((entry) => {
-                                const f = flagFor(entry)
+                        <div className="flex flex-1 flex-col">
+                            {FITNESS_PLAN_PARTS.map((part, i) => {
+                                const band = slotItems(date, part)
+                                const isTarget = dropAt?.date === date && dropAt.part === part
                                 return (
-                                    <SessionCard
-                                        key={entry._id}
-                                        entry={entry}
-                                        done={isDone(entry)}
-                                        flag={f.flag}
-                                        flagNote={f.note}
-                                        dragging={dragId === entry._id}
-                                        dropBefore={isTarget && dropAt.refId === entry._id}
-                                        onOpen={() => onOpen(entry)}
-                                        onTick={() => onTick(entry)}
-                                        onContextMenu={(ev) => {
-                                            ev.preventDefault()
-                                            ev.stopPropagation()
-                                            onRowMenu(ev, entry)
+                                    <div
+                                        key={part}
+                                        role="group"
+                                        aria-label={`${shortDayLabel(date)} ${PART_META[part].label.toLowerCase()}`}
+                                        onDragOver={(e) => {
+                                            if (!dragging) return
+                                            e.preventDefault()
+                                            e.dataTransfer.dropEffect = 'move'
+                                            const refId = refIdForY(e.currentTarget, e.clientY)
+                                            if (!isTarget || dropAt.refId !== refId) setDropAt({ date, part, refId })
                                         }}
-                                        onDragStart={() => setDragId(entry._id)}
-                                        onDragEnd={() => {
-                                            setDragId(null)
-                                            setDropAt(null)
+                                        onDragLeave={(e) => {
+                                            if (isTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null)
                                         }}
-                                    />
+                                        onDrop={(e) => {
+                                            e.preventDefault()
+                                            drop()
+                                        }}
+                                        className={
+                                            dragging
+                                                ? `flex flex-1 flex-col gap-1.5 px-2 pb-2.5 ${i === 0 ? 'pt-2.5' : 'pt-1'} ${
+                                                      isTarget ? 'bg-white/70 shadow-[inset_0_0_0_2px_#111111]' : ''
+                                                  }`
+                                                : band.length
+                                                  ? `flex flex-col gap-1.5 px-2 ${i === 0 ? 'pt-2' : 'pt-1.5'}`
+                                                  : 'hidden'
+                                        }
+                                    >
+                                        {dragging && (
+                                            <h4 className={`flex items-center gap-1.5 pl-1 text-[11px] font-medium uppercase tracking-[0.08em] ${band.length ? 'text-neutral-700' : 'text-neutral-400'}`}>
+                                                <i aria-hidden="true" className={`${PART_META[part].icon} text-[10px]`} />
+                                                {PART_META[part].label}
+                                            </h4>
+                                        )}
+                                        {band.map((entry) => {
+                                            const f = flagFor(entry)
+                                            return (
+                                                <SessionCard
+                                                    key={entry._id}
+                                                    entry={entry}
+                                                    done={isDone(entry)}
+                                                    flag={f.flag}
+                                                    flagNote={f.note}
+                                                    dragging={dragId === entry._id}
+                                                    dropBefore={isTarget && dropAt.refId === entry._id}
+                                                    onOpen={() => onOpen(entry)}
+                                                    onTick={() => onTick(entry)}
+                                                    onContextMenu={(ev) => {
+                                                        ev.preventDefault()
+                                                        ev.stopPropagation()
+                                                        onRowMenu(ev, entry)
+                                                    }}
+                                                    onDragStart={() => window.setTimeout(() => setDragId(entry._id), 0)}
+                                                    onDragEnd={() => {
+                                                        setDragId(null)
+                                                        setDropAt(null)
+                                                    }}
+                                                />
+                                            )
+                                        })}
+                                        {isTarget && dropAt.refId === null && <span aria-hidden="true" className="h-0.5 bg-neutral-900" />}
+                                        {band.length === 0 && dragging && !isTarget && (
+                                            <span aria-hidden="true" className="min-h-8 flex-1 bg-white/60" />
+                                        )}
+                                    </div>
                                 )
                             })}
-                            {isTarget && dropAt.refId === null && <span aria-hidden="true" className="h-0.5 bg-neutral-900" />}
-                            <button
-                                type="button"
-                                onClick={() => onAdd(date, items.length ? partOf(items[items.length - 1]) : DEFAULT_PART)}
-                                aria-label={`Add to ${shortDayLabel(date)}`}
-                                className="mt-auto flex h-10 items-center justify-center gap-1.5 text-[13px] text-neutral-600 hover:bg-white/70 hover:text-neutral-900"
-                            >
-                                <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add
-                            </button>
+                            {!dragging && (
+                                <div className="mt-auto p-2 pt-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => onAdd(date, items.length ? partOf(items[items.length - 1]) : DEFAULT_PART)}
+                                        aria-label={`Add to ${shortDayLabel(date)}`}
+                                        className="flex h-10 w-full items-center justify-center gap-1.5 text-[13px] text-neutral-600 hover:bg-white/70 hover:text-neutral-900"
+                                    >
+                                        <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </section>
                 )

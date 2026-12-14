@@ -308,3 +308,23 @@ export async function getGarminHistoryState(): Promise<GarminHistorySync> {
 export async function syncGarminHistory(today: string, restart = false): Promise<GarminHistorySync> {
     return (await api.post<ApiResponse<GarminHistorySync>>('/garmin/history/sync', { today, restart })).data.data
 }
+
+/** A run kept in the app, light: totals and the time/distance series. */
+export interface GarminRunLite {
+    activityId: string
+    date: string
+    name: string
+    typeKey: string
+    distanceM: number | null
+    durationS: number | null
+    movingS: number | null
+    /** Elapsed seconds, sampled with `d`. */
+    t: (number | null)[]
+    /** Metres so far, sampled with `t`. */
+    d: (number | null)[]
+}
+
+/** Every run kept in the app from a day on — what fitness goals read. */
+export async function listGarminRuns(from?: string): Promise<GarminRunLite[]> {
+    return (await api.get<ApiResponse<GarminRunLite[]>>('/garmin/activities', { params: from ? { from } : {} })).data.data
+}

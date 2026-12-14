@@ -126,6 +126,8 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
     // Whether deleting also takes out the library items the plan added. Off by
     // default — deleting a plan has never touched the libraries.
     const [removeLibrary, setRemoveLibrary] = useState(false)
+    // The same choice for the tick-box delete in All plans.
+    const [bulkRemoveLibrary, setBulkRemoveLibrary] = useState(false)
     // The plan ids the overload drawer is open on — one plan, or every plan.
     // Held as ids rather than plans so the drawer keeps reading the live rows as
     // fixes land. Null keeps it closed.
@@ -220,7 +222,8 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
     }
 
     async function handleBulkDelete(ids: string[]) {
-        await bulkDeletePlans(ids)
+        await bulkDeletePlans(ids, { removeLibrary: bulkRemoveLibrary })
+        setBulkRemoveLibrary(false)
         if (openId && ids.includes(openId)) setOpenId(null)
         await reload()
     }
@@ -331,7 +334,29 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
                             ]}
                             onOpen={(p) => setOpenId(p._id)}
                             onDelete={handleBulkDelete}
-                            deleteNote="Their planner entries go too, except sessions you’ve already completed. Workouts and sessions they added to your libraries are kept."
+                            deleteNote={
+                                <>
+                                    Their planner entries go too, except sessions you’ve already
+                                    completed.
+                                    {!bulkRemoveLibrary &&
+                                        ' Workouts and sessions they added to your libraries are kept.'}
+                                    <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-neutral-700">
+                                        <input
+                                            type="checkbox" className="checkbox"
+                                            checked={bulkRemoveLibrary}
+                                            onChange={(e) => setBulkRemoveLibrary(e.target.checked)}
+                                        />
+                                        <span>
+                                            Also delete what they added to your libraries
+                                            <span className="block text-xs text-neutral-500">
+                                                The workouts, sessions and exercises these plans
+                                                created. Anything reused from your library, used by
+                                                another plan or behind a completed session stays.
+                                            </span>
+                                        </span>
+                                    </label>
+                                </>
+                            }
                             empty={{ title: 'No plans yet' }}
                         />
                     </section>

@@ -1815,3 +1815,39 @@ export interface ProgressPhoto {
     createdAt: string
     updatedAt: string
 }
+
+// ─── Fitness goals ───────────────────────────────────────────────────────────
+
+/** What a fitness goal measures — see server/src/models/FitnessGoal.ts. */
+export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr'] as const
+export type FitnessGoalKind = (typeof FITNESS_GOAL_KINDS)[number]
+export type FitnessGoalScope = 'any' | 'strength' | 'conditioning' | 'group'
+export type FitnessGoalMetric = 'sessions' | 'minutes' | 'runKm'
+
+export interface FitnessGoal {
+    _id: string
+    name?: string
+    kind: FitnessGoalKind
+    exercise?: string
+    weightKg?: number
+    reps?: number
+    distanceKm?: number
+    /** Target time for a run, minutes. */
+    timeMin?: number
+    perWeek?: number
+    weeks?: number
+    scope?: FitnessGoalScope
+    group?: string | null
+    metric?: FitnessGoalMetric
+    amount?: number
+    bpm?: number
+    /** YYYY-MM-DD — logs from this day on count. */
+    startDate: string
+    deadline?: string | null
+    /** YYYY-MM-DD — stamped the first time the goal is seen to be met. */
+    achievedAt?: string | null
+    achievedNote?: string
+    notes?: string
+    createdAt: string
+    updatedAt: string
+}

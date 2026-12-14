@@ -1,0 +1,448 @@
+import { useMemo, useState } from 'react'
+import Drawer from '../Drawer'
+import Button from '../Button'
+import Input from '../Input'
+import Select from '../Select'
+import Textarea from '../Textarea'
+import DatePicker from '../DatePicker'
+import ConfirmModal from '../ConfirmModal'
+import { Bar, FigureStrip, Tag } from '../Blok'
+import { FIELD_LABEL, FIELD_HINT } from '../fieldStyles'
+import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
+import { trackedExercises } from '../../lib/exerciseProgress'
+import { clock, goalTitle } from '../../lib/fitnessGoals'
+import { createFitnessGoal, deleteFitnessGoal, updateFitnessGoal, type FitnessGoalInput } from '../../services/fitnessGoals'
+import { STATUS_COLOR, statusTag, type GoalView } from './FitnessGoals'
+import type { ConditioningGroup, FitnessGoal, FitnessGoalKind, FitnessGoalMetric, FitnessGoalScope, WorkoutLog } from '../../types'
+
+const KIND_OPTIONS: { value: FitnessGoalKind; label: string; hint: string }[] = [
+    { value: 'lift', label: 'Lift a weight', hint: 'A weight for a number of reps on one exercise. Read from your workout logs.' },
+    { value: 'reps', label: 'Reps in one set', hint: 'e.g. 10 pull-ups in a row. Read from your workout logs.' },
+    { value: 'run', label: 'Run a distance', hint: 'A distance, and a time to beat if you want one. Read from your Garmin runs — the fastest stretch of a longer run counts.' },
+    { value: 'frequency', label: 'Sessions a week', hint: 'Train so many times a week, so many weeks in a row (Monday to Sunday).' },
+    { value: 'total', label: 'Running total', hint: 'Sessions, minutes or running km added up from the start date — best with a deadline.' },
+    { value: 'restingHr', label: 'Resting heart rate', hint: 'A 7-day average resting heart rate from your watch at or under a figure.' },
+]
+
+/** "25", "25:30", "1:05:00" → minutes. Null when it doesn't read. */
+export function parseTime(raw: string): number | null {
+    const parts = raw.trim().split(':').map((p) => p.trim())
+    if (!parts[0] || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null
+    const n = parts.map(Number)
+    if (n.length === 1) return n[0]
+    if (n.length === 2) return n[0] + n[1] / 60
+    if (n.length === 3) return n[0] * 60 + n[1] + n[2] / 60
+    return null
+}
+
+interface Draft {
+    kind: FitnessGoalKind
+    name: string
+    exercise: string
+    weightKg: string
+    reps: string
+    distanceKm: string
+    time: string
+    perWeek: string
+    weeks: string
+    scope: string
+    metric: FitnessGoalMetric
+    amount: string
+    bpm: string
+    startDate: string
+    deadline: string | null
+    notes: string
+}
+
+function draftOf(goal: FitnessGoal | null): Draft {
+    const s = (n: number | undefined) => (n === undefined || n === null ? '' : String(n))
+    return {
+        kind: goal?.kind ?? 'lift',
+        name: goal?.name ?? '',
+        exercise: goal?.exercise ?? '',
+        weightKg: s(goal?.weightKg),
+        reps: s(goal?.reps),
+        distanceKm: s(goal?.distanceKm),
+        time: goal?.timeMin ? clock(goal.timeMin * 60) : '',
+        perWeek: s(goal?.perWeek),
+        weeks: s(goal?.weeks),
+        scope: goal?.scope === 'group' && goal.group ? `group:${goal.group}` : (goal?.scope ?? 'any'),
+        metric: goal?.metric ?? 'sessions',
+        amount: s(goal?.amount),
+        bpm: s(goal?.bpm),
+        // A new goal counts the last four weeks, so it opens with where you are now.
+        startDate: goal?.startDate ?? addDays(todayKey(), -28),
+        deadline: goal?.deadline ?? null,
+        notes: goal?.notes ?? '',
+    }
+}
+
+function toInput(d: Draft): FitnessGoalInput | string {
+    const num = (raw: string) => (raw.trim() === '' ? undefined : Number(raw))
+    const pos = (raw: string) => {
+        const n = num(raw)
+        return n !== undefined && Number.isFinite(n) && n > 0 ? n : undefined
+    }
+    const [scope, group] = d.scope.startsWith('group:') ? (['group', d.scope.slice(6)] as const) : ([d.scope as FitnessGoalScope, null] as const)
+    const out: FitnessGoalInput = {
+        kind: d.kind,
+        name: d.name.trim(),
+        startDate: d.startDate,
+        deadline: d.deadline,
+        notes: d.notes.trim(),
+    }
+    switch (d.kind) {
+        case 'lift':
+            if (!d.exercise.trim()) return 'Pick an exercise.'
+            if (!pos(d.weightKg) || !pos(d.reps)) return 'Give a weight and a rep count.'
+            return { ...out, exercise: d.exercise.trim(), weightKg: pos(d.weightKg), reps: Math.round(pos(d.reps)!) }
+        case 'reps':
+            if (!d.exercise.trim()) return 'Pick an exercise.'
+            if (!pos(d.reps)) return 'Give a rep count.'
+            return { ...out, exercise: d.exercise.trim(), reps: Math.round(pos(d.reps)!) }
+        case 'run': {
+            if (!pos(d.distanceKm)) return 'Give a distance.'
+            const time = d.time.trim() ? parseTime(d.time) : null
+            if (d.time.trim() && !time) return 'Write the time as minutes, mm:ss or h:mm:ss.'
+            return { ...out, distanceKm: pos(d.distanceKm), timeMin: time ?? undefined }
+        }
+        case 'frequency':
+            if (!pos(d.perWeek) || !pos(d.weeks)) return 'Give sessions a week and weeks in a row.'
+            return { ...out, perWeek: Math.round(pos(d.perWeek)!), weeks: Math.round(pos(d.weeks)!), scope, group }
+        case 'total':
+            if (!pos(d.amount)) return 'Give an amount.'
+            return { ...out, metric: d.metric, amount: pos(d.amount), scope: d.metric === 'runKm' ? 'any' : scope, group: d.metric === 'runKm' ? null : group }
+        case 'restingHr':
+            if (!pos(d.bpm)) return 'Give a heart rate.'
+            return { ...out, bpm: Math.round(pos(d.bpm)!) }
+    }
+}
+
+export default function GoalDrawer({
+    open,
+    editing,
+    view,
+    workouts,
+    groups,
+    onEdit,
+    onCancelEdit,
+    onClose,
+    onSaved,
+    onDeleted,
+}: {
+    open: boolean
+    editing: boolean
+    /** The goal being looked at or edited; null for a new one. */
+    view: GoalView | null
+    workouts: WorkoutLog[]
+    groups: ConditioningGroup[]
+    onEdit: () => void
+    onCancelEdit: () => void
+    onClose: () => void
+    onSaved: (goal: FitnessGoal) => void
+    onDeleted: (id: string) => void
+}) {
+    const title = editing ? (view ? 'Edit goal' : 'New goal') : (view?.title ?? 'Goal')
+    return (
+        <Drawer open={open} onClose={onClose} size="lg" eyebrow="Fitness goal" title={title}>
+            {open && editing ? (
+                <GoalForm key={view?.goal._id ?? 'new'} goal={view?.goal ?? null} workouts={workouts} groups={groups} onCancel={onCancelEdit} onSaved={onSaved} />
+            ) : open && view ? (
+                <GoalDetail view={view} onEdit={onEdit} onSaved={onSaved} onDeleted={onDeleted} />
+            ) : null}
+        </Drawer>
+    )
+}
+
+function GoalDetail({
+    view,
+    onEdit,
+    onSaved,
+    onDeleted,
+}: {
+    view: GoalView
+    onEdit: () => void
+    onSaved: (goal: FitnessGoal) => void
+    onDeleted: (id: string) => void
+}) {
+    const { goal, progress: p } = view
+    const [confirming, setConfirming] = useState(false)
+    const [busy, setBusy] = useState(false)
+
+    async function setHit(hit: boolean) {
+        setBusy(true)
+        try {
+            onSaved(await updateFitnessGoal(goal._id, hit ? { achievedAt: todayKey(), achievedNote: 'Marked by hand' } : { achievedAt: null, achievedNote: '' }))
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    return (
+        <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center gap-2">
+                {statusTag(p)}
+                {p.status === 'hit' && p.hitNote && <span className="text-[13px] text-neutral-600">{p.hitNote}</span>}
+            </div>
+
+            <FigureStrip
+                cols={2}
+                figures={[
+                    { label: 'Best so far', value: p.best ?? '—' },
+                    { label: 'Target', value: <span className="text-[18px] sm:text-[22px]">{p.target}</span> },
+                ]}
+            />
+
+            <div className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between text-[13px]">
+                    <span className="text-neutral-600">Progress</span>
+                    <span className="font-medium">{p.pct}%</span>
+                </div>
+                <Bar pct={p.pct} color={STATUS_COLOR[p.status]} />
+                <p className="text-[14px]">{p.note}</p>
+            </div>
+
+            {p.recent.length > 0 && (
+                <div className="flex flex-col gap-2">
+                    <p className={FIELD_LABEL}>{goal.kind === 'frequency' ? 'Recent weeks' : goal.kind === 'restingHr' ? 'Weekly average' : 'Recent'}</p>
+                    <ul className="flex flex-col divide-y divide-[#ededed] bg-[#f4f4f4] px-3.5">
+                        {p.recent.map((r) => (
+                            <li key={r.date} className="flex items-center justify-between gap-3 py-2.5 text-[14px]">
+                                <span className="text-neutral-600">{goal.kind === 'frequency' ? `Week of ${formatDateShort(r.date)}` : formatDateShort(r.date)}</span>
+                                <span className="font-medium">{r.label}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[14px]">
+                <div>
+                    <dt className="text-[12px] text-neutral-600">Counting from</dt>
+                    <dd>{formatDateShort(goal.startDate)}</dd>
+                </div>
+                <div>
+                    <dt className="text-[12px] text-neutral-600">Deadline</dt>
+                    <dd>
+                        {goal.deadline ? formatDateShort(goal.deadline) : 'None'}
+                        {p.daysLeft !== null && p.daysLeft >= 0 && p.status !== 'hit' && <span className="text-neutral-600"> · {p.daysLeft} days</span>}
+                    </dd>
+                </div>
+                <div className="col-span-2">
+                    <dt className="text-[12px] text-neutral-600">Checked against</dt>
+                    <dd>{p.source}</dd>
+                </div>
+                {goal.notes && (
+                    <div className="col-span-2">
+                        <dt className="text-[12px] text-neutral-600">Notes</dt>
+                        <dd className="whitespace-pre-wrap">{goal.notes}</dd>
+                    </div>
+                )}
+            </dl>
+
+            <div className="flex flex-wrap gap-2">
+                <Button variant="primary" onClick={onEdit}>
+                    Edit
+                </Button>
+                {p.status !== 'hit' ? (
+                    <Button variant="secondary" disabled={busy} onClick={() => void setHit(true)}>
+                        Mark as hit
+                    </Button>
+                ) : (
+                    // Only a hand-marked hit can be taken back; one the logs show would be stamped straight back.
+                    !p.logHitOn && (
+                        <Button variant="secondary" disabled={busy} onClick={() => void setHit(false)}>
+                            Not hit yet
+                        </Button>
+                    )
+                )}
+                <Button variant="danger" onClick={() => setConfirming(true)}>
+                    Delete
+                </Button>
+            </div>
+
+            <ConfirmModal
+                open={confirming}
+                danger
+                title="Delete this goal?"
+                message={`"${view.title}" goes for good. Your logs aren't touched.`}
+                confirmLabel="Delete"
+                onClose={() => setConfirming(false)}
+                onConfirm={() => {
+                    setConfirming(false)
+                    void deleteFitnessGoal(goal._id).then(() => onDeleted(goal._id))
+                }}
+            />
+        </div>
+    )
+}
+
+function GoalForm({
+    goal,
+    workouts,
+    groups,
+    onCancel,
+    onSaved,
+}: {
+    goal: FitnessGoal | null
+    workouts: WorkoutLog[]
+    groups: ConditioningGroup[]
+    onCancel: () => void
+    onSaved: (goal: FitnessGoal) => void
+}) {
+    const [d, setD] = useState<Draft>(() => draftOf(goal))
+    const [error, setError] = useState<string | null>(null)
+    const [saving, setSaving] = useState(false)
+    const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+        setError(null)
+        setD((prev) => ({ ...prev, [key]: value }))
+    }
+
+    const exercises = useMemo(() => trackedExercises(workouts).map((e) => e.name), [workouts])
+    const scopeOptions = [
+        { value: 'any', label: 'Any session' },
+        { value: 'strength', label: 'Strength sessions' },
+        { value: 'conditioning', label: 'Conditioning sessions' },
+        ...groups.map((g) => ({ value: `group:${g._id}`, label: `${g.name} sessions` })),
+    ]
+    const kind = KIND_OPTIONS.find((k) => k.value === d.kind)!
+    const preview = toInput(d)
+    const autoName = typeof preview === 'string' ? '' : goalTitle({ ...(preview as FitnessGoal), name: '' }, groups.find((g) => `group:${g._id}` === d.scope)?.name)
+
+    async function save() {
+        const input = toInput(d)
+        if (typeof input === 'string') {
+            setError(input)
+            return
+        }
+        if (d.deadline && d.deadline < d.startDate) {
+            setError('The deadline is before the start date.')
+            return
+        }
+        setSaving(true)
+        try {
+            // A changed target should be judged afresh, so an old hit stamp goes.
+            const changed = goal && JSON.stringify(draftOf(goal)) !== JSON.stringify({ ...d, name: goal.name ?? '', notes: goal.notes ?? '', deadline: goal.deadline ?? null })
+            const body = goal && changed ? { ...input, achievedAt: null, achievedNote: '' } : input
+            onSaved(goal ? await updateFitnessGoal(goal._id, body) : await createFitnessGoal(body))
+        } catch (err) {
+            const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message
+            setError(msg ?? 'Could not save the goal.')
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    return (
+        <form
+            className="flex flex-col gap-5"
+            onSubmit={(e) => {
+                e.preventDefault()
+                void save()
+            }}
+        >
+            <Select
+                label="Kind of goal"
+                value={d.kind}
+                onChange={(v) => set('kind', v as FitnessGoalKind)}
+                options={KIND_OPTIONS.map((k) => ({ value: k.value, label: k.label }))}
+                hint={kind.hint}
+            />
+
+            {(d.kind === 'lift' || d.kind === 'reps') && (
+                <>
+                    <Input
+                        label="Exercise"
+                        list="fitness-goal-exercises"
+                        placeholder="e.g. Back squat"
+                        value={d.exercise}
+                        onChange={(e) => set('exercise', e.target.value)}
+                        hint="Matched to your logs loosely: case, plurals and dashes don't matter."
+                    />
+                    <datalist id="fitness-goal-exercises">
+                        {exercises.map((n) => (
+                            <option key={n} value={n} />
+                        ))}
+                    </datalist>
+                    <div className="grid grid-cols-2 gap-3">
+                        {d.kind === 'lift' && (
+                            <Input label="Weight (kg)" type="number" inputMode="decimal" min={0} step="0.5" value={d.weightKg} onChange={(e) => set('weightKg', e.target.value)} />
+                        )}
+                        <Input label={d.kind === 'lift' ? 'Reps' : 'Reps in one set'} type="number" inputMode="numeric" min={1} value={d.reps} onChange={(e) => set('reps', e.target.value)} />
+                    </div>
+                </>
+            )}
+
+            {d.kind === 'run' && (
+                <div className="grid grid-cols-2 gap-3">
+                    <Input label="Distance (km)" type="number" inputMode="decimal" min={0} step="0.1" value={d.distanceKm} onChange={(e) => set('distanceKm', e.target.value)} />
+                    <Input label="Time to beat" placeholder="e.g. 25:00" value={d.time} onChange={(e) => set('time', e.target.value)} hint="Optional — mm:ss" />
+                </div>
+            )}
+
+            {d.kind === 'frequency' && (
+                <>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Input label="Sessions a week" type="number" inputMode="numeric" min={1} max={14} value={d.perWeek} onChange={(e) => set('perWeek', e.target.value)} />
+                        <Input label="Weeks in a row" type="number" inputMode="numeric" min={1} max={104} value={d.weeks} onChange={(e) => set('weeks', e.target.value)} />
+                    </div>
+                    <Select label="Which sessions count" value={d.scope} onChange={(v) => set('scope', v)} options={scopeOptions} />
+                </>
+            )}
+
+            {d.kind === 'total' && (
+                <>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Select
+                            label="Add up"
+                            value={d.metric}
+                            onChange={(v) => set('metric', v as FitnessGoalMetric)}
+                            options={[
+                                { value: 'sessions', label: 'Sessions' },
+                                { value: 'minutes', label: 'Minutes' },
+                                { value: 'runKm', label: 'Running km' },
+                            ]}
+                        />
+                        <Input label="Amount" type="number" inputMode="decimal" min={0} value={d.amount} onChange={(e) => set('amount', e.target.value)} />
+                    </div>
+                    {d.metric !== 'runKm' && <Select label="Which sessions count" value={d.scope} onChange={(v) => set('scope', v)} options={scopeOptions} />}
+                </>
+            )}
+
+            {d.kind === 'restingHr' && (
+                <Input label="Resting heart rate (bpm)" type="number" inputMode="numeric" min={25} max={120} value={d.bpm} onChange={(e) => set('bpm', e.target.value)} hint="Hit when the 7-day average is at or under it." />
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                    <span className={FIELD_LABEL}>Count from</span>
+                    <DatePicker value={d.startDate} maxDate={todayKey()} onChange={(v) => typeof v === 'string' && set('startDate', v)} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <span className={FIELD_LABEL}>Deadline</span>
+                    <DatePicker value={d.deadline} clearable placeholder="None" minDate={todayKey()} onChange={(v) => set('deadline', typeof v === 'string' ? v : null)} />
+                </div>
+                <p className={`col-span-2 -mt-1 ${FIELD_HINT}`}>Logs from the start date on count, so an earlier date takes in what you&apos;ve already done.</p>
+            </div>
+
+            <Input label="Name" placeholder={autoName || 'Written from the target'} value={d.name} onChange={(e) => set('name', e.target.value)} hint="Optional." />
+            <Textarea label="Notes" rows={2} value={d.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Why it matters, how you'll get there" />
+
+            {error && (
+                <p role="alert" className="text-[13px] text-red-700">
+                    {error}
+                </p>
+            )}
+
+            <div className="flex gap-2">
+                <Button type="submit" variant="primary" disabled={saving}>
+                    {goal ? 'Save' : 'Add goal'}
+                </Button>
+                <Button type="button" variant="secondary" onClick={onCancel}>
+                    Cancel
+                </Button>
+            </div>
+            {goal?.achievedAt && <Tag tone="warn">Changing the target clears its hit so it&apos;s judged afresh</Tag>}
+        </form>
+    )
+}

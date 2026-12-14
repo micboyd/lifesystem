@@ -20,6 +20,7 @@ import PlanLibrary from '../components/PlanLibrary'
 import BodyMetrics from '../components/BodyMetrics'
 import FitnessExportCenter from '../components/FitnessExportCenter'
 import FitnessStats from '../components/stats/FitnessStats'
+import FitnessGoals from '../components/fitnessGoals/FitnessGoals'
 import ConditioningSessionDetail from '../components/ConditioningSessionDetail'
 import ConditioningGroupsDrawer from '../components/ConditioningGroupsDrawer'
 import { findGroup, GROUP_HEX, useConditioningGroups } from '../lib/conditioningGroups'
@@ -156,7 +157,7 @@ const SESSION_TEMPLATE = `[
 ]
 `
 
-const TABS = ['Planner', 'Strength', 'Conditioning', 'Plans', 'Stats', 'Body'] as const
+const TABS = ['Planner', 'Strength', 'Conditioning', 'Plans', 'Goals', 'Stats', 'Body'] as const
 type Tab = (typeof TABS)[number]
 
 const TAB_ICONS: Record<Tab, string> = {
@@ -164,6 +165,7 @@ const TAB_ICONS: Record<Tab, string> = {
     Strength: 'fa-solid fa-dumbbell',
     Conditioning: 'fa-solid fa-heart-pulse',
     Plans: 'fa-solid fa-file-lines',
+    Goals: 'fa-solid fa-bullseye',
     Stats: 'fa-solid fa-chart-column',
     Body: 'fa-solid fa-weight-scale',
 }
@@ -220,6 +222,8 @@ export default function Fitness() {
                             setTab('Planner')
                         }}
                     />
+                ) : tab === 'Goals' ? (
+                    <FitnessGoals />
                 ) : tab === 'Stats' ? (
                     <FitnessStats onExport={() => setExportOpen(true)} />
                 ) : tab === 'Body' ? (

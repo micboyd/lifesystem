@@ -17,7 +17,8 @@ export const bulkDeleteSessions = (ids: string[]) => bulkDelete('/conditioning',
 export const bulkDeleteMeals = (ids: string[]) => bulkDelete('/meals', ids)
 export const bulkDeleteNutritionPhases = (ids: string[]) => bulkDelete('/nutrition-phases', ids)
 /** Completed planner entries are kept, as the single delete's default tick does. */
-export const bulkDeletePlans = (ids: string[]) => bulkDelete('/plans', ids, { keepCompleted: true })
+export const bulkDeletePlans = (ids: string[], opts: { removeLibrary?: boolean } = {}) =>
+    bulkDelete('/plans', ids, { keepCompleted: true, removeLibrary: !!opts.removeLibrary })
 export const bulkDeleteRoutes = (ids: string[]) => bulkDelete('/walks/library', ids)
 export const bulkDeleteBirthdays = (ids: string[]) => bulkDelete('/birthdays', ids)
 /** Locked notes need their own password, so the server skips them. */

@@ -305,6 +305,33 @@ export const entryRun = handle(async (req, res) => {
     res.json({ message: 'OK', data: r ? activityView(r) : null })
 })
 
+/**
+ * GET /api/garmin/activities?from=YYYY-MM-DD — every run kept in the app (not
+ * the ones unlinked by hand), lightly: totals plus the time and distance
+ * series, so fitness goals can find the fastest stretch of a set distance.
+ */
+export const listRuns = handle(async (req, res) => {
+    const from = typeof req.query.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from) ? req.query.from : null
+    const runs = await GarminActivity.find({ user: req.userId, dismissed: false, ...(from ? { date: { $gte: from } } : {}) })
+        .select('activityId date summary chart.t chart.d')
+        .sort({ date: 1 })
+        .lean()
+    res.json({
+        message: 'OK',
+        data: runs.map((r) => ({
+            activityId: r.activityId,
+            date: r.date,
+            name: r.summary?.name ?? '',
+            typeKey: r.summary?.typeKey ?? '',
+            distanceM: r.summary?.distanceM ?? null,
+            durationS: r.summary?.durationS ?? null,
+            movingS: r.summary?.movingS ?? null,
+            t: r.chart?.t ?? [],
+            d: r.chart?.d ?? [],
+        })),
+    })
+})
+
 /** POST /api/garmin/activities/entry/:id/link — { activityId } */
 export const linkRun = handle(async (req, res) => {
     const activityId = typeof req.body?.activityId === 'string' ? req.body.activityId : ''

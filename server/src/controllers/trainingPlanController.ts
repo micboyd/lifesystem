@@ -1039,8 +1039,10 @@ export async function bulkDeletePlans(req: AuthRequest, res: Response) {
     const plans = await TrainingPlan.find({ user: req.userId, _id: { $in: ids } })
     let removedEntries = 0
     let keptEntries = 0
+    // Every ticked plan goes before any is cleared, so an item one of them
+    // created isn't kept just because another ticked plan also uses it.
+    await TrainingPlan.deleteMany({ user: req.userId, _id: { $in: plans.map((p) => p._id) } })
     for (const plan of plans) {
-        await plan.deleteOne()
         const done = await clearDeletedPlan(req.userId!, plan, keepCompleted, removeLibrary)
         removedEntries += done.removedEntries
         keptEntries += done.keptEntries

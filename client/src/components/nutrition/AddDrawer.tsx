@@ -306,6 +306,20 @@ function ListStep({
         return [...base].sort((a, b) => a.name.localeCompare(b.name))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [meals, q, slot])
+    // Searching: matches grouped by meal type, the slot being filled first. A
+    // meal tagged for several sits under the first of them in that order.
+    const searchGroups = useMemo(() => {
+        if (!q) return []
+        const order = [slot, ...SLOT_ORDER.filter((t) => t !== slot)]
+        const groups = order.map((t) => ({ key: t as string, label: CATEGORY[t].label, meals: [] as Meal[] }))
+        const other = { key: 'other', label: 'Not tagged', meals: [] as Meal[] }
+        for (const m of shownMeals) {
+            const i = order.findIndex((t) => m.types.includes(t))
+            ;(i >= 0 ? groups[i] : other).meals.push(m)
+        }
+        return [...groups, other].filter((g) => g.meals.length > 0)
+    }, [q, slot, shownMeals])
+
     const pageCount = Math.max(1, Math.ceil(shownMeals.length / PAGE_SIZE))
     const current = Math.min(page, pageCount)
 
@@ -363,17 +377,40 @@ function ListStep({
                 </section>
             )}
 
-            <section className="flex flex-col gap-2">
+            {q && shownMeals.length === 0 && (
+                <p className="rounded-xl bg-neutral-50 px-3 py-3 text-center text-sm text-neutral-500">
+                    {meals.length === 0 ? 'No saved meals yet — add some in the Library.' : 'No meals found.'}
+                </p>
+            )}
+            {searchGroups.map((g) => (
+                <section key={g.key} className="flex flex-col gap-2">
+                    <p className={LABEL}>
+                        {g.label} · {g.meals.length}
+                    </p>
+                    <ul className="flex flex-col gap-1.5">
+                        {g.meals.map((m) => (
+                            <PickRow
+                                key={m._id}
+                                title={m.name}
+                                detail={mealDetail(m)}
+                                icon="fa-solid fa-plus"
+                                disabled={busy}
+                                onClick={() => onMeal(m)}
+                            />
+                        ))}
+                    </ul>
+                </section>
+            ))}
+
+            {!q && <section className="flex flex-col gap-2">
                 <p className={LABEL}>
-                    {q ? 'Saved meals' : `Saved ${CATEGORY[slot].label.toLowerCase()} meals`}
+                    {`Saved ${CATEGORY[slot].label.toLowerCase()} meals`}
                 </p>
                 {shownMeals.length === 0 ? (
                     <p className="rounded-xl bg-neutral-50 px-3 py-3 text-center text-sm text-neutral-500">
                         {meals.length === 0
                             ? 'No saved meals yet — add some in the Library.'
-                            : q
-                              ? 'No meals found.'
-                              : `None tagged ${CATEGORY[slot].label.toLowerCase()} — search to find any meal.`}
+                            : `None tagged ${CATEGORY[slot].label.toLowerCase()} — search to find any meal.`}
                     </p>
                 ) : (
                     <ul className="flex flex-col gap-1.5">
@@ -392,7 +429,7 @@ function ListStep({
                     </ul>
                 )}
                 <Pagination page={current} pageCount={pageCount} onChange={onPage} />
-            </section>
+            </section>}
 
             {!q && (
                 <ul>
