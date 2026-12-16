@@ -60,6 +60,8 @@ export interface GoalProgress {
     recent: { date: string; label: string }[]
     /** Days to the deadline; negative once it's passed. Null without one. */
     daysLeft: number | null
+    /** Days until a goal set for later starts counting. Null once it has started. */
+    startsIn: number | null
     /** Where the numbers come from. */
     source: string
 }
@@ -119,7 +121,8 @@ function targetText(goal: FitnessGoal, groupName?: string): string {
         case 'total': {
             const amount = goal.amount ?? 0
             if (goal.metric === 'runKm') return `Run ${km(amount)} in total`
-            if (goal.metric === 'minutes') return `${amount} minutes of ${scopeWord(goal.scope, groupName).replace(' session', '')} training`
+            if (goal.metric === 'minutes')
+                return `${amount} minutes of ${scopeWord(goal.scope, groupName).replace(' session', '')} training`
             return `${plural(amount, scopeWord(goal.scope, groupName))}`
         }
         case 'restingHr':
@@ -160,11 +163,11 @@ export function periodEnd(period: Exclude<GoalPeriod, 'custom'>, start: string):
     return addDays(addMonths(start, 12), -1)
 }
 
-/** Which time frame a start and deadline make: "custom" when they aren't a whole week, month or year. */
+/** Which time frame a start and deadline make: "custom" when they don't span exactly a week, month or year. */
 export function periodOf(start: string, deadline: string | null | undefined): GoalPeriod {
     if (!deadline) return 'custom'
     for (const p of ['week', 'month', 'year'] as const) {
-        if (periodStart(p, start) === start && periodEnd(p, start) === deadline) return p
+        if (periodEnd(p, start) === deadline) return p
     }
     return 'custom'
 }
@@ -200,7 +203,11 @@ function setsOf(workouts: WorkoutLog[], exercise: string, from: string) {
 }
 
 /** Each day's top entry by a score, newest first, at most five. */
-function recentBest<T extends { date: string }>(items: T[], score: (x: T) => number, label: (x: T) => string) {
+function recentBest<T extends { date: string }>(
+    items: T[],
+    score: (x: T) => number,
+    label: (x: T) => string
+) {
     const byDay = new Map<string, T>()
     for (const x of items) {
         const held = byDay.get(x.date)
@@ -219,24 +226,37 @@ function e1rm(weight: number, reps: number): number {
 function readLift(goal: FitnessGoal, data: GoalData): Reading {
     const W = goal.weightKg ?? 0
     const R = goal.reps ?? 1
-    const sets = setsOf(data.workouts, goal.exercise ?? '', goal.startDate).filter((s) => s.weight > 0)
+    const sets = setsOf(data.workouts, goal.exercise ?? '', goal.startDate).filter(
+        (s) => s.weight > 0
+    )
     const source = 'Workout logs'
     const setText = (s: { weight: number; reps: number }) => `${kgText(s.weight)} × ${s.reps}`
     if (!sets.length)
-        return { pct: 0, best: null, note: `No sets of ${goal.exercise} logged yet.`, hitOn: null, hitNote: null, recent: [], source }
+        return {
+            pct: 0,
+            best: null,
+            note: `No sets of ${goal.exercise} logged yet.`,
+            hitOn: null,
+            hitNote: null,
+            recent: [],
+            source,
+        }
 
     const hit = sets.find((s) => s.weight >= W && s.reps >= R) ?? null
     const target = e1rm(W, R)
     const bestE1 = Math.max(...sets.map((s) => e1rm(s.weight, s.reps)))
     const atReps = sets.filter((s) => s.reps >= R)
-    const heaviestAtReps = atReps.length ? atReps.reduce((a, b) => (b.weight > a.weight ? b : a)) : null
+    const heaviestAtReps = atReps.length
+        ? atReps.reduce((a, b) => (b.weight > a.weight ? b : a))
+        : null
     const bestSet = sets.reduce((a, b) => (e1rm(b.weight, b.reps) > e1rm(a.weight, a.reps) ? b : a))
 
     let note: string
     if (hit) note = `Done — ${setText(hit)}.`
     else if (heaviestAtReps)
         note = `${kgText(W - heaviestAtReps.weight)} to go at ${plural(R, 'rep')} (best ${setText(heaviestAtReps)}).`
-    else note = `Not done ${plural(R, 'rep')} yet; best set ${setText(bestSet)} ≈ ${kgText(Math.round(bestE1))} max, ${kgText(Math.round(target))} needed.`
+    else
+        note = `Not done ${plural(R, 'rep')} yet; best set ${setText(bestSet)} ≈ ${kgText(Math.round(bestE1))} max, ${kgText(Math.round(target))} needed.`
 
     return {
         pct: hit ? 100 : Math.min(99, (bestE1 / target) * 100),
@@ -256,13 +276,23 @@ function readReps(goal: FitnessGoal, data: GoalData): Reading {
     const setText = (s: { weight: number; reps: number }) =>
         s.weight > 0 ? `${plural(s.reps, 'rep')} at ${kgText(s.weight)}` : plural(s.reps, 'rep')
     if (!sets.length)
-        return { pct: 0, best: null, note: `No sets of ${goal.exercise} logged yet.`, hitOn: null, hitNote: null, recent: [], source }
+        return {
+            pct: 0,
+            best: null,
+            note: `No sets of ${goal.exercise} logged yet.`,
+            hitOn: null,
+            hitNote: null,
+            recent: [],
+            source,
+        }
     const hit = sets.find((s) => s.reps >= R) ?? null
     const best = sets.reduce((a, b) => (b.reps > a.reps ? b : a))
     return {
         pct: Math.min(100, (best.reps / R) * 100),
         best: plural(best.reps, 'rep'),
-        note: hit ? `Done — ${setText(hit)}.` : `${plural(R - best.reps, 'more rep')} than your best set of ${best.reps}.`,
+        note: hit
+            ? `Done — ${setText(hit)}.`
+            : `${plural(R - best.reps, 'more rep')} than your best set of ${best.reps}.`,
         hitOn: hit?.date ?? null,
         hitNote: hit ? setText(hit) : null,
         recent: recentBest(sets, (s) => s.reps, setText),
@@ -292,7 +322,8 @@ export function fastestStretch(run: GoalRun, metres: number): number | null {
     for (let i = 0; i < Math.min(t.length, d.length); i++) {
         const ti = t[i]
         const di = d[i]
-        if (ti !== null && di !== null && Number.isFinite(ti) && Number.isFinite(di)) pts.push({ t: ti, d: di })
+        if (ti !== null && di !== null && Number.isFinite(ti) && Number.isFinite(di))
+            pts.push({ t: ti, d: di })
     }
     let best: number | null = null
     if (pts.length > 1 && pts[pts.length - 1].d - pts[0].d >= metres) {
@@ -314,10 +345,20 @@ export function fastestStretch(run: GoalRun, metres: number): number | null {
 
 function readRun(goal: FitnessGoal, data: GoalData): Reading {
     const metres = (goal.distanceKm ?? 0) * 1000
-    const runs = data.runs.filter((r) => isRun(r) && r.date >= goal.startDate).sort((a, b) => a.date.localeCompare(b.date))
+    const runs = data.runs
+        .filter((r) => isRun(r) && r.date >= goal.startDate)
+        .sort((a, b) => a.date.localeCompare(b.date))
     const source = 'Garmin runs'
     if (!runs.length)
-        return { pct: 0, best: null, note: 'No runs from your watch yet.', hitOn: null, hitNote: null, recent: [], source }
+        return {
+            pct: 0,
+            best: null,
+            note: 'No runs from your watch yet.',
+            hitOn: null,
+            hitNote: null,
+            recent: [],
+            source,
+        }
     const longest = runs.reduce((a, b) => ((b.distanceM ?? 0) > (a.distanceM ?? 0) ? b : a))
     const longestKm = (longest.distanceM ?? 0) / 1000
     const distLabel = (r: GoalRun) => km((r.distanceM ?? 0) / 1000)
@@ -327,7 +368,9 @@ function readRun(goal: FitnessGoal, data: GoalData): Reading {
         return {
             pct: Math.min(100, ((longest.distanceM ?? 0) / metres) * 100),
             best: km(longestKm),
-            note: hit ? `Done — ${distLabel(hit)}.` : `${km(goal.distanceKm! - longestKm)} longer than your longest run.`,
+            note: hit
+                ? `Done — ${distLabel(hit)}.`
+                : `${km(goal.distanceKm! - longestKm)} longer than your longest run.`,
             hitOn: hit?.date ?? null,
             hitNote: hit ? distLabel(hit) : null,
             recent: recentBest(runs, (r) => r.distanceM ?? 0, distLabel),
@@ -356,7 +399,9 @@ function readRun(goal: FitnessGoal, data: GoalData): Reading {
     return {
         pct: Math.min(100, (targetS / fastest.secs) * 100),
         best: label(fastest),
-        note: hit ? `Done — ${label(hit)}.` : `${clock(fastest.secs - targetS)} to take off your best (${clock(fastest.secs)}).`,
+        note: hit
+            ? `Done — ${label(hit)}.`
+            : `${clock(fastest.secs - targetS)} to take off your best (${clock(fastest.secs)}).`,
         hitOn: hit?.date ?? null,
         hitNote: hit ? label(hit) : null,
         recent: recentBest(timed, (x) => -x.secs, label),
@@ -365,23 +410,37 @@ function readRun(goal: FitnessGoal, data: GoalData): Reading {
 }
 
 /** Sessions that count for a scope, one date each, on or after `from`. */
-function sessionsIn(data: GoalData, scope: FitnessGoalScope | undefined, group: string | null | undefined, from: string) {
+function sessionsIn(
+    data: GoalData,
+    scope: FitnessGoalScope | undefined,
+    group: string | null | undefined,
+    from: string
+) {
     const out: { date: string; minutes: number }[] = []
     if (!scope || scope === 'any' || scope === 'strength')
-        for (const w of data.workouts) if (w.date >= from) out.push({ date: w.date, minutes: w.durationMin ?? 0 })
+        for (const w of data.workouts)
+            if (w.date >= from) out.push({ date: w.date, minutes: w.durationMin ?? 0 })
     if (!scope || scope === 'any' || scope === 'conditioning' || scope === 'group')
         for (const c of data.conditioning) {
             if (c.date < from) continue
-            if (scope === 'group' && (!c.session || data.sessionGroup[c.session] !== group)) continue
+            if (scope === 'group' && (!c.session || data.sessionGroup[c.session] !== group))
+                continue
             out.push({ date: c.date, minutes: c.duration ?? 0 })
         }
     return out.sort((a, b) => a.date.localeCompare(b.date))
 }
 
-function readFrequency(goal: FitnessGoal, data: GoalData, today: string, groupName?: string): Reading {
+function readFrequency(
+    goal: FitnessGoal,
+    data: GoalData,
+    today: string,
+    groupName?: string
+): Reading {
     const perWeek = goal.perWeek ?? 1
     const W = goal.weeks ?? 1
-    const sessions = sessionsIn(data, goal.scope, goal.group, goal.startDate).filter((s) => s.date <= today)
+    const sessions = sessionsIn(data, goal.scope, goal.group, goal.startDate).filter(
+        (s) => s.date <= today
+    )
     const thisMonday = mondayOf(today)
     const weeks: { monday: string; count: number; doneOn: string | null }[] = []
     for (let m = mondayOf(goal.startDate); m <= thisMonday; m = addDays(m, 7)) {
@@ -412,7 +471,10 @@ function readFrequency(goal: FitnessGoal, data: GoalData, today: string, groupNa
         recent: weeks
             .slice(-5)
             .reverse()
-            .map((w) => ({ date: w.monday, label: `${w.count} of ${perWeek}${w.count >= perWeek ? ' ✓' : ''}` })),
+            .map((w) => ({
+                date: w.monday,
+                label: `${w.count} of ${perWeek}${w.count >= perWeek ? ' ✓' : ''}`,
+            })),
         source: 'Workout and conditioning logs',
     }
 }
@@ -430,9 +492,17 @@ function readTotal(goal: FitnessGoal, data: GoalData, today: string): Reading {
         unit = (n) => km(n)
         source = 'Garmin runs'
     } else {
-        const sessions = sessionsIn(data, goal.scope, goal.group, goal.startDate).filter((s) => s.date <= end)
-        items = sessions.map((s) => ({ date: s.date, value: goal.metric === 'minutes' ? s.minutes : 1 }))
-        unit = goal.metric === 'minutes' ? (n) => `${Math.round(n)} min` : (n) => plural(Math.round(n), 'session')
+        const sessions = sessionsIn(data, goal.scope, goal.group, goal.startDate).filter(
+            (s) => s.date <= end
+        )
+        items = sessions.map((s) => ({
+            date: s.date,
+            value: goal.metric === 'minutes' ? s.minutes : 1,
+        }))
+        unit =
+            goal.metric === 'minutes'
+                ? (n) => `${Math.round(n)} min`
+                : (n) => plural(Math.round(n), 'session')
         source = 'Workout and conditioning logs'
     }
     items.sort((a, b) => a.date.localeCompare(b.date))
@@ -450,7 +520,12 @@ function readTotal(goal: FitnessGoal, data: GoalData, today: string): Reading {
         const gone = Math.min(span, dayNumber(today) - dayNumber(goal.startDate) + 1)
         const due = (amount * gone) / span
         const gap = sum - due
-        note += Math.abs(gap) < amount * 0.03 ? ' Right on pace.' : gap > 0 ? ` ${unit(gap)} ahead of pace.` : ` ${unit(-gap)} behind pace.`
+        note +=
+            Math.abs(gap) < amount * 0.03
+                ? ' Right on pace.'
+                : gap > 0
+                  ? ` ${unit(gap)} ahead of pace.`
+                  : ` ${unit(-gap)} behind pace.`
     }
     const byDay = new Map<string, number>()
     for (const x of items) byDay.set(x.date, (byDay.get(x.date) ?? 0) + x.value)
@@ -473,7 +548,9 @@ const HR_MIN_DAYS = 4
 
 function readRestingHr(goal: FitnessGoal, data: GoalData): Reading {
     const target = goal.bpm ?? 60
-    const days = data.restingHr.filter((d) => d.date >= addDays(goal.startDate, -6)).sort((a, b) => a.date.localeCompare(b.date))
+    const days = data.restingHr
+        .filter((d) => d.date >= addDays(goal.startDate, -6))
+        .sort((a, b) => a.date.localeCompare(b.date))
     const source = 'Watch resting heart rate'
     const avgs: { date: string; bpm: number }[] = []
     for (const d of days) {
@@ -483,14 +560,24 @@ function readRestingHr(goal: FitnessGoal, data: GoalData): Reading {
         avgs.push({ date: d.date, bpm: week.reduce((s, x) => s + x.bpm, 0) / week.length })
     }
     if (!avgs.length)
-        return { pct: 0, best: null, note: 'Needs a few days of resting heart rate from your watch.', hitOn: null, hitNote: null, recent: [], source }
+        return {
+            pct: 0,
+            best: null,
+            note: 'Needs a few days of resting heart rate from your watch.',
+            hitOn: null,
+            hitNote: null,
+            recent: [],
+            source,
+        }
     const hit = avgs.find((a) => a.bpm <= target + 0.5) ?? null
     const latest = avgs[avgs.length - 1]
     const bpm = (n: number) => `${Math.round(n)} bpm`
     return {
         pct: Math.min(100, (target / latest.bpm) * 100),
         best: bpm(latest.bpm),
-        note: hit ? `Done — 7-day average ${bpm(hit.bpm)}.` : `7-day average ${bpm(latest.bpm)} — ${Math.round(latest.bpm - target)} to drop.`,
+        note: hit
+            ? `Done — 7-day average ${bpm(hit.bpm)}.`
+            : `7-day average ${bpm(latest.bpm)} — ${Math.round(latest.bpm - target)} to drop.`,
         hitOn: hit?.date ?? null,
         hitNote: hit ? `7-day average ${bpm(hit.bpm)}` : null,
         recent: avgs
@@ -505,7 +592,12 @@ function readRestingHr(goal: FitnessGoal, data: GoalData): Reading {
 // ─── The answer ──────────────────────────────────────────────────────────────
 
 /** How a goal stands today, from the logs. */
-export function goalProgress(goal: FitnessGoal, data: GoalData, today: string, groupName?: string): GoalProgress {
+export function goalProgress(
+    goal: FitnessGoal,
+    data: GoalData,
+    today: string,
+    groupName?: string
+): GoalProgress {
     const reading =
         goal.kind === 'lift'
             ? readLift(goal, data)
@@ -544,8 +636,15 @@ export function goalProgress(goal: FitnessGoal, data: GoalData, today: string, g
         hitNote: goal.achievedAt ? (goal.achievedNote ?? reading.hitNote) : reading.hitNote,
         target: targetText(goal, groupName),
         daysLeft,
+        startsIn: notStarted ? dayNumber(goal.startDate) - dayNumber(today) : null,
     }
 }
 
 /** Status order on the page: closest to done first. */
-export const STATUS_ORDER: Record<GoalStatus, number> = { close: 0, going: 1, none: 2, missed: 3, hit: 4 }
+export const STATUS_ORDER: Record<GoalStatus, number> = {
+    close: 0,
+    going: 1,
+    none: 2,
+    missed: 3,
+    hit: 4,
+}

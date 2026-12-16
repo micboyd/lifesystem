@@ -1,11 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AreaRow, Bar, BarButton, FigureStrip, NextAction, NextBlock, PageHero, SectionTitle, Tag, type Figure } from '../Blok'
+import {
+    AreaRow,
+    Bar,
+    BarButton,
+    FigureStrip,
+    NextAction,
+    NextBlock,
+    PageHero,
+    SectionTitle,
+    Tag,
+    type Figure,
+} from '../Blok'
 import EmptyState from '../EmptyState'
 import Spinner from '../Spinner'
 import GoalDrawer from './GoalDrawer'
 import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
 import { findGroup, useConditioningGroups } from '../../lib/conditioningGroups'
-import { goalProgress, goalTitle, STATUS_ORDER, type GoalData, type GoalProgress, type GoalStatus } from '../../lib/fitnessGoals'
+import {
+    goalProgress,
+    goalTitle,
+    STATUS_ORDER,
+    type GoalData,
+    type GoalProgress,
+    type GoalStatus,
+} from '../../lib/fitnessGoals'
 import { listFitnessGoals, updateFitnessGoal } from '../../services/fitnessGoals'
 import { listLogs as listWorkoutLogs } from '../../services/workoutLogs'
 import { listLogs as listConditioningLogs } from '../../services/conditioningLogs'
@@ -90,8 +108,13 @@ export default function FitnessGoals() {
     const views = useMemo((): GoalView[] => {
         if (!goals || !data) return []
         return goals.map((goal) => {
-            const groupName = goal.scope === 'group' ? findGroup(groups, goal.group)?.name : undefined
-            return { goal, title: goalTitle(goal, groupName), progress: goalProgress(goal, data, today, groupName) }
+            const groupName =
+                goal.scope === 'group' ? findGroup(groups, goal.group)?.name : undefined
+            return {
+                goal,
+                title: goalTitle(goal, groupName),
+                progress: goalProgress(goal, data, today, groupName),
+            }
         })
     }, [goals, data, groups, today])
 
@@ -102,15 +125,24 @@ export default function FitnessGoals() {
             const { goal, progress } = v
             if (goal.achievedAt || !progress.logHitOn || stamping.current.has(goal._id)) continue
             stamping.current.add(goal._id)
-            updateFitnessGoal(goal._id, { achievedAt: progress.logHitOn, achievedNote: progress.hitNote ?? undefined })
-                .then((saved) => setGoals((prev) => prev?.map((g) => (g._id === saved._id ? saved : g)) ?? prev))
+            updateFitnessGoal(goal._id, {
+                achievedAt: progress.logHitOn,
+                achievedNote: progress.hitNote ?? undefined,
+            })
+                .then((saved) =>
+                    setGoals((prev) => prev?.map((g) => (g._id === saved._id ? saved : g)) ?? prev)
+                )
                 .catch(() => stamping.current.delete(goal._id))
         }
     }, [views])
 
     const open = views.filter((v) => v.progress.status !== 'hit')
     const hit = views.filter((v) => v.progress.status === 'hit')
-    open.sort((a, b) => STATUS_ORDER[a.progress.status] - STATUS_ORDER[b.progress.status] || b.progress.pct - a.progress.pct)
+    open.sort(
+        (a, b) =>
+            STATUS_ORDER[a.progress.status] - STATUS_ORDER[b.progress.status] ||
+            b.progress.pct - a.progress.pct
+    )
     hit.sort((a, b) => (b.progress.hitOn ?? '').localeCompare(a.progress.hitOn ?? ''))
 
     const justHit = hit.find((v) => (v.progress.hitOn ?? '') >= addDays(today, -JUST_HIT_DAYS))
@@ -119,12 +151,14 @@ export default function FitnessGoals() {
         .filter((v) => v.progress.daysLeft !== null && v.progress.daysLeft >= 0)
         .sort((a, b) => a.progress.daysLeft! - b.progress.daysLeft!)[0]
 
-    const selected = drawer?.id ? views.find((v) => v.goal._id === drawer.id) ?? null : null
+    const selected = drawer?.id ? (views.find((v) => v.goal._id === drawer.id) ?? null) : null
 
     function saved(goal: FitnessGoal) {
         setGoals((prev) => {
             const list = prev ?? []
-            return list.some((g) => g._id === goal._id) ? list.map((g) => (g._id === goal._id ? goal : g)) : [...list, goal]
+            return list.some((g) => g._id === goal._id)
+                ? list.map((g) => (g._id === goal._id ? goal : g))
+                : [...list, goal]
         })
         setDrawer({ id: goal._id, editing: false })
     }
@@ -141,13 +175,20 @@ export default function FitnessGoals() {
     )
 
     const figures: Figure[] = [
-        { label: 'In progress', value: String(open.filter((v) => v.progress.status !== 'missed').length) },
+        {
+            label: 'In progress',
+            value: String(open.filter((v) => v.progress.status !== 'missed').length),
+        },
         { label: 'Close', value: String(close.length), note: `${90}% of the way or more` },
         { label: 'Hit', value: String(hit.length) },
         {
             label: 'Next deadline',
             value: nextDeadline ? `${nextDeadline.progress.daysLeft}` : '—',
-            unit: nextDeadline ? (nextDeadline.progress.daysLeft === 1 ? 'day' : 'days') : undefined,
+            unit: nextDeadline
+                ? nextDeadline.progress.daysLeft === 1
+                    ? 'day'
+                    : 'days'
+                : undefined,
             note: nextDeadline?.title,
         },
     ]
@@ -176,7 +217,15 @@ export default function FitnessGoals() {
                             meta={formatDateShort(justHit.progress.hitOn!)}
                             title={justHit.title}
                             body={justHit.progress.hitNote ?? undefined}
-                            actions={<NextAction onClick={() => setDrawer({ id: justHit.goal._id, editing: false })}>See goal</NextAction>}
+                            actions={
+                                <NextAction
+                                    onClick={() =>
+                                        setDrawer({ id: justHit.goal._id, editing: false })
+                                    }
+                                >
+                                    See goal
+                                </NextAction>
+                            }
                         />
                     ) : close[0] ? (
                         <NextBlock
@@ -184,7 +233,15 @@ export default function FitnessGoals() {
                             meta={`${close[0].progress.pct}%`}
                             title={close[0].title}
                             body={close[0].progress.note}
-                            actions={<NextAction onClick={() => setDrawer({ id: close[0].goal._id, editing: false })}>See goal</NextAction>}
+                            actions={
+                                <NextAction
+                                    onClick={() =>
+                                        setDrawer({ id: close[0].goal._id, editing: false })
+                                    }
+                                >
+                                    See goal
+                                </NextAction>
+                            }
                         />
                     ) : null}
 
@@ -197,7 +254,11 @@ export default function FitnessGoals() {
                             </SectionTitle>
                             <div className="flex flex-col gap-1.5">
                                 {open.map((v) => (
-                                    <GoalRow key={v.goal._id} view={v} onOpen={() => setDrawer({ id: v.goal._id, editing: false })} />
+                                    <GoalRow
+                                        key={v.goal._id}
+                                        view={v}
+                                        onOpen={() => setDrawer({ id: v.goal._id, editing: false })}
+                                    />
                                 ))}
                             </div>
                         </section>
@@ -210,7 +271,11 @@ export default function FitnessGoals() {
                             </SectionTitle>
                             <div className="flex flex-col gap-1.5">
                                 {hit.map((v) => (
-                                    <GoalRow key={v.goal._id} view={v} onOpen={() => setDrawer({ id: v.goal._id, editing: false })} />
+                                    <GoalRow
+                                        key={v.goal._id}
+                                        view={v}
+                                        onOpen={() => setDrawer({ id: v.goal._id, editing: false })}
+                                    />
                                 ))}
                             </div>
                         </section>
@@ -225,7 +290,9 @@ export default function FitnessGoals() {
                 workouts={data?.workouts ?? []}
                 groups={groups}
                 onEdit={() => setDrawer((d) => (d ? { ...d, editing: true } : d))}
-                onCancelEdit={() => (drawer?.id ? setDrawer({ id: drawer.id, editing: false }) : setDrawer(null))}
+                onCancelEdit={() =>
+                    drawer?.id ? setDrawer({ id: drawer.id, editing: false }) : setDrawer(null)
+                }
                 onClose={() => setDrawer(null)}
                 onSaved={saved}
                 onDeleted={removed}
@@ -236,10 +303,22 @@ export default function FitnessGoals() {
 
 /** The tag on the right of a row: what state it's in, or how long is left. */
 export function statusTag(p: GoalProgress) {
-    if (p.status === 'hit') return <Tag tone="done">Hit {p.hitOn ? formatDateShort(p.hitOn) : ''}</Tag>
+    if (p.status === 'hit')
+        return <Tag tone="done">Hit {p.hitOn ? formatDateShort(p.hitOn) : ''}</Tag>
     if (p.status === 'missed') return <Tag tone="bad">Deadline passed</Tag>
+    if (p.startsIn !== null)
+        return (
+            <Tag tone="grey">
+                {p.startsIn === 1 ? 'Starts tomorrow' : `Starts in ${p.startsIn} days`}
+            </Tag>
+        )
     if (p.status === 'close') return <Tag tone="good">Close</Tag>
-    if (p.daysLeft !== null) return <Tag tone={p.daysLeft <= 7 ? 'warn' : 'grey'}>{p.daysLeft === 0 ? 'Due today' : `${p.daysLeft} days left`}</Tag>
+    if (p.daysLeft !== null)
+        return (
+            <Tag tone={p.daysLeft <= 7 ? 'warn' : 'grey'}>
+                {p.daysLeft === 0 ? 'Due today' : `${p.daysLeft} days left`}
+            </Tag>
+        )
     return null
 }
 
@@ -254,10 +333,19 @@ function GoalRow({ view, onOpen }: { view: GoalView; onOpen: () => void }) {
                         {p.status === 'hit' ? (p.hitNote ?? p.note) : p.note}
                     </span>
                 </span>
-                {p.status !== 'hit' && <Bar pct={p.pct} color={STATUS_COLOR[p.status]} track="bg-white" className="max-w-md" />}
+                {p.status !== 'hit' && (
+                    <Bar
+                        pct={p.pct}
+                        color={STATUS_COLOR[p.status]}
+                        track="bg-white"
+                        className="max-w-md"
+                    />
+                )}
             </span>
             <span className="flex flex-col items-end gap-1.5">
-                {p.status !== 'hit' && <span className="text-[20px] leading-none tracking-[-0.02em]">{p.pct}%</span>}
+                {p.status !== 'hit' && (
+                    <span className="text-[20px] leading-none tracking-[-0.02em]">{p.pct}%</span>
+                )}
                 {statusTag(p)}
             </span>
         </AreaRow>

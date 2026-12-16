@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clock, fastestStretch, goalProgress, mondayOf, type GoalData, type GoalRun } from './fitnessGoals'
+import { clock, fastestStretch, goalProgress, mondayOf, periodEnd, periodOf, periodStart, type GoalData, type GoalRun } from './fitnessGoals'
 import type { ConditioningLog, FitnessGoal, LoggedSet, WorkoutLog } from '../types'
 
 const TODAY = '2026-12-13' // a Sunday
@@ -176,5 +176,35 @@ describe('mondayOf', () => {
     it('goes back to the Monday', () => {
         expect(mondayOf('2026-12-13')).toBe('2026-12-07')
         expect(mondayOf('2026-12-07')).toBe('2026-12-07')
+    })
+})
+
+describe('time frames', () => {
+    it('ends a week, month and year on the right day', () => {
+        expect(periodEnd('week', '2027-01-04')).toBe('2027-01-10')
+        expect(periodEnd('month', '2027-02-01')).toBe('2027-02-28')
+        expect(periodEnd('year', '2027-01-01')).toBe('2027-12-31')
+        expect(periodEnd('year', '2027-03-15')).toBe('2028-03-14')
+    })
+    it('reads the time frame back from the dates', () => {
+        expect(periodOf('2027-01-01', '2027-12-31')).toBe('year')
+        expect(periodOf('2027-01-01', '2027-01-31')).toBe('month')
+        expect(periodOf('2027-01-04', '2027-01-10')).toBe('week')
+        expect(periodOf('2027-01-01', null)).toBe('custom')
+        expect(periodOf('2027-01-01', '2027-05-01')).toBe('custom')
+    })
+    it('snaps to the start of a week, month and year', () => {
+        expect(periodStart('week', '2026-12-17')).toBe('2026-12-14')
+        expect(periodStart('month', '2026-12-17')).toBe('2026-12-01')
+        expect(periodStart('year', '2026-12-17')).toBe('2026-01-01')
+    })
+})
+
+describe('a goal that starts later', () => {
+    it('says when it starts instead of judging it', () => {
+        const data = { workouts: [], conditioning: [], runs: [], restingHr: [] } as unknown as GoalData
+        const p = goalProgress(goal({ kind: 'total', metric: 'sessions', amount: 200, startDate: '2027-01-01', deadline: '2027-12-31' }), data, TODAY)
+        expect(p.note).toBe('Starts 1 Jan 2027.')
+        expect(p.status).toBe('none')
     })
 })

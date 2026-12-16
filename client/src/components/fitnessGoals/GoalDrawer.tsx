@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import Drawer from '../Drawer'
 import Button from '../Button'
 import Input from '../Input'
@@ -6,27 +6,110 @@ import Select from '../Select'
 import Textarea from '../Textarea'
 import DatePicker from '../DatePicker'
 import ConfirmModal from '../ConfirmModal'
-import { Bar, FigureStrip, Tag } from '../Blok'
+import { Bar, FigureStrip, Segmented, Tag } from '../Blok'
 import { FIELD_LABEL, FIELD_HINT } from '../fieldStyles'
-import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
+import { addDays, addMonths, formatDateShort, todayKey } from '../../lib/calendar'
 import { trackedExercises } from '../../lib/exerciseProgress'
-import { clock, goalTitle } from '../../lib/fitnessGoals'
-import { createFitnessGoal, deleteFitnessGoal, updateFitnessGoal, type FitnessGoalInput } from '../../services/fitnessGoals'
+import {
+    clock,
+    goalTitle,
+    periodEnd,
+    periodOf,
+    periodStart,
+    type GoalPeriod,
+} from '../../lib/fitnessGoals'
+import {
+    createFitnessGoal,
+    deleteFitnessGoal,
+    updateFitnessGoal,
+    type FitnessGoalInput,
+} from '../../services/fitnessGoals'
 import { STATUS_COLOR, statusTag, type GoalView } from './FitnessGoals'
-import type { ConditioningGroup, FitnessGoal, FitnessGoalKind, FitnessGoalMetric, FitnessGoalScope, WorkoutLog } from '../../types'
+import type {
+    ConditioningGroup,
+    FitnessGoal,
+    FitnessGoalKind,
+    FitnessGoalMetric,
+    FitnessGoalScope,
+    WorkoutLog,
+} from '../../types'
+
+const PERIOD_OPTIONS: { value: GoalPeriod; label: string }[] = [
+    { value: 'week', label: 'Week' },
+    { value: 'month', label: 'Month' },
+    { value: 'year', label: 'Year' },
+    { value: 'custom', label: 'Any dates' },
+]
+
+const MONTH_NAMES = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+]
+
+/** The two quick starts for a time frame: this one and the next. */
+function quickStarts(period: Exclude<GoalPeriod, 'custom'>): { value: string; label: string }[] {
+    const now = periodStart(period, todayKey())
+    const next = period === 'week' ? addDays(now, 7) : addMonths(now, period === 'month' ? 1 : 12)
+    const label = (start: string, i: number) =>
+        period === 'week'
+            ? i === 0
+                ? 'This week'
+                : 'Next week'
+            : period === 'month'
+              ? MONTH_NAMES[Number(start.slice(5, 7)) - 1]
+              : start.slice(0, 4)
+    return [now, next].map((v, i) => ({ value: v, label: label(v, i) }))
+}
 
 const KIND_OPTIONS: { value: FitnessGoalKind; label: string; hint: string }[] = [
-    { value: 'lift', label: 'Lift a weight', hint: 'A weight for a number of reps on one exercise. Read from your workout logs.' },
-    { value: 'reps', label: 'Reps in one set', hint: 'e.g. 10 pull-ups in a row. Read from your workout logs.' },
-    { value: 'run', label: 'Run a distance', hint: 'A distance, and a time to beat if you want one. Read from your Garmin runs — the fastest stretch of a longer run counts.' },
-    { value: 'frequency', label: 'Sessions a week', hint: 'Train so many times a week, so many weeks in a row (Monday to Sunday).' },
-    { value: 'total', label: 'Running total', hint: 'Sessions, minutes or running km added up from the start date — best with a deadline.' },
-    { value: 'restingHr', label: 'Resting heart rate', hint: 'A 7-day average resting heart rate from your watch at or under a figure.' },
+    {
+        value: 'lift',
+        label: 'Lift a weight',
+        hint: 'A weight for a number of reps on one exercise. Read from your workout logs.',
+    },
+    {
+        value: 'reps',
+        label: 'Reps in one set',
+        hint: 'e.g. 10 pull-ups in a row. Read from your workout logs.',
+    },
+    {
+        value: 'run',
+        label: 'Run a distance',
+        hint: 'A distance, and a time to beat if you want one. Read from your Garmin runs — the fastest stretch of a longer run counts.',
+    },
+    {
+        value: 'frequency',
+        label: 'Sessions a week',
+        hint: 'Train so many times a week, so many weeks in a row (Monday to Sunday).',
+    },
+    {
+        value: 'total',
+        label: 'Running total',
+        hint: 'Sessions, minutes or running km added up from the start date — best with a deadline.',
+    },
+    {
+        value: 'restingHr',
+        label: 'Resting heart rate',
+        hint: 'A 7-day average resting heart rate from your watch at or under a figure.',
+    },
 ]
 
 /** "25", "25:30", "1:05:00" → minutes. Null when it doesn't read. */
 export function parseTime(raw: string): number | null {
-    const parts = raw.trim().split(':').map((p) => p.trim())
+    const parts = raw
+        .trim()
+        .split(':')
+        .map((p) => p.trim())
     if (!parts[0] || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null
     const n = parts.map(Number)
     if (n.length === 1) return n[0]
@@ -66,7 +149,8 @@ function draftOf(goal: FitnessGoal | null): Draft {
         time: goal?.timeMin ? clock(goal.timeMin * 60) : '',
         perWeek: s(goal?.perWeek),
         weeks: s(goal?.weeks),
-        scope: goal?.scope === 'group' && goal.group ? `group:${goal.group}` : (goal?.scope ?? 'any'),
+        scope:
+            goal?.scope === 'group' && goal.group ? `group:${goal.group}` : (goal?.scope ?? 'any'),
         metric: goal?.metric ?? 'sessions',
         amount: s(goal?.amount),
         bpm: s(goal?.bpm),
@@ -83,7 +167,9 @@ function toInput(d: Draft): FitnessGoalInput | string {
         const n = num(raw)
         return n !== undefined && Number.isFinite(n) && n > 0 ? n : undefined
     }
-    const [scope, group] = d.scope.startsWith('group:') ? (['group', d.scope.slice(6)] as const) : ([d.scope as FitnessGoalScope, null] as const)
+    const [scope, group] = d.scope.startsWith('group:')
+        ? (['group', d.scope.slice(6)] as const)
+        : ([d.scope as FitnessGoalScope, null] as const)
     const out: FitnessGoalInput = {
         kind: d.kind,
         name: d.name.trim(),
@@ -95,7 +181,12 @@ function toInput(d: Draft): FitnessGoalInput | string {
         case 'lift':
             if (!d.exercise.trim()) return 'Pick an exercise.'
             if (!pos(d.weightKg) || !pos(d.reps)) return 'Give a weight and a rep count.'
-            return { ...out, exercise: d.exercise.trim(), weightKg: pos(d.weightKg), reps: Math.round(pos(d.reps)!) }
+            return {
+                ...out,
+                exercise: d.exercise.trim(),
+                weightKg: pos(d.weightKg),
+                reps: Math.round(pos(d.reps)!),
+            }
         case 'reps':
             if (!d.exercise.trim()) return 'Pick an exercise.'
             if (!pos(d.reps)) return 'Give a rep count.'
@@ -108,10 +199,22 @@ function toInput(d: Draft): FitnessGoalInput | string {
         }
         case 'frequency':
             if (!pos(d.perWeek) || !pos(d.weeks)) return 'Give sessions a week and weeks in a row.'
-            return { ...out, perWeek: Math.round(pos(d.perWeek)!), weeks: Math.round(pos(d.weeks)!), scope, group }
+            return {
+                ...out,
+                perWeek: Math.round(pos(d.perWeek)!),
+                weeks: Math.round(pos(d.weeks)!),
+                scope,
+                group,
+            }
         case 'total':
             if (!pos(d.amount)) return 'Give an amount.'
-            return { ...out, metric: d.metric, amount: pos(d.amount), scope: d.metric === 'runKm' ? 'any' : scope, group: d.metric === 'runKm' ? null : group }
+            return {
+                ...out,
+                metric: d.metric,
+                amount: pos(d.amount),
+                scope: d.metric === 'runKm' ? 'any' : scope,
+                group: d.metric === 'runKm' ? null : group,
+            }
         case 'restingHr':
             if (!pos(d.bpm)) return 'Give a heart rate.'
             return { ...out, bpm: Math.round(pos(d.bpm)!) }
@@ -146,12 +249,39 @@ export default function GoalDrawer({
     return (
         <Drawer open={open} onClose={onClose} size="lg" eyebrow="Fitness goal" title={title}>
             {open && editing ? (
-                <GoalForm key={view?.goal._id ?? 'new'} goal={view?.goal ?? null} workouts={workouts} groups={groups} onCancel={onCancelEdit} onSaved={onSaved} />
+                <GoalForm
+                    key={view?.goal._id ?? 'new'}
+                    goal={view?.goal ?? null}
+                    workouts={workouts}
+                    groups={groups}
+                    onCancel={onCancelEdit}
+                    onSaved={onSaved}
+                />
             ) : open && view ? (
                 <GoalDetail view={view} onEdit={onEdit} onSaved={onSaved} onDeleted={onDeleted} />
             ) : null}
         </Drawer>
     )
+}
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="grid grid-cols-[120px_1fr] gap-3 py-2.5">
+            <dt className="text-neutral-600">{label}</dt>
+            <dd className="min-w-0">{children}</dd>
+        </div>
+    )
+}
+
+/** "2027", "March 2027", "Week of 4 Jan 2027", "1 Jan 2027 to 5 Mar 2027", "From 1 Jan 2027". */
+function windowText(start: string, deadline: string | null | undefined): string {
+    if (!deadline) return `From ${formatDateShort(start)}`
+    const p = periodOf(start, deadline)
+    if (p === 'year' && start.endsWith('-01-01')) return start.slice(0, 4)
+    if (p === 'month' && start.endsWith('-01'))
+        return `${MONTH_NAMES[Number(start.slice(5, 7)) - 1]} ${start.slice(0, 4)}`
+    if (p === 'week') return `Week of ${formatDateShort(start)}`
+    return `${formatDateShort(start)} to ${formatDateShort(deadline)}`
 }
 
 function GoalDetail({
@@ -172,43 +302,72 @@ function GoalDetail({
     async function setHit(hit: boolean) {
         setBusy(true)
         try {
-            onSaved(await updateFitnessGoal(goal._id, hit ? { achievedAt: todayKey(), achievedNote: 'Marked by hand' } : { achievedAt: null, achievedNote: '' }))
+            onSaved(
+                await updateFitnessGoal(
+                    goal._id,
+                    hit
+                        ? { achievedAt: todayKey(), achievedNote: 'Marked by hand' }
+                        : { achievedAt: null, achievedNote: '' }
+                )
+            )
         } finally {
             setBusy(false)
         }
     }
 
+    const notStarted = p.startsIn !== null
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-center gap-2">
-                {statusTag(p)}
-                {p.status === 'hit' && p.hitNote && <span className="text-[13px] text-neutral-600">{p.hitNote}</span>}
-            </div>
-
-            <FigureStrip
-                cols={2}
-                figures={[
-                    { label: 'Best so far', value: p.best ?? '—' },
-                    { label: 'Target', value: <span className="text-[18px] sm:text-[22px]">{p.target}</span> },
-                ]}
-            />
-
-            <div className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between text-[13px]">
-                    <span className="text-neutral-600">Progress</span>
-                    <span className="font-medium">{p.pct}%</span>
+            {(statusTag(p) || (p.status === 'hit' && p.hitNote)) && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {statusTag(p)}
+                    {p.status === 'hit' && p.hitNote && (
+                        <span className="text-[13px] text-neutral-600">{p.hitNote}</span>
+                    )}
                 </div>
-                <Bar pct={p.pct} color={STATUS_COLOR[p.status]} />
-                <p className="text-[14px]">{p.note}</p>
-            </div>
+            )}
 
-            {p.recent.length > 0 && (
+            {notStarted ? (
+                <div className="bg-[#f4f4f4] px-4 py-3.5">
+                    <p className="font-medium">Starts {formatDateShort(goal.startDate)}</p>
+                    <p className="mt-0.5 text-[14px] text-neutral-600">
+                        Nothing to count yet — logs from that day on count towards it.
+                    </p>
+                </div>
+            ) : (
+                <div className="flex flex-col gap-3">
+                    <FigureStrip
+                        cols={2}
+                        figures={[
+                            { label: 'Best so far', value: p.best ?? '—' },
+                            { label: 'Progress', value: `${p.pct}%` },
+                        ]}
+                    />
+                    <Bar pct={p.pct} color={STATUS_COLOR[p.status]} />
+                    <p className="text-[14px]">{p.note}</p>
+                </div>
+            )}
+
+            {!notStarted && p.recent.length > 0 && (
                 <div className="flex flex-col gap-2">
-                    <p className={FIELD_LABEL}>{goal.kind === 'frequency' ? 'Recent weeks' : goal.kind === 'restingHr' ? 'Weekly average' : 'Recent'}</p>
+                    <p className={FIELD_LABEL}>
+                        {goal.kind === 'frequency'
+                            ? 'Recent weeks'
+                            : goal.kind === 'restingHr'
+                              ? 'Weekly average'
+                              : 'Recent'}
+                    </p>
                     <ul className="flex flex-col divide-y divide-[#ededed] bg-[#f4f4f4] px-3.5">
                         {p.recent.map((r) => (
-                            <li key={r.date} className="flex items-center justify-between gap-3 py-2.5 text-[14px]">
-                                <span className="text-neutral-600">{goal.kind === 'frequency' ? `Week of ${formatDateShort(r.date)}` : formatDateShort(r.date)}</span>
+                            <li
+                                key={r.date}
+                                className="flex items-center justify-between gap-3 py-2.5 text-[14px]"
+                            >
+                                <span className="text-neutral-600">
+                                    {goal.kind === 'frequency'
+                                        ? `Week of ${formatDateShort(r.date)}`
+                                        : formatDateShort(r.date)}
+                                </span>
                                 <span className="font-medium">{r.label}</span>
                             </li>
                         ))}
@@ -216,27 +375,14 @@ function GoalDetail({
                 </div>
             )}
 
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[14px]">
-                <div>
-                    <dt className="text-[12px] text-neutral-600">Counting from</dt>
-                    <dd>{formatDateShort(goal.startDate)}</dd>
-                </div>
-                <div>
-                    <dt className="text-[12px] text-neutral-600">Deadline</dt>
-                    <dd>
-                        {goal.deadline ? formatDateShort(goal.deadline) : 'None'}
-                        {p.daysLeft !== null && p.daysLeft >= 0 && p.status !== 'hit' && <span className="text-neutral-600"> · {p.daysLeft} days</span>}
-                    </dd>
-                </div>
-                <div className="col-span-2">
-                    <dt className="text-[12px] text-neutral-600">Checked against</dt>
-                    <dd>{p.source}</dd>
-                </div>
+            <dl className="flex flex-col divide-y divide-[#ededed] border-y border-[#ededed] text-[14px]">
+                {goal.name?.trim() && <DetailRow label="Target">{p.target}</DetailRow>}
+                <DetailRow label="When">{windowText(goal.startDate, goal.deadline)}</DetailRow>
+                <DetailRow label="Checked against">{p.source}</DetailRow>
                 {goal.notes && (
-                    <div className="col-span-2">
-                        <dt className="text-[12px] text-neutral-600">Notes</dt>
-                        <dd className="whitespace-pre-wrap">{goal.notes}</dd>
-                    </div>
+                    <DetailRow label="Notes">
+                        <span className="whitespace-pre-wrap">{goal.notes}</span>
+                    </DetailRow>
                 )}
             </dl>
 
@@ -244,19 +390,27 @@ function GoalDetail({
                 <Button variant="primary" onClick={onEdit}>
                     Edit
                 </Button>
-                {p.status !== 'hit' ? (
-                    <Button variant="secondary" disabled={busy} onClick={() => void setHit(true)}>
-                        Mark as hit
-                    </Button>
-                ) : (
-                    // Only a hand-marked hit can be taken back; one the logs show would be stamped straight back.
-                    !p.logHitOn && (
-                        <Button variant="secondary" disabled={busy} onClick={() => void setHit(false)}>
-                            Not hit yet
-                        </Button>
-                    )
-                )}
-                <Button variant="danger" onClick={() => setConfirming(true)}>
+                {p.status !== 'hit'
+                    ? !notStarted && (
+                          <Button
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => void setHit(true)}
+                          >
+                              Mark as hit
+                          </Button>
+                      )
+                    : // Only a hand-marked hit can be taken back; one the logs show would be stamped straight back.
+                      !p.logHitOn && (
+                          <Button
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => void setHit(false)}
+                          >
+                              Not hit yet
+                          </Button>
+                      )}
+                <Button variant="danger" className="ml-auto" onClick={() => setConfirming(true)}>
                     Delete
                 </Button>
             </div>
@@ -291,6 +445,19 @@ function GoalForm({
     onSaved: (goal: FitnessGoal) => void
 }) {
     const [d, setD] = useState<Draft>(() => draftOf(goal))
+    const [period, setPeriod] = useState<GoalPeriod>(() =>
+        goal ? periodOf(goal.startDate, goal.deadline) : 'custom'
+    )
+    /** A week, month or year from `start`: the deadline follows the start. */
+    const setWindow = (p: GoalPeriod, start: string) => {
+        setPeriod(p)
+        setError(null)
+        setD((prev) => ({
+            ...prev,
+            startDate: start,
+            deadline: p === 'custom' ? prev.deadline : periodEnd(p, start),
+        }))
+    }
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -307,7 +474,13 @@ function GoalForm({
     ]
     const kind = KIND_OPTIONS.find((k) => k.value === d.kind)!
     const preview = toInput(d)
-    const autoName = typeof preview === 'string' ? '' : goalTitle({ ...(preview as FitnessGoal), name: '' }, groups.find((g) => `group:${g._id}` === d.scope)?.name)
+    const autoName =
+        typeof preview === 'string'
+            ? ''
+            : goalTitle(
+                  { ...(preview as FitnessGoal), name: '' },
+                  groups.find((g) => `group:${g._id}` === d.scope)?.name
+              )
 
     async function save() {
         const input = toInput(d)
@@ -322,11 +495,20 @@ function GoalForm({
         setSaving(true)
         try {
             // A changed target should be judged afresh, so an old hit stamp goes.
-            const changed = goal && JSON.stringify(draftOf(goal)) !== JSON.stringify({ ...d, name: goal.name ?? '', notes: goal.notes ?? '', deadline: goal.deadline ?? null })
+            const changed =
+                goal &&
+                JSON.stringify(draftOf(goal)) !==
+                    JSON.stringify({
+                        ...d,
+                        name: goal.name ?? '',
+                        notes: goal.notes ?? '',
+                        deadline: goal.deadline ?? null,
+                    })
             const body = goal && changed ? { ...input, achievedAt: null, achievedNote: '' } : input
             onSaved(goal ? await updateFitnessGoal(goal._id, body) : await createFitnessGoal(body))
         } catch (err) {
-            const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message
+            const msg = (err as { response?: { data?: { message?: string } } }).response?.data
+                ?.message
             setError(msg ?? 'Could not save the goal.')
         } finally {
             setSaving(false)
@@ -366,27 +548,77 @@ function GoalForm({
                     </datalist>
                     <div className="grid grid-cols-2 gap-3">
                         {d.kind === 'lift' && (
-                            <Input label="Weight (kg)" type="number" inputMode="decimal" min={0} step="0.5" value={d.weightKg} onChange={(e) => set('weightKg', e.target.value)} />
+                            <Input
+                                label="Weight (kg)"
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                step="0.5"
+                                value={d.weightKg}
+                                onChange={(e) => set('weightKg', e.target.value)}
+                            />
                         )}
-                        <Input label={d.kind === 'lift' ? 'Reps' : 'Reps in one set'} type="number" inputMode="numeric" min={1} value={d.reps} onChange={(e) => set('reps', e.target.value)} />
+                        <Input
+                            label={d.kind === 'lift' ? 'Reps' : 'Reps in one set'}
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            value={d.reps}
+                            onChange={(e) => set('reps', e.target.value)}
+                        />
                     </div>
                 </>
             )}
 
             {d.kind === 'run' && (
                 <div className="grid grid-cols-2 gap-3">
-                    <Input label="Distance (km)" type="number" inputMode="decimal" min={0} step="0.1" value={d.distanceKm} onChange={(e) => set('distanceKm', e.target.value)} />
-                    <Input label="Time to beat" placeholder="e.g. 25:00" value={d.time} onChange={(e) => set('time', e.target.value)} hint="Optional — mm:ss" />
+                    <Input
+                        label="Distance (km)"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.1"
+                        value={d.distanceKm}
+                        onChange={(e) => set('distanceKm', e.target.value)}
+                    />
+                    <Input
+                        label="Time to beat"
+                        placeholder="e.g. 25:00"
+                        value={d.time}
+                        onChange={(e) => set('time', e.target.value)}
+                        hint="Optional — mm:ss"
+                    />
                 </div>
             )}
 
             {d.kind === 'frequency' && (
                 <>
                     <div className="grid grid-cols-2 gap-3">
-                        <Input label="Sessions a week" type="number" inputMode="numeric" min={1} max={14} value={d.perWeek} onChange={(e) => set('perWeek', e.target.value)} />
-                        <Input label="Weeks in a row" type="number" inputMode="numeric" min={1} max={104} value={d.weeks} onChange={(e) => set('weeks', e.target.value)} />
+                        <Input
+                            label="Sessions a week"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={14}
+                            value={d.perWeek}
+                            onChange={(e) => set('perWeek', e.target.value)}
+                        />
+                        <Input
+                            label="Weeks in a row"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={104}
+                            value={d.weeks}
+                            onChange={(e) => set('weeks', e.target.value)}
+                        />
                     </div>
-                    <Select label="Which sessions count" value={d.scope} onChange={(v) => set('scope', v)} options={scopeOptions} />
+                    <Select
+                        label="Which sessions count"
+                        value={d.scope}
+                        onChange={(v) => set('scope', v)}
+                        options={scopeOptions}
+                    />
                 </>
             )}
 
@@ -403,30 +635,123 @@ function GoalForm({
                                 { value: 'runKm', label: 'Running km' },
                             ]}
                         />
-                        <Input label="Amount" type="number" inputMode="decimal" min={0} value={d.amount} onChange={(e) => set('amount', e.target.value)} />
+                        <Input
+                            label="Amount"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            value={d.amount}
+                            onChange={(e) => set('amount', e.target.value)}
+                        />
                     </div>
-                    {d.metric !== 'runKm' && <Select label="Which sessions count" value={d.scope} onChange={(v) => set('scope', v)} options={scopeOptions} />}
+                    {d.metric !== 'runKm' && (
+                        <Select
+                            label="Which sessions count"
+                            value={d.scope}
+                            onChange={(v) => set('scope', v)}
+                            options={scopeOptions}
+                        />
+                    )}
                 </>
             )}
 
             {d.kind === 'restingHr' && (
-                <Input label="Resting heart rate (bpm)" type="number" inputMode="numeric" min={25} max={120} value={d.bpm} onChange={(e) => set('bpm', e.target.value)} hint="Hit when the 7-day average is at or under it." />
+                <Input
+                    label="Resting heart rate (bpm)"
+                    type="number"
+                    inputMode="numeric"
+                    min={25}
+                    max={120}
+                    value={d.bpm}
+                    onChange={(e) => set('bpm', e.target.value)}
+                    hint="Hit when the 7-day average is at or under it."
+                />
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
-                    <span className={FIELD_LABEL}>Count from</span>
-                    <DatePicker value={d.startDate} maxDate={todayKey()} onChange={(v) => typeof v === 'string' && set('startDate', v)} />
+                    <span className={FIELD_LABEL}>Time frame</span>
+                    <Segmented
+                        label="Time frame"
+                        options={PERIOD_OPTIONS}
+                        value={period}
+                        onChange={(p) =>
+                            p === 'custom'
+                                ? setPeriod('custom')
+                                : setWindow(p, periodStart(p, todayKey()))
+                        }
+                        className="self-start"
+                    />
                 </div>
-                <div className="flex flex-col gap-1.5">
-                    <span className={FIELD_LABEL}>Deadline</span>
-                    <DatePicker value={d.deadline} clearable placeholder="None" minDate={todayKey()} onChange={(v) => set('deadline', typeof v === 'string' ? v : null)} />
-                </div>
-                <p className={`col-span-2 -mt-1 ${FIELD_HINT}`}>Logs from the start date on count, so an earlier date takes in what you&apos;ve already done.</p>
+
+                {period !== 'custom' ? (
+                    <>
+                        <div className="flex flex-col gap-1.5">
+                            <span className={FIELD_LABEL}>Starting</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Segmented
+                                    label="Quick start"
+                                    options={quickStarts(period)}
+                                    value={d.startDate}
+                                    onChange={(v) => setWindow(period, v)}
+                                />
+                                <div className="min-w-[180px] flex-1">
+                                    <DatePicker
+                                        value={d.startDate}
+                                        onChange={(v) =>
+                                            typeof v === 'string' && setWindow(period, v)
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                        <p className={`-mt-1 ${FIELD_HINT}`}>
+                            {formatDateShort(d.startDate)} to{' '}
+                            {formatDateShort(d.deadline ?? d.startDate)} — logs from the start date
+                            on count.
+                        </p>
+                    </>
+                ) : (
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="flex flex-col gap-1.5">
+                            <span className={FIELD_LABEL}>Count from</span>
+                            <DatePicker
+                                value={d.startDate}
+                                onChange={(v) => typeof v === 'string' && set('startDate', v)}
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                            <span className={FIELD_LABEL}>Deadline</span>
+                            <DatePicker
+                                value={d.deadline}
+                                clearable
+                                placeholder="None"
+                                minDate={todayKey()}
+                                onChange={(v) => set('deadline', typeof v === 'string' ? v : null)}
+                            />
+                        </div>
+                        <p className={`col-span-2 -mt-1 ${FIELD_HINT}`}>
+                            Logs from the start date on count, so an earlier date takes in what
+                            you&apos;ve already done.
+                        </p>
+                    </div>
+                )}
             </div>
 
-            <Input label="Name" placeholder={autoName || 'Written from the target'} value={d.name} onChange={(e) => set('name', e.target.value)} hint="Optional." />
-            <Textarea label="Notes" rows={2} value={d.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Why it matters, how you'll get there" />
+            <Input
+                label="Name"
+                placeholder={autoName || 'Written from the target'}
+                value={d.name}
+                onChange={(e) => set('name', e.target.value)}
+                hint="Optional."
+            />
+            <Textarea
+                label="Notes"
+                rows={2}
+                value={d.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Why it matters, how you'll get there"
+            />
 
             {error && (
                 <p role="alert" className="text-[13px] text-red-700">
@@ -442,7 +767,9 @@ function GoalForm({
                     Cancel
                 </Button>
             </div>
-            {goal?.achievedAt && <Tag tone="warn">Changing the target clears its hit so it&apos;s judged afresh</Tag>}
+            {goal?.achievedAt && (
+                <Tag tone="warn">Changing the target clears its hit so it&apos;s judged afresh</Tag>
+            )}
         </form>
     )
 }
