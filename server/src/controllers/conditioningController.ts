@@ -1,4 +1,4 @@
-import { toLevel } from '../lib/workoutLevel'
+import { readLevel, toLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
 import { readBulkIds } from '../lib/bulkIds'
@@ -185,7 +185,7 @@ export async function importSessions(req: AuthRequest, res: Response) {
                 : {}),
             purpose:
                 typeof item.purpose === 'string' ? item.purpose.trim() || undefined : undefined,
-            level: toLevel(item.level) ?? null,
+            ...readLevel(item),
             ...toPhasedParts(item),
             howToUse:
                 typeof item.howToUse === 'string' ? item.howToUse.trim() || undefined : undefined,

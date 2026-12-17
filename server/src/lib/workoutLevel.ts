@@ -12,3 +12,12 @@ export function toLevel(v: unknown): WorkoutLevel | null | undefined {
     const key = v.trim().toLowerCase()
     return (WORKOUT_LEVELS as readonly string[]).includes(key) ? (key as WorkoutLevel) : undefined
 }
+
+/**
+ * The level field for an imported item, or nothing when the file doesn't give
+ * one, so re-importing over an existing item keeps the level already set.
+ */
+export function readLevel(item: Record<string, unknown>): { level?: WorkoutLevel | null } {
+    const level = toLevel(item.level)
+    return level === undefined ? {} : { level }
+}

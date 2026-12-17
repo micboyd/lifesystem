@@ -1,4 +1,4 @@
-import { toLevel, type WorkoutLevel } from '../lib/workoutLevel'
+import { readLevel, toLevel, type WorkoutLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
@@ -243,7 +243,8 @@ interface NormWorkout {
     description: string
     duration: number
     showInPlanner: boolean
-    level: WorkoutLevel | null
+    /** Absent when the file gives none, so an overwrite keeps the current level. */
+    level?: WorkoutLevel | null
     bring: string[]
     /** Exercise lines per phase in first-seen order, de-duplicated by name within a phase. */
     phases: Phased<NormExercise>
@@ -332,7 +333,7 @@ function normaliseWorkouts(rawList: unknown[]): { items: NormWorkout[]; errors: 
             description: typeof item.description === 'string' ? item.description.trim() : '',
             duration: toSets(item.duration) ?? 0,
             showInPlanner: item.showInPlanner === true,
-            level: toLevel(item.level) ?? null,
+            ...readLevel(item),
             bring: readBringList(item),
             phases,
         })
@@ -608,7 +609,7 @@ export async function importWorkouts(req: AuthRequest, res: Response) {
             description: it.description,
             duration: it.duration,
             showInPlanner: it.showInPlanner,
-            level: it.level,
+            ...(it.level === undefined ? {} : { level: it.level }),
             bring: it.bring,
             ...mapPhases(it.phases, resolveLines),
         }
