@@ -42,11 +42,13 @@ interface WorkoutLean extends Lean, Phased<IWorkoutExercise> {
     description?: string
     duration: number
     bring?: string[]
+    level?: string | null
 }
 interface SessionLean extends Lean, Phased<ISessionPart> {
     duration: number
     category: string
     purpose?: string
+    level?: string | null
     howToUse?: string
     helpers?: string[]
     watchSteps?: unknown[]
@@ -179,6 +181,7 @@ export async function buildPlanExport(plan: ITrainingPlan): Promise<PlanExport> 
             part,
             duration: duration(doc.duration),
             purpose: doc.description,
+            level: doc.level ?? undefined,
             bring: doc.bring?.length ? doc.bring : undefined,
             ...mapPhases(doc, (list) =>
                 list
@@ -218,6 +221,7 @@ export async function buildPlanExport(plan: ITrainingPlan): Promise<PlanExport> 
             duration: duration(doc.duration),
             category: doc.category,
             purpose: doc.purpose,
+            level: doc.level ?? undefined,
             ...mapPhases(doc, (list) =>
                 list.map((p) =>
                     compact({

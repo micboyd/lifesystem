@@ -1,3 +1,4 @@
+import { toLevel, type WorkoutLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
@@ -183,6 +184,7 @@ export async function createWorkout(req: AuthRequest, res: Response) {
         description: typeof req.body.description === 'string' ? req.body.description.trim() : '',
         duration: toSets(req.body.duration) ?? 0,
         showInPlanner: req.body.showInPlanner === true,
+        level: toLevel(req.body.level) ?? null,
         bring: readBringList(req.body ?? {}),
         ...(await toPhasedExercises(req.body, req.userId)),
         order,
@@ -198,6 +200,7 @@ export async function updateWorkout(req: AuthRequest, res: Response) {
     if (typeof b.description === 'string') fields.description = b.description.trim()
     if (b.duration !== undefined) fields.duration = toSets(b.duration) ?? 0
     if (typeof b.showInPlanner === 'boolean') fields.showInPlanner = b.showInPlanner
+    if (toLevel(b.level) !== undefined) fields.level = toLevel(b.level)
     if (b.bring !== undefined) fields.bring = readBringList(b)
     const phases = sentPhases(b, 'exercises')
     if (phases.length) {
@@ -240,6 +243,7 @@ interface NormWorkout {
     description: string
     duration: number
     showInPlanner: boolean
+    level: WorkoutLevel | null
     bring: string[]
     /** Exercise lines per phase in first-seen order, de-duplicated by name within a phase. */
     phases: Phased<NormExercise>
@@ -328,6 +332,7 @@ function normaliseWorkouts(rawList: unknown[]): { items: NormWorkout[]; errors: 
             description: typeof item.description === 'string' ? item.description.trim() : '',
             duration: toSets(item.duration) ?? 0,
             showInPlanner: item.showInPlanner === true,
+            level: toLevel(item.level) ?? null,
             bring: readBringList(item),
             phases,
         })
@@ -603,6 +608,7 @@ export async function importWorkouts(req: AuthRequest, res: Response) {
             description: it.description,
             duration: it.duration,
             showInPlanner: it.showInPlanner,
+            level: it.level,
             bring: it.bring,
             ...mapPhases(it.phases, resolveLines),
         }

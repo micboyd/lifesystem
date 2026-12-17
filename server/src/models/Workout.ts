@@ -1,5 +1,6 @@
 import { Schema, model, Document, Types } from 'mongoose'
 import type { Phased } from '../lib/phases'
+import { WORKOUT_LEVELS, type WorkoutLevel } from '../lib/workoutLevel'
 
 /** One exercise slot in a workout: a library exercise plus its prescribed volume. */
 export interface IWorkoutExercise {
@@ -34,6 +35,8 @@ export interface IWorkout extends Document, Phased<IWorkoutExercise> {
     showInPlanner: boolean
     /** Kit to pack from home for it, e.g. "Lifting belt", "Neck harness". */
     bring: string[]
+    /** How hard it is: easy, moderate or hard. Null when not set. */
+    level?: WorkoutLevel | null
     /** Priority position in the library (lower = sooner). */
     order: number
     /** Import batch id if this record came from a bulk import (for undo). */
@@ -67,6 +70,7 @@ const workoutSchema = new Schema<IWorkout>(
         warmUp: { type: [workoutExerciseSchema], default: [] },
         main: { type: [workoutExerciseSchema], default: [] },
         coolDown: { type: [workoutExerciseSchema], default: [] },
+        level: { type: String, enum: [...WORKOUT_LEVELS, null], default: null },
         order: { type: Number, default: 0 },
         importBatch: { type: String, default: null },
     },

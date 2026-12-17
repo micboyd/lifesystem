@@ -1,3 +1,4 @@
+import { LevelInput, LevelTag } from './WorkoutLevel'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BringInput } from './BringList'
 import PhaseHeading, { phaseSpan } from './PhaseHeading'
@@ -47,7 +48,7 @@ import { StepsInput, useStepTicks, workoutStepsKey } from './session/SessionUI'
 import { VideoButton } from './ExerciseVideo'
 import { parseVideo } from '../lib/video'
 import { SESSION_PHASES } from '../types'
-import type { Exercise, Phased, SessionPhase, Workout, WorkoutExercise, WorkoutLog } from '../types'
+import type { Exercise, Phased, SessionPhase, Workout, WorkoutExercise, WorkoutLevel, WorkoutLog } from '../types'
 import { emptyPhases, mapPhases } from '../lib/phases'
 
 // ─── Import templates ─────────────────────────────────────────────────────────
@@ -646,6 +647,12 @@ function WorkoutLibrary({
                         }}
                         columns={[
                             {
+                                head: 'Level',
+                                width: '100px',
+                                phone: true,
+                                render: (w) => <LevelTag level={w.level} />,
+                            },
+                            {
                                 head: 'Last done',
                                 width: 'minmax(0,1fr)',
                                 render: (w) => {
@@ -816,6 +823,7 @@ function WorkoutFormDrawer({
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
     const [showInPlanner, setShowInPlanner] = useState(false)
+    const [level, setLevel] = useState<WorkoutLevel | null>(null)
     const [bring, setBring] = useState<string[]>([])
     const [selected, setSelected] = useState<Phased<WorkoutExercise>>(emptyPhases)
     const [saving, setSaving] = useState(false)
@@ -824,6 +832,7 @@ function WorkoutFormDrawer({
         setName(editing?.name ?? '')
         setDescription(editing?.description ?? '')
         setShowInPlanner(editing?.showInPlanner ?? false)
+        setLevel(editing?.level ?? null)
         setBring(editing?.bring ?? [])
         // Drop any entries that no longer resolve to a library exercise.
         setSelected(
@@ -845,6 +854,7 @@ function WorkoutFormDrawer({
             name: name.trim(),
             description: description.trim(),
             showInPlanner,
+            level,
             bring,
             ...selected,
         }
@@ -890,6 +900,8 @@ function WorkoutFormDrawer({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                 />
+
+                <LevelInput value={level} onChange={setLevel} />
 
                 <BringInput value={bring} onChange={setBring} />
 

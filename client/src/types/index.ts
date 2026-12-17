@@ -295,6 +295,10 @@ export interface WorkoutExercise {
     steps?: string[]
 }
 
+/** How hard a workout or cardio session is, chosen by the user. */
+export const WORKOUT_LEVELS = ['easy', 'moderate', 'hard'] as const
+export type WorkoutLevel = (typeof WORKOUT_LEVELS)[number]
+
 /** Exercises sit in three ordered phases: warmUp, main, coolDown. Only main counts toward progress. */
 export interface Workout extends Phased<WorkoutExercise> {
     _id: string
@@ -304,6 +308,8 @@ export interface Workout extends Phased<WorkoutExercise> {
     duration: number
     /** Pin this workout to the top of the week planner. */
     showInPlanner: boolean
+    /** Easy, moderate or hard; null when not set. */
+    level?: WorkoutLevel | null
     /** Kit to pack from home for it, e.g. "Lifting belt", "Neck harness". */
     bring?: string[]
     order: number
@@ -456,6 +462,8 @@ export interface ConditioningSession extends Phased<SessionPart> {
     group?: string | null
     /** What the session is for, e.g. "Build aerobic base". */
     purpose?: string
+    /** Easy, moderate or hard; null when not set. */
+    level?: WorkoutLevel | null
     /** Guidance on how / when to run the session. */
     howToUse?: string
     /** Setup to lay out before starting, one line each — e.g. where the cones go. */

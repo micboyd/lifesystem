@@ -1,3 +1,4 @@
+import { toLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
 import { readBulkIds } from '../lib/bulkIds'
@@ -71,6 +72,7 @@ export async function createSession(req: AuthRequest, res: Response) {
         duration: toAmount(req.body.duration),
         category: toCategory(req.body.category),
         group: (await readGroup(req.userId, req.body.group)) ?? null,
+        level: toLevel(req.body.level) ?? null,
         purpose:
             typeof req.body.purpose === 'string' ? req.body.purpose.trim() || undefined : undefined,
         ...toPhasedParts(req.body),
@@ -96,6 +98,7 @@ export async function updateSession(req: AuthRequest, res: Response) {
         if (group !== undefined) fields.group = group
     }
     if (typeof b.purpose === 'string') fields.purpose = b.purpose.trim() || undefined
+    if (toLevel(b.level) !== undefined) fields.level = toLevel(b.level)
     const phases = sentPhases(b, 'parts')
     if (phases.length) {
         const parts = toPhasedParts(b)
@@ -182,6 +185,7 @@ export async function importSessions(req: AuthRequest, res: Response) {
                 : {}),
             purpose:
                 typeof item.purpose === 'string' ? item.purpose.trim() || undefined : undefined,
+            level: toLevel(item.level) ?? null,
             ...toPhasedParts(item),
             howToUse:
                 typeof item.howToUse === 'string' ? item.howToUse.trim() || undefined : undefined,

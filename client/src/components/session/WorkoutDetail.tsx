@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BringChecklist } from '../BringList'
 import { VideoButton } from '../ExerciseVideo'
 import { FigureStrip, type Figure } from '../Blok'
+import { LEVEL_LABELS } from '../WorkoutLevel'
 import { ItemCue, StepChecklist } from './SessionUI'
 import { flattenPhases } from '../../lib/phases'
 import { listLogs } from '../../services/workoutLogs'
@@ -118,13 +119,14 @@ export default function WorkoutDetail({
         { label: 'Last volume', value: volume ? Math.round(volume).toLocaleString('en-GB') : '–', unit: volume ? 'kg' : undefined },
         { label: 'Working sets', value: String(sets || '–') },
         ...(rest ? [rest] : []),
+        ...(workout.level ? [{ label: 'Level', value: LEVEL_LABELS[workout.level] }] : []),
     ]
     const phases = SESSION_PHASES.filter((p) => p === 'main' || lines.some((l) => l.phase === p))
     const many = phases.length > 1
 
     return (
         <div className="flex flex-col gap-7">
-            <FigureStrip figures={figures} cols={3} />
+            <FigureStrip figures={figures} cols={figures.length > 3 ? 4 : 3} />
 
             <BringChecklist items={workout.bring} packKey={packKey} />
 

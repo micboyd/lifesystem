@@ -1,3 +1,4 @@
+import { LEVEL_LABELS } from './WorkoutLevel'
 import { useEffect, useRef } from 'react'
 import RoundCounter from './RoundCounter'
 import PhaseHeading, { phaseSpan } from './PhaseHeading'
@@ -145,6 +146,9 @@ export default function ConditioningSessionDetail({
                                 </span>
                             ),
                         },
+                        ...(session.level
+                            ? [{ icon: 'fa-solid fa-gauge-high', label: 'Level', value: LEVEL_LABELS[session.level] }]
+                            : []),
                     ]}
                 />
                 )}

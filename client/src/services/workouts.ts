@@ -1,5 +1,5 @@
 import api from './api'
-import type { ApiResponse, Phased, Workout, WorkoutExercise } from '../types'
+import type { ApiResponse, Phased, Workout, WorkoutExercise, WorkoutLevel } from '../types'
 import { importResult, type OverwriteMap, type ImportResult } from './imports'
 
 /** Fields the create/update endpoints accept. */
@@ -7,6 +7,7 @@ export interface WorkoutInput extends Partial<Phased<WorkoutExercise>> {
     name: string
     description?: string
     showInPlanner?: boolean
+    level?: WorkoutLevel | null
     /** Kit to pack from home for it. */
     bring?: string[]
 }

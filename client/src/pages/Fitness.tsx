@@ -1,3 +1,4 @@
+import { LevelInput, LevelTag } from '../components/WorkoutLevel'
 import { RepList } from '../components/session/RepList'
 import { useEffect, useMemo, useState } from 'react'
 import ModuleLayout from '../components/ModuleLayout'
@@ -45,6 +46,7 @@ import type {
     Phased,
     SessionPart,
     SessionPhase,
+    WorkoutLevel,
 } from '../types'
 import { emptyPhases, mapPhases } from '../lib/phases'
 
@@ -473,6 +475,7 @@ function ConditioningLibrary() {
                         columns={[
                             { head: 'Length', width: '90px', align: 'right', phone: true, render: (x) => `${x.duration} min` },
                             { head: 'Type', width: '110px', render: (x) => x.category },
+                            { head: 'Level', width: '100px', render: (x) => <LevelTag level={x.level} /> },
                             { head: 'When', width: 'minmax(0,1fr)', render: (x) => sessionStatus(x, week.planned, week.logs, next) },
                         ]}
                         onOpen={(x) => setDrawer({ mode: 'view', session: x })}
@@ -617,6 +620,7 @@ function SessionFormDrawer({
     const groups = useConditioningGroups()
     const [group, setGroup] = useState('')
     const [purpose, setPurpose] = useState('')
+    const [level, setLevel] = useState<WorkoutLevel | null>(null)
     const [parts, setParts] = useState<Phased<PartRow>>(emptyPhases)
     const [howToUse, setHowToUse] = useState('')
     const [helpers, setHelpers] = useState('')
@@ -629,6 +633,7 @@ function SessionFormDrawer({
         setCategory(editing?.category ?? 'HIIT')
         setGroup(editing?.group ?? '')
         setPurpose(editing?.purpose ?? '')
+        setLevel(editing?.level ?? null)
         setParts(
             editing
                 ? mapPhases(editing, (list) => list.map((p) => ({ ...p, key: nextKey() })))
@@ -655,6 +660,7 @@ function SessionFormDrawer({
             category,
             group: group || null,
             purpose: purpose.trim() || undefined,
+            level,
             ...mapPhases(parts, (list) =>
                 list
                     .map((p) => {
@@ -751,6 +757,8 @@ function SessionFormDrawer({
                         ]}
                     />
                 )}
+
+                <LevelInput value={level} onChange={setLevel} />
 
                 <Textarea
                     label="Purpose"

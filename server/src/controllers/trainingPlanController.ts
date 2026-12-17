@@ -1,3 +1,4 @@
+import { toLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { Model, FilterQuery, Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
@@ -402,6 +403,7 @@ export async function importPlan(req: AuthRequest, res: Response) {
     const workoutSpecs = toSpecs(strengthWorkouts, (w) => ({
         description: str(w.purpose) ?? str(w.description) ?? '',
         duration: num(w.duration) ?? 0,
+        level: toLevel(w.level) ?? null,
         bring: readBringList(w),
         ...mapPhases(readPhased(w, 'exercises'), workoutLines),
         showInPlanner: false,
@@ -453,6 +455,7 @@ export async function importPlan(req: AuthRequest, res: Response) {
             ? (s.category as ConditioningCategory)
             : CONDITIONING_CATEGORIES[0],
         purpose: str(s.purpose),
+        level: toLevel(s.level) ?? null,
         ...mapPhases(readPhased(s, 'parts'), toSessionParts),
         howToUse: str(s.howToUse),
         helpers: readHelpers(s),
