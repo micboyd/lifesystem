@@ -1,3 +1,4 @@
+import { LevelBadge } from './WorkoutLevel'
 import { createContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { type Figure, AreaRow, ArrowButton, BarButton, TextTabs, DoneTick, FigureStrip, LoadBar, NextAction, NextBlock, PageHero, RowText, Tag, TickBox } from './Blok'
 import Spinner from './Spinner'
@@ -114,7 +115,7 @@ import {
 import { DropGap, placeAt, usePlanDrag } from './planner/usePlanDrag'
 import { estimateWorkoutMinutes } from '../lib/phases'
 import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
-import type { ConditioningCategory, ConditioningGroup, DayStatus } from '../types'
+import type { ConditioningCategory, ConditioningGroup, DayStatus, WorkoutLevel } from '../types'
 
 // ─── Kind presentation ────────────────────────────────────────────────────────
 
@@ -260,6 +261,11 @@ function partOf(entry: FitnessPlanEntry): FitnessPlanPart {
 }
 
 /** The display name of a planned item, whichever library it comes from. */
+/** The level of the workout or session an entry places, if it has one. */
+function entryLevel(entry: FitnessPlanEntry): WorkoutLevel | null | undefined {
+    return entry.kind === 'workout' ? entry.workout?.level : entry.session?.level
+}
+
 function planItemName(entry: FitnessPlanEntry): string | undefined {
     if (entry.kind === 'workout') return entry.workout?.name
     return entry.session?.name
@@ -2469,12 +2475,12 @@ function AddDrawer({
     // in the user's order, else their type.
     const searchGroups = useMemo(() => {
         if (!q) return []
-        const out: { key: string; label: string; rows: { id: string; kind: FitnessPlanKind; title: string; detail: string; color: string }[] }[] = []
+        const out: { key: string; label: string; rows: { id: string; kind: FitnessPlanKind; title: string; detail: string; color: string; level?: WorkoutLevel | null }[] }[] = []
         if (workoutResults.length > 0)
             out.push({
                 key: 'workout',
                 label: KIND_META.workout.label,
-                rows: workoutResults.map((w) => ({ id: w._id, kind: 'workout', title: w.name, detail: workoutDetail(w), color: '#a08cb5' })),
+                rows: workoutResults.map((w) => ({ id: w._id, kind: 'workout', title: w.name, detail: workoutDetail(w), color: '#a08cb5', level: w.level })),
             })
         const byGroup = new Map<string, typeof out[number]>()
         const order = (key: string) => {
@@ -2491,6 +2497,7 @@ function AddDrawer({
                 title: s.name,
                 detail: `${group ? `${s.category} · ` : ''}${minutesLabel(s.duration)}`,
                 color: sessionColor(s.category),
+                level: s.level,
             })
         }
         out.push(...[...byGroup.values()].sort((a, b) => order(a.key) - order(b.key)))
@@ -2521,16 +2528,17 @@ function AddDrawer({
     const longDay = view
         ? new Date(`${view.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })
         : ''
-    const pickRow = (key: string, title: string, detail: string, color: string, onClick: () => void) => (
+    const pickRow = (key: string, title: string, detail: string, color: string, onClick: () => void, level?: WorkoutLevel | null) => (
         <li key={key}>
             <button
                 type="button"
                 disabled={busy}
                 onClick={onClick}
-                className="grid min-h-[60px] w-full grid-cols-[5px_minmax(0,1fr)_28px] items-center gap-3 bg-[#f4f4f4] pr-3.5 text-left hover:bg-[#ededed] disabled:opacity-50"
+                className="grid min-h-[60px] w-full grid-cols-[5px_minmax(0,1fr)_auto_28px] items-center gap-3 bg-[#f4f4f4] pr-3.5 text-left hover:bg-[#ededed] disabled:opacity-50"
             >
                 <span className="self-stretch" style={{ background: color }} aria-hidden="true" />
                 <RowText title={title} meta={detail} />
+                <LevelBadge level={level} />
                 <span aria-hidden="true" className="text-[20px] leading-none">+</span>
             </button>
         </li>
@@ -2584,7 +2592,7 @@ function AddDrawer({
                         <section className="flex flex-col gap-1">
                             <p className="label-caps mb-1 text-[10px] text-neutral-600">Pinned</p>
                             <ul className="flex flex-col gap-1">
-                                {pinned.map((w) => pickRow(w._id, w.name, workoutDetail(w), '#a08cb5', () => void add(w._id)))}
+                                {pinned.map((w) => pickRow(w._id, w.name, workoutDetail(w), '#a08cb5', () => void add(w._id), w.level))}
                             </ul>
                         </section>
                     )}
@@ -2598,7 +2606,7 @@ function AddDrawer({
                                 {g.label} · {g.rows.length}
                             </p>
                             <ul className="flex flex-col gap-1">
-                                {g.rows.map((r) => pickRow(r.id, r.title, r.detail, r.color, () => void run(() => onAdd(date, r.kind, r.id, part))))}
+                                {g.rows.map((r) => pickRow(r.id, r.title, r.detail, r.color, () => void run(() => onAdd(date, r.kind, r.id, part)), r.level))}
                             </ul>
                         </section>
                     ))}
@@ -2612,10 +2620,10 @@ function AddDrawer({
                         ) : (
                             <ul className="flex flex-col gap-1">
                                 {kind === 'workout'
-                                    ? workoutResults.slice(from, to).map((w) => pickRow(w._id, w.name, workoutDetail(w), '#a08cb5', () => void add(w._id)))
+                                    ? workoutResults.slice(from, to).map((w) => pickRow(w._id, w.name, workoutDetail(w), '#a08cb5', () => void add(w._id), w.level))
                                     : sessionResults
                                           .slice(from, to)
-                                          .map((s) => pickRow(s._id, s.name, `${s.category} · ${minutesLabel(s.duration)}`, sessionColor(s.category), () => void add(s._id)))}
+                                          .map((s) => pickRow(s._id, s.name, `${s.category} · ${minutesLabel(s.duration)}`, sessionColor(s.category), () => void add(s._id), s.level))}
                             </ul>
                         )}
                         {pageCount > 1 && (
@@ -3536,6 +3544,11 @@ function SessionCard({
                 </span>
                 <span className={`mt-1 line-clamp-2 pr-5 font-medium leading-[1.25] ${skipped || done ? 'line-through decoration-neutral-400' : ''}`}>{name}</span>
                 {skipped && <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.1em]">Skipped</span>}
+                {entryLevel(entry) && (
+                    <span className="mt-2 self-start">
+                        <LevelBadge level={entryLevel(entry)} muted={skipped || done} />
+                    </span>
+                )}
                 {flag && (
                     <span className="mt-2 self-start">
                         <Tag tone="clash">{flag === 'Clash' ? 'Clash' : flag}</Tag>
@@ -3848,6 +3861,7 @@ function DayFeed({
                 </button>
                 <span className="flex items-center gap-2 text-[13px] text-neutral-600">
                     {clashed(entry) && <Tag tone="clash">Clash</Tag>}
+                    <LevelBadge level={entryLevel(entry)} muted={skipped || done} />
                     {mins > 0 ? `${mins} min` : ''}
                 </span>
                 {skipped ? <span /> : <TickBox done={done} label={done ? `Mark ${planItemName(entry)} as not done` : `Mark ${planItemName(entry)} as done`} onToggle={() => onTick(entry)} />}
