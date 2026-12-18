@@ -81,6 +81,11 @@ export function useConditioningGroups(): ConditioningGroup[] {
     return useSyncExternalStore(subscribe, () => groups, () => groups)
 }
 
+/** Fetch the categories again — after an import has added or removed some. */
+export async function reloadGroups(): Promise<void> {
+    set(await groupApi.listGroups())
+}
+
 /** The category a session points at, if it still exists. */
 export function findGroup(list: ConditioningGroup[], id: string | null | undefined) {
     return id ? list.find((g) => g._id === id) : undefined

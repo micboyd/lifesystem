@@ -28,7 +28,7 @@ export function GridCellAdd({ label, onClick }: { label: string; onClick: () => 
             onClick={onClick}
             aria-label={label}
             title={label}
-            className="grid min-h-9 flex-1 place-items-center text-neutral-400 opacity-0 transition-opacity hover:bg-neutral-50 focus-visible:opacity-100 group-hover/cell:opacity-100"
+            className="grid min-h-9 flex-1 place-items-center text-neutral-400 opacity-0 transition-opacity hover:bg-neutral-50 focus-visible:opacity-100 group-hover/cell:opacity-100 pointer-coarse:opacity-100"
         >
             <i className="fa-solid fa-plus text-[11px]" aria-hidden="true" />
         </button>

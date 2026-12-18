@@ -416,7 +416,8 @@ export default function Library<T extends Item>({
                                             onClick={(e) => (e.stopPropagation(), onOpen(item))}
                                         >
                                             <span className="flex min-w-0 items-center gap-2">
-                                                <span className="truncate font-medium">
+                                                {/* Phones: two lines, so names that differ at the end stay tellable apart. */}
+                                                <span className="line-clamp-2 font-medium leading-snug sm:line-clamp-1">
                                                     {item.name}
                                                 </span>
                                                 {tag?.(item)}

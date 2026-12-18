@@ -352,24 +352,25 @@ function WalkRow({
         .join(' · ')
     return (
         <li className="group flex items-stretch bg-[#f7f7f7] pl-4">
-            <button type="button" className="flex min-w-0 flex-1 items-start gap-5 py-3.5 text-left" onClick={() => onOpen(walk)}>
+            <button type="button" className="flex min-w-0 flex-1 items-start gap-3 py-3.5 text-left sm:gap-5" onClick={() => onOpen(walk)}>
                 <span className={`nums w-10 shrink-0 pt-0.5 ${done ? 'text-neutral-500' : 'text-neutral-900'}`}>
                     <span className="block text-[17px] leading-5 tracking-[-0.01em]">{e ? Math.round(e.minutes) : '—'}</span>
                     {e && <span className="mt-1 block text-[12px] leading-4 text-neutral-500">min</span>}
                 </span>
                 <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2.5">
+                    {/* Phones: the name wraps to two lines instead of "Morning …". */}
+                    <span className="flex items-start gap-2.5">
                         <span
-                            className={`truncate text-[19px] leading-6 tracking-[-0.015em] group-hover:underline group-hover:decoration-neutral-300 group-hover:underline-offset-4 ${
+                            className={`line-clamp-2 text-[19px] leading-6 sm:line-clamp-1 tracking-[-0.015em] group-hover:underline group-hover:decoration-neutral-300 group-hover:underline-offset-4 ${
                                 done ? 'text-neutral-500 line-through decoration-neutral-300' : 'text-neutral-950'
                             }`}
                         >
                             {title}
                         </span>
-                        {walk.series && <i className="fa-solid fa-repeat shrink-0 text-[11px] text-neutral-500" aria-label="Repeats" />}
-                        {isNext && !done && <span className="shrink-0 bg-neutral-900 px-1.5 py-[3px] text-[10px] font-semibold uppercase tracking-[0.1em] text-white">Next</span>}
+                        {walk.series && <i className="fa-solid fa-repeat mt-1.5 shrink-0 text-[11px] text-neutral-500" aria-label="Repeats" />}
+                        {isNext && !done && <span className="mt-0.5 shrink-0 bg-neutral-900 px-1.5 py-[3px] text-[10px] font-semibold uppercase tracking-[0.1em] text-white">Next</span>}
                     </span>
-                    <span className={`nums mt-1 block truncate text-[13px] ${done ? 'text-neutral-500' : 'text-neutral-600'}`}>{facts}</span>
+                    <span className={`nums mt-1 block text-[13px] sm:truncate ${done ? 'text-neutral-500' : 'text-neutral-600'}`}>{facts}</span>
                 </span>
             </button>
             <div className="flex shrink-0 items-start pt-2.5">

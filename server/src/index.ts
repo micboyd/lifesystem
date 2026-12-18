@@ -49,6 +49,7 @@ import weightLogRoutes from './routes/weightLogRoutes'
 import dailyEnergyRoutes from './routes/dailyEnergyRoutes'
 import workoutRoutes from './routes/workoutRoutes'
 import workoutLogRoutes from './routes/workoutLogRoutes'
+import fitnessLibraryRoutes from './routes/fitnessLibraryRoutes'
 import FitnessPlanEntry from './models/FitnessPlanEntry'
 import MealPlanEntry from './models/MealPlanEntry'
 
@@ -100,6 +101,7 @@ app.use('/api/conditioning-logs', conditioningLogRoutes)
 app.use('/api/exercises', exerciseRoutes)
 app.use('/api/workouts', workoutRoutes)
 app.use('/api/workout-logs', workoutLogRoutes)
+app.use('/api/fitness-library', fitnessLibraryRoutes)
 app.use('/api/weight-logs', weightLogRoutes)
 app.use('/api/progress-photos', progressPhotoRoutes)
 app.use('/api/daily-energy', dailyEnergyRoutes)

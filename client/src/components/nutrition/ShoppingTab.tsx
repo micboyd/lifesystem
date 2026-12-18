@@ -115,9 +115,9 @@ export default function ShoppingTab({
                                 const tray = trayOf(g)
                                 return (
                                     <li key={g.id} className="flex min-h-14 items-center gap-3 bg-[#f4f4f4] py-2 pl-3.5 pr-2">
-                                        {meal?.types[0] ? <CategoryIcon type={meal.types[0]} size="sm" /> : <span className="h-7 w-7 shrink-0" />}
+                                        {meal?.types[0] && <CategoryIcon type={meal.types[0]} size="sm" />}
                                         <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-[15px] text-neutral-900">{g.name}</span>
+                                            <span className="line-clamp-2 text-[15px] leading-snug text-neutral-900">{g.name}</span>
                                             <span className="block truncate text-[12px] text-neutral-500">
                                                 {plural(g.count, 'portion')}
                                                 {tray ? ` · tray makes ${tray}` : ''}

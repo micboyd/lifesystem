@@ -110,8 +110,10 @@ export default function TodoDayList({
 
     useEffect(() => reload(), [reload, version])
 
+    // Not on touch screens: focusing would throw the keyboard up over the list.
     useEffect(() => {
-        if (autoFocus && !loading) addRef.current?.focus()
+        if (autoFocus && !loading && window.matchMedia('(pointer: fine)').matches)
+            addRef.current?.focus()
     }, [autoFocus, loading])
 
     /** After a change: refetch here, and tell the rest of the app. */
@@ -815,13 +817,13 @@ function TodoRow({ node, depth, h }: { node: TodoTree; depth: number; h: RowHand
                     )}
                 </div>
 
-                {/* Actions: sub-item and menu, quiet until hovered on wide screens. */}
+                {/* Actions: sub-item and menu, quiet until hovered on wide screens with a mouse (always shown on touch). */}
                 <button
                     type="button"
                     aria-label="Add a sub-item"
                     title="Add a sub-item"
                     onClick={() => h.onStartAdd(node._id)}
-                    className="grid h-11 w-9 shrink-0 place-items-center text-neutral-500 hover:text-neutral-900 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                    className="grid h-11 w-9 shrink-0 place-items-center text-neutral-500 hover:text-neutral-900 sm:pointer-fine:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                 >
                     <i className="fa-solid fa-plus text-[12px]" aria-hidden="true" />
                 </button>
@@ -833,7 +835,7 @@ function TodoRow({ node, depth, h }: { node: TodoTree; depth: number; h: RowHand
                         <button
                             type="button"
                             aria-label={`Options for “${node.text}”`}
-                            className="grid h-11 w-9 shrink-0 place-items-center text-neutral-500 hover:text-neutral-900 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                            className="grid h-11 w-9 shrink-0 place-items-center text-neutral-500 hover:text-neutral-900 sm:pointer-fine:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                         >
                             <i className="fa-solid fa-ellipsis text-[14px]" aria-hidden="true" />
                         </button>

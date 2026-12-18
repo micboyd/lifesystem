@@ -66,7 +66,7 @@ export default function Todos() {
                         </div>
                     </div>
                 </div>
-                <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                     {date !== today && (
                         <BarButton line onClick={() => setDate(today)}>
                             Today
@@ -77,6 +77,7 @@ export default function Todos() {
                         onChange={(v) => typeof v === 'string' && setDate(v)}
                         displayLabel="Go to a day"
                         compact
+                        clearable={false}
                     />
                     <BarButton to={`/calendar?view=day&date=${date}`} arrow>
                         Calendar
@@ -145,18 +146,18 @@ export default function Todos() {
                     )
                 })}
             </nav>
-            <div className="mt-2 flex justify-between text-[13px]">
+            <div className="flex justify-between text-[13px]">
                 <button
                     type="button"
                     onClick={() => setDate(addDays(date, -7))}
-                    className="text-neutral-600 hover:text-neutral-900"
+                    className="py-3 text-neutral-600 hover:text-neutral-900"
                 >
                     ← Last week
                 </button>
                 <button
                     type="button"
                     onClick={() => setDate(addDays(date, 7))}
-                    className="text-neutral-600 hover:text-neutral-900"
+                    className="py-3 text-neutral-600 hover:text-neutral-900"
                 >
                     Next week →
                 </button>

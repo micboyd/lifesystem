@@ -13,6 +13,7 @@ import Switch from './Switch'
 import Drawer from './Drawer'
 import JsonImportPanel from './JsonImportPanel'
 import WorkoutImportPanel from './WorkoutImportPanel'
+import LibraryBackupDrawer from './LibraryBackupDrawer'
 import {
     listExercises,
     createExercise,
@@ -508,6 +509,7 @@ function WorkoutLibrary({
     const toast = useToast()
     const [drawer, setDrawer] = useState<WorkoutDrawered>(null)
     const [importing, setImporting] = useState(false)
+    const [backupOpen, setBackupOpen] = useState(false)
     const [workouts, setWorkouts] = useState<Workout[]>([])
     const [libLoading, setLibLoading] = useState(true)
     const [sub, setSub] = useState<'Library' | 'Sessions'>('Library')
@@ -587,11 +589,18 @@ function WorkoutLibrary({
         <>
             <BarButton onClick={onExercises}>Exercises</BarButton>
             <BarButton onClick={() => setImporting(true)}>Import</BarButton>
+            <BarButton onClick={() => setBackupOpen(true)}>Backup</BarButton>
         </>
     )
 
     return (
         <>
+            <LibraryBackupDrawer
+                open={backupOpen}
+                onClose={() => setBackupOpen(false)}
+                defaultScope="strength"
+                onImported={refreshAll}
+            />
             <PageHero
                 eyebrow={`${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'} · ${exercises.length} exercises`}
                 phone

@@ -1609,6 +1609,7 @@ function TotalRowCells({
     const daySelected = (dayIndex: number) =>
         inRowRange && dayIndex >= sel!.dayStart && dayIndex <= sel!.dayEnd
     const [editing, setEditing] = useState(false)
+    const [confirmDelete, setConfirmDelete] = useState(false)
     const [name, setName] = useState(row.name)
     useEffect(() => {
         setName(row.name)
@@ -1630,21 +1631,58 @@ function TotalRowCells({
                 scope="row"
                 className="sticky left-0 z-10 bg-white py-2 pr-3 text-left align-middle"
             >
+                <ConfirmModal
+                    open={confirmDelete}
+                    title={`Delete ${row.name}?`}
+                    message="The row and every number logged in it go."
+                    confirmLabel="Delete"
+                    danger
+                    onConfirm={() => onDelete(row._id)}
+                    onClose={() => setConfirmDelete(false)}
+                />
                 {editing ? (
-                    <Input
-                        autoFocus
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        onBlur={commitName}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                            if (e.key === 'Escape') {
-                                setName(row.name)
-                                setEditing(false)
-                            }
-                        }}
-                        wrapperClassName="w-full"
-                    />
+                    <>
+                        <Input
+                            autoFocus
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            onBlur={commitName}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                                if (e.key === 'Escape') {
+                                    setName(row.name)
+                                    setEditing(false)
+                                }
+                            }}
+                            wrapperClassName="w-full"
+                        />
+                        {/* Touch screens can't hover to find the row actions, so they
+                            come with the rename field. mousedown is held back so the
+                            field doesn't blur (and close) before the tap lands. */}
+                        <div className="mt-1 hidden items-center gap-1 pointer-coarse:flex">
+                            <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => onChangeGranularity(row._id, weekly ? 'daily' : 'weekly')}
+                                aria-label={weekly ? 'Switch to daily' : 'Switch to weekly'}
+                                className="grid h-9 w-9 place-items-center rounded-full bg-neutral-100 text-[12px] font-bold text-neutral-600"
+                            >
+                                {weekly ? 'W' : 'D'}
+                            </button>
+                            <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                    setEditing(false)
+                                    setConfirmDelete(true)
+                                }}
+                                aria-label="Delete row"
+                                className="grid h-9 w-9 place-items-center rounded-full bg-neutral-100 text-neutral-600"
+                            >
+                                <i className="fa-solid fa-xmark text-xs" aria-hidden="true" />
+                            </button>
+                        </div>
+                    </>
                 ) : (
                     <div className="group relative flex items-center">
                         <button

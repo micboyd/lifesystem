@@ -21,7 +21,16 @@ const BAR_HEIGHTS = [4, 7, 10]
  * the word, tinted green, amber or red. `muted` greys it for done or skipped
  * items. Nothing when no level is set.
  */
-export function LevelBadge({ level, muted = false }: { level?: WorkoutLevel | null; muted?: boolean }) {
+export function LevelBadge({
+    level,
+    muted = false,
+    compact = false,
+}: {
+    level?: WorkoutLevel | null
+    muted?: boolean
+    /** Phones show the bars only, so a row's title keeps its room. */
+    compact?: boolean
+}) {
     if (!level) return null
     const look = LEVEL_LOOK[level]
     return (
@@ -39,7 +48,9 @@ export function LevelBadge({ level, muted = false }: { level?: WorkoutLevel | nu
                     />
                 ))}
             </span>
-            {LEVEL_LABELS[level]}
+            <span className={compact ? 'sr-only sm:not-sr-only' : undefined}>
+                {LEVEL_LABELS[level]}
+            </span>
         </span>
     )
 }

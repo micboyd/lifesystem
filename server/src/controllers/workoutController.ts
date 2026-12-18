@@ -224,7 +224,7 @@ export async function updateWorkout(req: AuthRequest, res: Response) {
 // ─── Import: shared normalisation ───────────────────────────────────────────────
 
 /** One exercise line from an import, before its name is resolved to a library id. */
-interface NormExercise {
+export interface NormExercise {
     name: string
     sets?: number
     reps?: string
@@ -238,7 +238,7 @@ interface NormExercise {
 }
 
 /** A workout as accepted by the importer, before exercises are resolved to ids. */
-interface NormWorkout {
+export interface NormWorkout {
     name: string
     description: string
     duration: number
@@ -255,7 +255,7 @@ interface NormWorkout {
  * runs of whitespace collapsed, so "Barbell  Bench Press" and "barbell bench
  * press" resolve to the same library exercise.
  */
-function normKey(s: string): string {
+export function normKey(s: string): string {
     return s.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
@@ -311,7 +311,7 @@ function toNormLines(list: unknown[]): NormExercise[] {
  * Validate and normalise a raw workout list. Returns the normalised workouts, or
  * a list of human-readable errors when validation fails (all-or-nothing).
  */
-function normaliseWorkouts(rawList: unknown[]): { items: NormWorkout[]; errors: string[] } {
+export function normaliseWorkouts(rawList: unknown[]): { items: NormWorkout[]; errors: string[] } {
     const errors: string[] = []
     const items: NormWorkout[] = []
 

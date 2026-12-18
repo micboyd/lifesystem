@@ -2547,7 +2547,7 @@ function AddDrawer({
             >
                 <span className="self-stretch" style={{ background: color }} aria-hidden="true" />
                 <RowText title={title} meta={detail} />
-                <LevelBadge level={level} />
+                <LevelBadge level={level} compact />
                 <span aria-hidden="true" className="text-[20px] leading-none">+</span>
             </button>
         </li>
@@ -3891,7 +3891,7 @@ function DayFeed({
                 </button>
                 <span className="flex items-center gap-2 text-[13px] text-neutral-600">
                     {clashed(entry) && <Tag tone="clash">Clash</Tag>}
-                    <LevelBadge level={entryLevel(entry)} muted={skipped || done} />
+                    <LevelBadge level={entryLevel(entry)} muted={skipped || done} compact />
                     {mins > 0 ? `${mins} min` : ''}
                 </span>
                 {skipped ? <span /> : <TickBox done={done} label={done ? `Mark ${planItemName(entry)} as not done` : `Mark ${planItemName(entry)} as done`} onToggle={() => onTick(entry)} />}
@@ -3945,7 +3945,7 @@ function DayFeed({
                     {list ? 'The whole week' : `${dayName} · ${live.length} session${live.length === 1 ? '' : 's'}${liveMinutes(sel, isDone) ? ` · ${minsLabel(liveMinutes(sel, isDone))}` : ''}`}
                     {!list && <DayEventsButton date={selected} count={eventsByDate.get(selected)?.length ?? 0} onShow={onShowEvents} />}
                 </p>
-                <button type="button" onClick={() => setList((v) => !v)} className="label-caps text-[10px] text-neutral-900">
+                <button type="button" onClick={() => setList((v) => !v)} className="-mr-2 px-2 py-3 label-caps text-[10px] text-neutral-900">
                     {list ? 'One day ›' : 'Week list ›'}
                 </button>
             </div>

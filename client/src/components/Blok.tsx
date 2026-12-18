@@ -169,7 +169,8 @@ export interface Figure {
 
 /** Headline figures on white: grey label, big value, an optional thin bar. No rules. */
 export function FigureStrip({ figures, size = 32, cols = 4 }: { figures: Figure[]; size?: 32 | 36; cols?: 2 | 3 | 4 }) {
-    const grid = cols === 2 ? 'grid-cols-2' : cols === 3 ? 'grid-cols-3' : 'grid-cols-2 md:grid-cols-4'
+    // Three across leaves ~98px a figure on a phone: too narrow for "£3,965.96".
+    const grid = cols === 2 ? 'grid-cols-2' : cols === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 md:grid-cols-4'
     return (
         <dl className={`grid ${grid} gap-x-5 gap-y-6 sm:gap-x-8 sm:gap-y-7`}>
             {figures.map((f) => (
@@ -339,7 +340,8 @@ export function AreaRow({
 export function RowText({ title, meta, strike = false }: { title: ReactNode; meta?: ReactNode; strike?: boolean }) {
     return (
         <span className="min-w-0">
-            <span className={`block truncate font-medium ${strike ? 'line-through' : ''}`}>{title}</span>
+            {/* Phones get two lines: titles like "Treadmill | Easy Run | 30 min" differ at the end. */}
+            <span className={`line-clamp-2 font-medium leading-snug sm:line-clamp-1 ${strike ? 'line-through' : ''}`}>{title}</span>
             {meta && <span className="block truncate text-[12px] text-neutral-600 sm:text-[13px]">{meta}</span>}
         </span>
     )

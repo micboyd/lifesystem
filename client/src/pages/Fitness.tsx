@@ -24,11 +24,12 @@ import FitnessStats from '../components/stats/FitnessStats'
 import FitnessGoals from '../components/fitnessGoals/FitnessGoals'
 import ConditioningSessionDetail from '../components/ConditioningSessionDetail'
 import ConditioningGroupsDrawer from '../components/ConditioningGroupsDrawer'
-import { findGroup, GROUP_HEX, useConditioningGroups } from '../lib/conditioningGroups'
+import { findGroup, GROUP_HEX, reloadGroups, useConditioningGroups } from '../lib/conditioningGroups'
 import ConditioningLogDrawer, { type ConditioningLogTarget } from '../components/ConditioningLogDrawer'
 import { listLogs as listConditioningLogs } from '../services/conditioningLogs'
 import { todayKey } from '../lib/calendar'
 import JsonImportPanel from '../components/JsonImportPanel'
+import LibraryBackupDrawer from '../components/LibraryBackupDrawer'
 import { SlotInputs } from '../components/SessionPace'
 import { StepsInput, cleanSteps } from '../components/session/SessionUI'
 import {
@@ -267,6 +268,7 @@ function ConditioningLibrary() {
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
     const [importing, setImporting] = useState(false)
+    const [backupOpen, setBackupOpen] = useState(false)
     const [groupsOpen, setGroupsOpen] = useState(false)
     const groups = useConditioningGroups()
     const [sub, setSub] = useState<ConditioningSubTab>('Session Library')
@@ -433,8 +435,15 @@ function ConditioningLibrary() {
                     <>
                         <BarButton onClick={() => setGroupsOpen(true)}>Groups</BarButton>
                         <BarButton onClick={() => setImporting(true)}>Import</BarButton>
+                        <BarButton onClick={() => setBackupOpen(true)}>Backup</BarButton>
                     </>
                 }
+            />
+            <LibraryBackupDrawer
+                open={backupOpen}
+                onClose={() => setBackupOpen(false)}
+                defaultScope="conditioning"
+                onImported={() => Promise.all([reload(), reloadGroups()]).then(() => undefined)}
             />
 
             <div className="mt-6 sm:mt-8">

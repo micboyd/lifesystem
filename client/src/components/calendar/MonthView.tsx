@@ -187,9 +187,10 @@ export default function MonthView({
                                                     <span className="sr-only"> (repeats)</span>
                                                 )}
                                             </span>
+                                            {/* Phones: no room for the mug beside the title (it left "D…"). */}
                                             {e.alcohol && (
                                                 <i
-                                                    className="fa-solid fa-beer-mug-empty ml-auto shrink-0 text-[11px] text-[#b08410]"
+                                                    className="fa-solid fa-beer-mug-empty ml-auto hidden shrink-0 text-[11px] text-[#b08410] sm:inline-block"
                                                     aria-label="Drinking"
                                                 />
                                             )}

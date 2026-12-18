@@ -19,7 +19,7 @@ import { readGroup } from './conditioningGroupController'
 import ConditioningGroup from '../models/ConditioningGroup'
 
 /** The warm-up, main and cool-down parts of a request body or imported item. */
-function toPhasedParts(doc: Record<string, unknown>) {
+export function toPhasedParts(doc: Record<string, unknown>) {
     return mapPhases(readPhased(doc, 'parts'), toSessionParts)
 }
 
@@ -29,7 +29,7 @@ export const lastImport = makeLastImportHandler(ConditioningSession)
 export const undoImport = makeUndoImportHandler(ConditioningSession)
 
 /** Coerce a request value to a non-negative number, or a fallback if invalid. */
-function toAmount(raw: unknown, fallback = 0): number {
+export function toAmount(raw: unknown, fallback = 0): number {
     const n =
         typeof raw === 'number'
             ? raw
@@ -40,7 +40,7 @@ function toAmount(raw: unknown, fallback = 0): number {
 }
 
 /** Keep the category if recognised, else fall back to the first option. */
-function toCategory(raw: unknown): ConditioningCategory {
+export function toCategory(raw: unknown): ConditioningCategory {
     return CONDITIONING_CATEGORIES.includes(raw as ConditioningCategory)
         ? (raw as ConditioningCategory)
         : CONDITIONING_CATEGORIES[0]

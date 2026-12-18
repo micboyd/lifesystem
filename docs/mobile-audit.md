@@ -116,3 +116,19 @@ Changes:
 - Minutes: session lengths were showing "50.85 min" and phase spans "5–47.9 min". Lengths are now whole minutes (`minutesLabel`), spans use clock marks when they aren't whole ("5:00–47:51 min").
 
 Not browser-tested: pressing Done in the Now bar (it would have written a real log). The handler is the same one the existing rep rows and part Done buttons use.
+
+## Full re-audit 2026-12-18
+
+Every route at 375px (screenshots + overflow/tap-target/truncation checks) and every route at 320px (overflow). Focus on what changed since the last pass: To-dos, calendar Day view, planner search/levels, drag and drop, goals. All routes pass the overflow check at 320 and 375. Also checked for controls that only show on hover (unreachable on touch).
+
+Fixes:
+- **To-dos**: the add box no longer grabs focus on touch screens (it threw the keyboard up on page load); "Go to a day" picker has no pointless ×; tools row left-aligned on phones; Last/Next week links 17px → 41px tall; row actions stay visible on touch tablets (were hover-only from `sm` up).
+- **Calendar Month**: the drink mug (added after the last audit) squeezed chips to "D…" → hidden on phones.
+- **Calendar Day**: meeting Join buttons ran 6px past the edge and were 28px → inside the edge, 36px on phones. Block titles wrap to two lines on phones.
+- **Calendar Year rows** (e.g. Deliveroo): daily/weekly and delete were hover-only, so phones couldn't reach them → on touch they appear under the rename field; delete now asks first.
+- **Row titles** (shared `RowText`, `Library` rows, walk rows, shopping-list meals): two lines on phones instead of truncating — "Treadmill | Easy Run | 2…" variants were impossible to tell apart.
+- **Level badge**: bars-only on phones in planner rows and the add picker (`LevelBadge compact`), so titles keep the room.
+- **FigureStrip cols=3** (Spaces, Goals): two-up on phones — "£3,965.96" was wider than its third of the row.
+- Week-grid "+" add buttons visible on touch (were hover-only); Fitness "Week list ›" tap area 17px → 41px.
+
+Checks: `tsc --noEmit` clean; `npm test` 1075 pass; eslint on changed files shows the same 9 errors as before the changes (none new).

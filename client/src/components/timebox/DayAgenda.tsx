@@ -307,7 +307,7 @@ function Header({
                 className="group flex min-w-0 flex-1 flex-col gap-0.5 text-left"
             >
                 <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate text-[15px] font-medium leading-snug text-neutral-900 decoration-neutral-300 underline-offset-4 group-hover:underline">
+                    <span className="line-clamp-2 min-w-0 text-[15px] font-medium leading-snug sm:line-clamp-1 text-neutral-900 decoration-neutral-300 underline-offset-4 group-hover:underline">
                         {title}
                     </span>
                     {icons}
@@ -713,7 +713,7 @@ function SubLine({
     return (
         <div
             {...itemHandlers(actions, item)}
-            className={`-mx-1.5 flex items-center gap-2 rounded-md transition-colors hover:bg-surface-muted ${past ? 'opacity-50' : ''}`}
+            className={`-mx-1.5 flex items-center gap-2 rounded-md pr-1.5 transition-colors hover:bg-surface-muted ${past ? 'opacity-50' : ''}`}
         >
             <button
                 type="button"
@@ -794,8 +794,8 @@ function JoinButton({ href, compact = false }: { href: string; compact?: boolean
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
             aria-label="Join the call"
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-hairline text-[12px] font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-white ${
-                compact ? 'w-7 justify-center' : 'px-2.5'
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-hairline text-[12px] font-medium text-sky-700 transition-colors hover:border-sky-300 hover:bg-white sm:h-7 ${
+                compact ? 'w-9 justify-center sm:w-7' : 'px-2.5'
             }`}
         >
             <i className="fa-solid fa-video text-[10px]" aria-hidden="true" />
