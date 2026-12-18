@@ -1,4 +1,4 @@
-import { LevelBadge } from './WorkoutLevel'
+import { LEVEL_LABELS, LevelBadge } from './WorkoutLevel'
 import { createContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { type Figure, AreaRow, ArrowButton, BarButton, TextTabs, DoneTick, FigureStrip, LoadBar, NextAction, NextBlock, PageHero, RowText, Tag, TickBox } from './Blok'
 import Spinner from './Spinner'
@@ -69,7 +69,7 @@ import {
     savePlanNote,
     deletePlanNote,
 } from '../services/fitnessPlan'
-import { FITNESS_PLAN_KINDS, FITNESS_PLAN_PARTS, FITNESS_FLAG_COLORS, CONDITIONING_CATEGORIES } from '../types'
+import { FITNESS_PLAN_KINDS, FITNESS_PLAN_PARTS, FITNESS_FLAG_COLORS, CONDITIONING_CATEGORIES, WORKOUT_LEVELS } from '../types'
 import { logVolume } from '../lib/trainingLoad'
 import { listWeightLogs } from '../services/weightLogs'
 import { daysBetween } from '../lib/weightTrend'
@@ -2407,6 +2407,8 @@ function AddDrawer({
     const [part, setPart] = useState<FitnessPlanPart>('morning')
     const [kind, setKind] = useState<FitnessPlanKind>('workout')
     const [query, setQuery] = useState('')
+    /** Only show workouts and sessions of this level; null shows every level. */
+    const [level, setLevel] = useState<WorkoutLevel | null>(null)
     const [page, setPage] = useState(1)
     const [busy, setBusy] = useState(false)
 
@@ -2416,6 +2418,7 @@ function AddDrawer({
         setPart(target.part)
         setKind('workout')
         setQuery('')
+        setLevel(null)
         setPage(1)
         setBusy(false)
     }
@@ -2435,15 +2438,15 @@ function AddDrawer({
     const meta = KIND_META[kind]
 
     const workoutResults = useMemo(() => {
-        const base = q
-            ? workouts.filter(
-                  (w) =>
-                      w.name.toLowerCase().includes(q) ||
-                      (w.description ?? '').toLowerCase().includes(q)
-              )
-            : workouts
+        const base = workouts.filter(
+            (w) =>
+                (!level || w.level === level) &&
+                (!q ||
+                    w.name.toLowerCase().includes(q) ||
+                    (w.description ?? '').toLowerCase().includes(q))
+        )
         return [...base].sort((a, b) => a.name.localeCompare(b.name))
-    }, [workouts, q])
+    }, [workouts, q, level])
 
     const workoutDetail = (w: Workout) => {
         const mins = estimateWorkoutMinutes(w)
@@ -2458,17 +2461,17 @@ function AddDrawer({
 
     const groups = useConditioningGroups()
     const sessionResults = useMemo(() => {
-        const base = q
-            ? sessions.filter(
-                  (s) =>
-                      s.name.toLowerCase().includes(q) ||
-                      (s.purpose ?? '').toLowerCase().includes(q) ||
-                      s.category.toLowerCase().includes(q) ||
-                      (findGroup(groups, s.group)?.name ?? '').toLowerCase().includes(q)
-              )
-            : sessions
+        const base = sessions.filter(
+            (s) =>
+                (!level || s.level === level) &&
+                (!q ||
+                    s.name.toLowerCase().includes(q) ||
+                    (s.purpose ?? '').toLowerCase().includes(q) ||
+                    s.category.toLowerCase().includes(q) ||
+                    (findGroup(groups, s.group)?.name ?? '').toLowerCase().includes(q))
+        )
         return [...base].sort((a, b) => a.name.localeCompare(b.name))
-    }, [sessions, q, groups])
+    }, [sessions, q, groups, level])
 
     // Searching looks through everything, grouped by category: strength
     // workouts first, then sessions under their own category (Running, Rugby…)
@@ -2520,10 +2523,14 @@ function AddDrawer({
         kind === 'workout'
             ? workouts.length === 0
                 ? 'No workouts yet — build some in Strength.'
-                : 'No workouts found.'
+                : level
+                  ? `No ${LEVEL_LABELS[level].toLowerCase()} workouts.`
+                  : 'No workouts found.'
             : sessions.length === 0
               ? 'No sessions yet — build some in Conditioning.'
-              : 'No sessions found.'
+              : level
+                ? `No ${LEVEL_LABELS[level].toLowerCase()} sessions.`
+                : 'No sessions found.'
 
     const longDay = view
         ? new Date(`${view.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric' })
@@ -2571,6 +2578,22 @@ function AddDrawer({
                             setPage(1)
                         }}
                     />
+                    <div role="group" aria-label="Level" className="grid grid-cols-4 gap-1">
+                        {([null, ...WORKOUT_LEVELS] as const).map((l) => (
+                            <button
+                                key={l ?? 'any'}
+                                type="button"
+                                aria-pressed={level === l}
+                                onClick={() => {
+                                    setLevel(l)
+                                    setPage(1)
+                                }}
+                                className={`h-9 text-[13px] ${level === l ? 'bg-neutral-900 font-medium text-white' : 'bg-[#f4f4f4] hover:bg-[#ebebeb]'}`}
+                            >
+                                {l ? LEVEL_LABELS[l] : 'Any level'}
+                            </button>
+                        ))}
+                    </div>
                     {!q && <TextTabs
                         label="Kind"
                         size={15}
@@ -2598,7 +2621,9 @@ function AddDrawer({
                     )}
 
                     {q && searchGroups.length === 0 && (
-                        <p className="bg-[#f7f7f7] px-4 py-4 text-neutral-600">Nothing found.</p>
+                        <p className="bg-[#f7f7f7] px-4 py-4 text-neutral-600">
+                            {level ? `Nothing ${LEVEL_LABELS[level].toLowerCase()} found.` : 'Nothing found.'}
+                        </p>
                     )}
                     {searchGroups.map((g) => (
                         <section key={g.key} className="flex flex-col gap-1">
