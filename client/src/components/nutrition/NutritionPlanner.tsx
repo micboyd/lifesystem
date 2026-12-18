@@ -36,6 +36,8 @@ import {
     useMediaQuery,
     BOARD_GRID,
     LARGE_QUERY,
+    WeekBoardScroller,
+    WEEK_BOARD_GRID,
 } from '../planner/WeekPlannerUI'
 import {
     HeroMenu,
@@ -2633,7 +2635,8 @@ function MealDayPanels({
     const dragged = drag.active ? entries.find((e) => e._id === drag.active!.id) : undefined
 
     return (
-        <div {...drag.boardProps} className="grid grid-cols-7 gap-2">
+        <WeekBoardScroller weekStart={days[0]}>
+        <div {...drag.boardProps} className={WEEK_BOARD_GRID}>
             {days.map((date, i) => {
                 const isToday = date === today
                 const items = dayItems(date)
@@ -2644,13 +2647,14 @@ function MealDayPanels({
                 return (
                     <section
                         key={date}
+                        data-today={isToday || undefined}
                         aria-label={d.toLocaleDateString('en-GB', {
                             weekday: 'long',
                             day: 'numeric',
                             month: 'long',
                         })}
                         {...drag.dayProps(date)}
-                        className={`flex min-h-[340px] min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
+                        className={`flex min-h-[340px] min-w-[320px] flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
                     >
                         <div
                             className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}
@@ -2785,5 +2789,6 @@ function MealDayPanels({
                 )
             })}
         </div>
+        </WeekBoardScroller>
     )
 }

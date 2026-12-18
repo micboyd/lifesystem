@@ -105,6 +105,8 @@ import {
     relativeWeekLabel,
     useMediaQuery,
     LARGE_QUERY,
+    WeekBoardScroller,
+    WEEK_BOARD_GRID,
 } from './planner/WeekPlannerUI'
 import {
     HeroMenu,
@@ -3704,7 +3706,8 @@ function DayPanels({
     }
 
     return (
-        <div {...drag.boardProps} className="grid grid-cols-7 gap-2">
+        <WeekBoardScroller weekStart={days[0]}>
+        <div {...drag.boardProps} className={WEEK_BOARD_GRID}>
             {days.map((date) => {
                 const isToday = date === today
                 const items = dayItems(date)
@@ -3714,6 +3717,7 @@ function DayPanels({
                 return (
                     <section
                         key={date}
+                        data-today={isToday || undefined}
                         {...drag.dayProps(date)}
                         aria-label={d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
                         onContextMenu={
@@ -3724,7 +3728,7 @@ function DayPanels({
                                   }
                                 : undefined
                         }
-                        className={`flex ${readOnly ? 'min-h-[200px]' : 'min-h-[340px]'} min-w-0 flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
+                        className={`flex ${readOnly ? 'min-h-[200px]' : 'min-h-[340px]'} min-w-[320px] flex-col ${isToday ? 'bg-[#f4f4f4]' : 'bg-[#f7f7f7]'}`}
                     >
                         <div className={`px-3.5 pb-3.5 pt-3.5 ${isToday ? 'bg-neutral-900 text-white' : ''}`}>
                             <p className="flex items-center justify-between gap-1">
@@ -3826,6 +3830,7 @@ function DayPanels({
                 )
             })}
         </div>
+        </WeekBoardScroller>
     )
 }
 

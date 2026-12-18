@@ -36,6 +36,39 @@ export const LARGE_QUERY = '(min-width: 1024px)'
 export const BOARD_GRID =
     'grid items-start gap-3 grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7'
 
+/**
+ * The seven-column week board's grid: every day is at least 320px wide, so the
+ * cards never squash; when the week doesn't fit, it scrolls sideways inside
+ * `WeekBoardScroller`, like the calendar's month grid.
+ */
+export const WEEK_BOARD_GRID = 'grid grid-cols-[repeat(7,minmax(320px,1fr))] gap-2'
+
+/**
+ * Wraps a week board so it scrolls sideways when the window is too narrow for
+ * seven columns. On load (and on a new week) it centres today's column, marked
+ * with `data-today`, so the user lands on the current day.
+ */
+export function WeekBoardScroller({ weekStart, children }: { weekStart: string; children: ReactNode }) {
+    const ref = useRef<HTMLDivElement>(null)
+    useLayoutEffect(() => {
+        const container = ref.current
+        if (!container || container.scrollWidth <= container.clientWidth) return
+        const cell = container.querySelector<HTMLElement>('[data-today]')
+        if (!cell) {
+            container.scrollLeft = 0
+            return
+        }
+        const cRect = container.getBoundingClientRect()
+        const tRect = cell.getBoundingClientRect()
+        container.scrollLeft += tRect.left - cRect.left - (container.clientWidth / 2 - tRect.width / 2)
+    }, [weekStart])
+    return (
+        <div ref={ref} className="overflow-x-auto overscroll-x-contain">
+            {children}
+        </div>
+    )
+}
+
 /** Whether a media query matches, kept live as the window resizes. */
 export function useMediaQuery(query: string): boolean {
     return useSyncExternalStore(
