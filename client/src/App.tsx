@@ -27,6 +27,7 @@ import Walking from './pages/Walking'
 import WalkPlanner from './pages/WalkPlanner'
 import PerfectDay from './pages/PerfectDay'
 import Notes from './pages/Notes'
+import Todos from './pages/Todos'
 import Weather from './pages/Weather'
 import Login from './pages/Login'
 import Profile from './pages/Profile'
@@ -118,6 +119,7 @@ export default function App() {
                 <Route path="/consistency" element={<Consistency />} />
                 <Route path="/walking" element={<Walking />} />
                 <Route path="/notes" element={<Notes />} />
+                <Route path="/todos" element={<Todos />} />
                 <Route path="/styleguide" element={<StyleGuide />} />
 
                 <Route path="*" element={<NotFound />} />

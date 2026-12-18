@@ -65,6 +65,9 @@ import RemindersDaySection from '../components/reminders/RemindersDaySection'
 import { MonthSkeleton, YearSkeleton } from '../components/calendar/CalendarSkeleton'
 import { PAST_BLOCK } from '../lib/eventColors'
 import TimeboxDay from '../components/timebox/TimeboxDay'
+import TodoDayList from '../components/todos/TodoDayList'
+import { todoSummary } from '../services/todos'
+import { useDataVersion } from '../context/DataSyncContext'
 
 type CalendarView = 'Month' | 'Year' | 'Day'
 const VIEWS: CalendarView[] = ['Year', 'Month', 'Day']
@@ -174,6 +177,11 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
     const [leaveDate, setLeaveDate] = useState<string | null>(null)
     // Day whose reminders are being edited in the drawer.
     const [reminderDate, setReminderDate] = useState<string | null>(null)
+    // Day whose to-do list is open in the drawer.
+    const [todoDate, setTodoDate] = useState<string | null>(null)
+    // Open / total to-dos on the Day view's day, for its button.
+    const [dayTodos, setDayTodos] = useState<{ date: string; open: number; total: number } | null>(null)
+    const todosVersion = useDataVersion('todos')
     // Day whose birthdays are being listed in the drawer.
     const [birthdayDate, setBirthdayDate] = useState<string | null>(null)
     // Event copied via a chip's copy icon, ready to paste into an empty slot.
@@ -258,6 +266,17 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
     useEffect(() => {
         reload()
     }, [reload])
+
+    useEffect(() => {
+        if (view !== 'Day') return
+        let live = true
+        todoSummary(focusDate)
+            .then((s) => live && setDayTodos({ date: s.date, open: s.open, total: s.total }))
+            .catch(() => live && setDayTodos(null))
+        return () => {
+            live = false
+        }
+    }, [view, focusDate, todosVersion])
 
     // ── Totals handlers ──
     async function handleSetValue(rowId: string, date: string, value: number | null) {
@@ -714,6 +733,17 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                     </div>
                 </div>
                 <div className="ml-auto flex flex-wrap items-center gap-2">
+                    {view === 'Day' && (
+                        <BarButton solid onClick={() => setTodoDate(focusDate)}>
+                            <i className="fa-solid fa-list-check text-[12px]" aria-hidden="true" />
+                            To-dos
+                            {dayTodos?.date === focusDate && dayTodos.total > 0 && (
+                                <span className="tabular-nums opacity-70">
+                                    {dayTodos.open > 0 ? dayTodos.open : '✓'}
+                                </span>
+                            )}
+                        </BarButton>
+                    )}
                     {!isToday && (
                         <BarButton onClick={() => setFocusDate(todayKey())} className="!border-neutral-300">
                             Today
@@ -996,6 +1026,23 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                         onChange={reload}
                     />
                 )}
+            </Drawer>
+
+            {/* A day's to-do list — opened from the Day view's To-dos button. */}
+            <Drawer
+                open={!!todoDate}
+                onClose={() => setTodoDate(null)}
+                title={todoDate ? `To-dos · ${formatDateLong(todoDate)}` : 'To-dos'}
+                size="xl"
+                footer={
+                    todoDate ? (
+                        <BarButton to={`/todos?date=${todoDate}`} arrow>
+                            Open in To-dos
+                        </BarButton>
+                    ) : undefined
+                }
+            >
+                {todoDate && <TodoDayList key={todoDate} date={todoDate} autoFocus />}
             </Drawer>
 
             {/* Birthdays for a day — opened from a day's cake icon. */}

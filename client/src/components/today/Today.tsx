@@ -33,6 +33,7 @@ import { useBudgetToday } from '../dashboard/useBudgetToday'
 import { useSteps } from '../dashboard/useSteps'
 import { CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
 import type { DaysUntilItem, Event, Part } from '../../types'
+import TodoSnapshot from '../todos/TodoSnapshot'
 
 /* AdminLife 3.0 Today. The day's progress, the one next thing in black, the
    numbers that matter, what's left today, a peek at tomorrow, and a single grey
@@ -364,6 +365,7 @@ export default function Today() {
                             >
                                 Later today
                             </h2>
+                            <TodoSnapshot date={today} />
                         </div>
                         {!day ? (
                             <div className="flex flex-col gap-1">

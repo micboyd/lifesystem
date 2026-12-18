@@ -74,6 +74,12 @@ export const NAV_ITEMS: NavItem[] = [
         tone: 'bg-area-countdowns-bg text-area-countdowns', dot: 'bg-tint-walking',
     },
     {
+        label: 'To-dos',
+        to: '/todos',
+        icon: 'fa-list-check',
+        tone: 'bg-neutral-100 text-neutral-700', dot: 'bg-neutral-900',
+    },
+    {
         label: 'Notes',
         to: '/notes',
         icon: 'fa-note-sticky',
@@ -98,7 +104,7 @@ export interface NavGroup {
  * above; any item left out of every group lands in a trailing "More" group.
  */
 export const NAV_GROUPS: NavGroup[] = [
-    { label: 'Day to day', paths: ['/', '/calendar', '/notes', '/weather'] },
+    { label: 'Day to day', paths: ['/', '/calendar', '/todos', '/notes', '/weather'] },
     { label: 'Plan', paths: ['/goals'] },
     { label: 'Health', paths: ['/fitness', '/nutrition', '/walking', '/timeline', '/consistency'] },
     { label: 'Money', paths: ['/finances'] },

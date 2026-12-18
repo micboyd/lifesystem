@@ -183,6 +183,7 @@ const MENU: { label: string; items: { label: string; to: string; color?: string 
         items: [
             { label: 'Today', to: '/', color: '#111111' },
             { label: 'Calendar', to: '/calendar' },
+            { label: 'To-dos', to: '/todos' },
             { label: 'Notes', to: '/notes' },
         ],
     },

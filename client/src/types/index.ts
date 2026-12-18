@@ -1859,3 +1859,31 @@ export interface FitnessGoal {
     createdAt: string
     updatedAt: string
 }
+
+/** One item on a day's to-do list. Children share their parent's day. */
+export interface Todo {
+    _id: string
+    date: string
+    text: string
+    notes?: string
+    done: boolean
+    doneAt?: string
+    flagged: boolean
+    parent: string | null
+    order: number
+    /** Times it has been pushed on to a later day. */
+    rolled: number
+    createdAt: string
+    updatedAt: string
+}
+
+/** The Today page's to-do snapshot for one day. */
+export interface TodoSummary {
+    date: string
+    open: number
+    done: number
+    total: number
+    /** Open items still sitting on earlier days. */
+    overdue: number
+    top: { _id: string; text: string; flagged: boolean }[]
+}

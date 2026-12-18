@@ -24,6 +24,7 @@ export function pageNameForPath(pathname: string): string | null {
     if (pathname.startsWith('/finances')) return 'Finances'
     if (pathname === '/days-since') return 'Days Since'
     if (pathname === '/notes') return 'Notes'
+    if (pathname === '/todos') return 'To-dos'
     if (pathname === '/weather') return 'Weather'
     if (pathname === '/profile') return 'Profile'
     if (pathname === '/perfect-day') return 'Perfect day'
