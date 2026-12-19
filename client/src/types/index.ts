@@ -902,6 +902,7 @@ export interface Milestone {
     title: string
     completed: boolean
     order: number
+    notes?: string
 }
 
 export type ProgressMode = 'manual' | 'auto'

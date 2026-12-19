@@ -3,8 +3,8 @@ import type { ApiResponse, Goal } from '../types'
 
 export interface GoalInput {
     title: string
-    description?: string
-    targetDate?: string
+    description?: string | null
+    targetDate?: string | null
     progress?: number
     status?: Goal['status']
     progressMode?: Goal['progressMode']
@@ -36,12 +36,17 @@ export async function addMilestone(goalId: string, title: string): Promise<Goal>
     return res.data.data
 }
 
-export async function updateMilestone(goalId: string, milestoneId: string, fields: { title?: string; completed?: boolean }): Promise<Goal> {
+export async function updateMilestone(goalId: string, milestoneId: string, fields: { title?: string; completed?: boolean; notes?: string }): Promise<Goal> {
     const res = await api.put<ApiResponse<Goal>>(`/goals/${goalId}/milestones/${milestoneId}`, fields)
     return res.data.data
 }
 
 export async function deleteMilestone(goalId: string, milestoneId: string): Promise<Goal> {
     const res = await api.delete<ApiResponse<Goal>>(`/goals/${goalId}/milestones/${milestoneId}`)
+    return res.data.data
+}
+
+export async function reorderMilestones(goalId: string, ids: string[]): Promise<Goal> {
+    const res = await api.put<ApiResponse<Goal>>(`/goals/${goalId}/milestones/order`, { ids })
     return res.data.data
 }

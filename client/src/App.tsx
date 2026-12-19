@@ -21,6 +21,7 @@ import Birthdays from './pages/Birthdays'
 import DaysSince from './pages/DaysSince'
 import DaysUntil from './pages/DaysUntil'
 import Goals from './pages/Goals'
+import GoalPage from './pages/GoalPage'
 import Timeline from './pages/Timeline'
 import Consistency from './pages/Consistency'
 import Walking from './pages/Walking'
@@ -114,6 +115,7 @@ export default function App() {
                 <Route path="/days-until" element={<DaysUntil />} />
                 <Route path="/weather" element={<Weather />} />
                 <Route path="/goals" element={<Goals />} />
+                <Route path="/goals/:id" element={<GoalPage />} />
                 <Route path="/timeline" element={<Timeline />} />
                 <Route path="/timebox" element={<Navigate to="/calendar?view=day" replace />} />
                 <Route path="/consistency" element={<Consistency />} />

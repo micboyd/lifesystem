@@ -1,8 +1,8 @@
 import { BarButton, FigureStrip, PageHero } from '../components/Blok'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import Container from '../components/Container'
 import { Card } from '../components/Card'
-import Button from '../components/Button'
 import Spinner from '../components/Spinner'
 import Tabs from '../components/Tabs'
 import EmptyState from '../components/EmptyState'
@@ -10,20 +10,15 @@ import ConfirmModal from '../components/ConfirmModal'
 import DropdownMenu, { type MenuEntry } from '../components/DropdownMenu'
 import SystemCard from '../components/goals/SystemCard'
 import HabitRow from '../components/goals/HabitRow'
-import HabitModal, { type HabitDraft } from '../components/goals/HabitModal'
-import GoalModal, { type GoalDraft } from '../components/goals/GoalModal'
-import GoalDrawer from '../components/goals/GoalDrawer'
+import HabitModal from '../components/goals/HabitModal'
+import AddLine from '../components/goals/AddLine'
+import { useGoalsData } from '../components/goals/useGoalsData'
 import { MoreTrigger, SectionLabel } from '../components/goals/ui'
-import { listGoals, createGoal, updateGoal, deleteGoal } from '../services/goals'
-import { listHabits, listLogs, createHabit, updateHabit, deleteHabit, checkHabit, uncheckHabit } from '../services/habits'
-import { useInvalidate } from '../context/DataSyncContext'
-import { addDays, todayKey } from '../lib/calendar'
+import { createGoal } from '../services/goals'
 import { iconForHabit } from '../lib/habitIcons'
-import { buildSystems, completedDates, lastDays, linkChange, streakFor } from '../lib/habitSystem'
-import type { Goal, HabitDef, HabitLog } from '../types'
+import { buildSystems, lastDays, streakFor } from '../lib/habitSystem'
+import type { Goal, HabitDef } from '../types'
 
-/** How far back logs are pulled — long enough for any realistic streak. */
-const LOG_WINDOW_DAYS = 120
 const DOT_DAYS = 14
 const TABS = ['Active', 'Done'] as const
 type Tab = (typeof TABS)[number]
@@ -35,31 +30,17 @@ type Confirm = { kind: 'goal'; goal: Goal } | { kind: 'habit'; habit: HabitDef }
  * daily habits that feed it, and today's ticks happen right there in the row.
  */
 export default function Goals() {
-    const invalidate = useInvalidate()
-    const today = todayKey()
-    const [goals, setGoals] = useState<Goal[]>([])
-    const [habits, setHabits] = useState<HabitDef[]>([])
-    const [logs, setLogs] = useState<HabitLog[]>([])
-    const [loading, setLoading] = useState(true)
+    const navigate = useNavigate()
+    const data = useGoalsData()
+    const { today, goals, habits, loading, done, busy } = data
     const [tab, setTab] = useState<Tab>('Active')
-    const [busy, setBusy] = useState<Set<string>>(new Set())
-
-    const [habitEditor, setHabitEditor] = useState<{ habit: HabitDef | null; presetGoalIds: string[] } | null>(null)
-    const [goalEditor, setGoalEditor] = useState<{ goal: Goal | null } | null>(null)
-    const [openGoalId, setOpenGoalId] = useState<string | null>(null)
+    const [habitEditor, setHabitEditor] = useState<{
+        habit: HabitDef | null
+        presetGoalIds: string[]
+    } | null>(null)
     const [confirm, setConfirm] = useState<Confirm | null>(null)
+    const newGoalRef = useRef<HTMLInputElement>(null)
 
-    useEffect(() => {
-        Promise.all([listGoals(), listHabits(), listLogs(addDays(today, -LOG_WINDOW_DAYS), today)])
-            .then(([g, h, l]) => {
-                setGoals(g)
-                setHabits(h)
-                setLogs(l)
-            })
-            .finally(() => setLoading(false))
-    }, [today])
-
-    const done = useMemo(() => completedDates(logs), [logs])
     const days = useMemo(() => lastDays(today, DOT_DAYS), [today])
     const systems = useMemo(() => buildSystems(goals, habits), [goals, habits])
     const activeHabits = habits.filter((h) => h.active)
@@ -68,114 +49,28 @@ export default function Goals() {
     const activeGoals = goals.filter((g) => g.status === 'active')
     const finishedGoals = goals.filter((g) => g.status !== 'active')
     const archivedHabits = habits.filter((h) => !h.active)
-    const openGoal = goals.find((g) => g._id === openGoalId) ?? null
+    const open = (g: Goal) => navigate(`/goals/${g._id}`)
 
-    const replaceGoal = useCallback(
-        (g: Goal) => setGoals((prev) => prev.map((x) => (x._id === g._id ? g : x))),
-        []
-    )
-
-    // ─── Ticking ────────────────────────────────────────────────────────────
-
-    async function toggle(habit: HabitDef) {
-        if (busy.has(habit._id)) return
-        setBusy((s) => new Set(s).add(habit._id))
-        const isDone = done.get(habit._id)?.has(today) ?? false
-        try {
-            if (isDone) {
-                await uncheckHabit(habit._id, today)
-                setLogs((prev) => prev.filter((l) => !(l.habit === habit._id && l.date === today)))
-            } else {
-                const log = await checkHabit(habit._id, today)
-                setLogs((prev) => [...prev.filter((l) => !(l.habit === habit._id && l.date === today)), log])
-            }
-            invalidate('habits')
-            // Habit-driven progress is computed server-side, so re-read it.
-            if (goals.some((g) => g.progressMode === 'auto' && g.linkedHabits.includes(habit._id))) {
-                setGoals(await listGoals())
-            }
-        } finally {
-            setBusy((s) => {
-                const n = new Set(s)
-                n.delete(habit._id)
-                return n
-            })
-        }
+    /** A new goal starts as just a title; everything else is filled in on its page. */
+    async function addGoal(title: string) {
+        const created = await createGoal({ title, progressMode: 'manual' })
+        data.setGoals((prev) => [created, ...prev])
+        open(created)
     }
 
-    // ─── Saving ─────────────────────────────────────────────────────────────
-
-    async function saveHabit(draft: HabitDraft) {
-        const existing = habitEditor?.habit ?? null
-        const habit = existing
-            ? await updateHabit(existing._id, {
-                  name: draft.name,
-                  description: draft.description || undefined,
-                  icon: draft.icon ?? null,
-                  part: draft.part ?? null,
-              })
-            : await createHabit(draft.name, draft.description || undefined, draft.icon, draft.part)
-        setHabits((prev) => (existing ? prev.map((h) => (h._id === habit._id ? habit : h)) : [...prev, habit]))
-
-        // Links live on the goal, so join or leave each goal whose membership changed.
-        const changed = activeGoals.filter(
-            (g) => g.linkedHabits.includes(habit._id) !== draft.goalIds.includes(g._id)
-        )
-        const updated = await Promise.all(
-            changed.map((g) => updateGoal(g._id, linkChange(g, habit._id, draft.goalIds.includes(g._id))))
-        )
-        updated.forEach(replaceGoal)
-        invalidate('habits')
-        setHabitEditor(null)
-    }
-
-    async function saveGoal(draft: GoalDraft) {
-        const existing = goalEditor?.goal ?? null
-        const fields = {
-            title: draft.title,
-            description: draft.description || undefined,
-            targetDate: draft.targetDate || undefined,
-            linkedHabits: draft.habitIds,
-        }
-        if (existing) {
-            // Mirror linkChange: first habit in → follow habits; last one out → manual.
-            const hadHabits = existing.linkedHabits.length > 0
-            const hasHabits = draft.habitIds.length > 0
-            const mode = !hadHabits && hasHabits ? 'auto' : hadHabits && !hasHabits ? 'manual' : undefined
-            replaceGoal(await updateGoal(existing._id, { ...fields, ...(mode ? { progressMode: mode } : {}) }))
-        } else {
-            const created = await createGoal({
-                ...fields,
-                progressMode: draft.habitIds.length > 0 ? 'auto' : 'manual',
-            })
-            setGoals((prev) => [created, ...prev])
-        }
-        setGoalEditor(null)
-    }
-
-    async function setGoalStatus(goal: Goal, status: Goal['status']) {
-        replaceGoal(await updateGoal(goal._id, { status }))
-    }
-
-    async function setHabitActive(habit: HabitDef, active: boolean) {
-        const updated = await updateHabit(habit._id, { active })
-        setHabits((prev) => prev.map((h) => (h._id === habit._id ? updated : h)))
-        invalidate('habits')
+    function startNewGoal() {
+        setTab('Active')
+        // The box is only there on the Active tab; wait a frame for it.
+        requestAnimationFrame(() => {
+            newGoalRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+            newGoalRef.current?.focus()
+        })
     }
 
     async function handleConfirm() {
         if (!confirm) return
-        if (confirm.kind === 'goal') {
-            await deleteGoal(confirm.goal._id)
-            setGoals((prev) => prev.filter((g) => g._id !== confirm.goal._id))
-            if (openGoalId === confirm.goal._id) setOpenGoalId(null)
-        } else {
-            await deleteHabit(confirm.habit._id)
-            setHabits((prev) => prev.filter((h) => h._id !== confirm.habit._id))
-            // The server unlinks it from every goal, which can change their progress.
-            setGoals(await listGoals())
-            invalidate('habits')
-        }
+        if (confirm.kind === 'goal') await data.removeGoal(confirm.goal)
+        else await data.removeHabit(confirm.habit)
         setConfirm(null)
     }
 
@@ -183,8 +78,16 @@ export default function Goals() {
 
     function habitMenu(habit: HabitDef): MenuEntry[] {
         return [
-            { label: 'Edit', icon: 'fa-solid fa-pen', onClick: () => setHabitEditor({ habit, presetGoalIds: [] }) },
-            { label: 'Archive', icon: 'fa-solid fa-box-archive', onClick: () => setHabitActive(habit, false) },
+            {
+                label: 'Edit',
+                icon: 'fa-solid fa-pen',
+                onClick: () => setHabitEditor({ habit, presetGoalIds: [] }),
+            },
+            {
+                label: 'Archive',
+                icon: 'fa-solid fa-box-archive',
+                onClick: () => data.setHabitActive(habit, false),
+            },
             'divider',
             {
                 label: 'Delete',
@@ -199,18 +102,26 @@ export default function Goals() {
         const status: MenuEntry[] =
             goal.status === 'active'
                 ? [
-                      { label: 'Mark achieved', icon: 'fa-solid fa-check', onClick: () => setGoalStatus(goal, 'completed') },
-                      { label: 'Drop it', icon: 'fa-solid fa-ban', onClick: () => setGoalStatus(goal, 'abandoned') },
+                      {
+                          label: 'Mark achieved',
+                          icon: 'fa-solid fa-check',
+                          onClick: () => data.setGoalStatus(goal, 'completed'),
+                      },
+                      {
+                          label: 'Drop it',
+                          icon: 'fa-solid fa-ban',
+                          onClick: () => data.setGoalStatus(goal, 'abandoned'),
+                      },
                   ]
                 : [
                       {
                           label: 'Make active again',
                           icon: 'fa-solid fa-rotate-left',
-                          onClick: () => setGoalStatus(goal, 'active'),
+                          onClick: () => data.setGoalStatus(goal, 'active'),
                       },
                   ]
         return [
-            { label: 'Edit', icon: 'fa-solid fa-pen', onClick: () => setGoalEditor({ goal }) },
+            { label: 'Open', icon: 'fa-solid fa-arrow-right', onClick: () => open(goal) },
             ...status,
             'divider',
             {
@@ -224,7 +135,11 @@ export default function Goals() {
 
     function archivedHabitMenu(habit: HabitDef): MenuEntry[] {
         return [
-            { label: 'Restore', icon: 'fa-solid fa-rotate-left', onClick: () => setHabitActive(habit, true) },
+            {
+                label: 'Restore',
+                icon: 'fa-solid fa-rotate-left',
+                onClick: () => data.setHabitActive(habit, true),
+            },
             'divider',
             {
                 label: 'Delete',
@@ -237,29 +152,26 @@ export default function Goals() {
 
     // ─── Render ─────────────────────────────────────────────────────────────
 
+    const actions = (
+        <>
+            <BarButton onClick={() => setHabitEditor({ habit: null, presetGoalIds: [] })}>
+                New habit
+            </BarButton>
+            <BarButton solid onClick={startNewGoal}>
+                New goal
+            </BarButton>
+        </>
+    )
+
     return (
         <Container as="main" className="py-10">
-            {(() => {
-                const actions = (
-                    <>
-                        <BarButton onClick={() => setHabitEditor({ habit: null, presetGoalIds: [] })}>New habit</BarButton>
-                        <BarButton solid onClick={() => setGoalEditor({ goal: null })}>
-                            New goal
-                        </BarButton>
-                    </>
-                )
-                return (
-                    <>
-                        <PageHero
-                            eyebrow={`${activeGoals.length} active ${activeGoals.length === 1 ? 'goal' : 'goals'} · ${activeHabits.length} ${activeHabits.length === 1 ? 'habit' : 'habits'}`}
-                            title="Goals and habits"
-                            actions={actions}
-                        />
-                        <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>
-                        <div className="mb-6 sm:mb-8" />
-                    </>
-                )
-            })()}
+            <PageHero
+                eyebrow={`${activeGoals.length} active ${activeGoals.length === 1 ? 'goal' : 'goals'} · ${activeHabits.length} ${activeHabits.length === 1 ? 'habit' : 'habits'}`}
+                title="Goals and habits"
+                actions={actions}
+            />
+            <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>
+            <div className="mb-6 sm:mb-8" />
 
             {loading ? (
                 <div className="grid place-items-center py-20">
@@ -276,58 +188,88 @@ export default function Goals() {
                                     label: 'Today',
                                     value: String(doneToday),
                                     unit: `of ${activeHabits.length} habits`,
-                                    ...(activeHabits.length ? { pct: (doneToday / activeHabits.length) * 100, color: '#111111' } : {}),
+                                    ...(activeHabits.length
+                                        ? {
+                                              pct: (doneToday / activeHabits.length) * 100,
+                                              color: '#111111',
+                                          }
+                                        : {}),
                                 },
-                                { label: 'Best streak', value: String(bestStreak), unit: bestStreak === 1 ? 'day' : 'days', note: 'Running now' },
-                                { label: 'Goals', value: String(activeGoals.length), note: 'In progress' },
+                                {
+                                    label: 'Best streak',
+                                    value: String(bestStreak),
+                                    unit: bestStreak === 1 ? 'day' : 'days',
+                                    note: 'Running now',
+                                },
+                                {
+                                    label: 'Goals',
+                                    value: String(activeGoals.length),
+                                    note: 'In progress',
+                                },
                             ]}
                         />
                     </div>
 
-                    <Tabs tabs={[...TABS]} value={tab} onChange={(t) => setTab(t as Tab)} className="mb-6" />
+                    <Tabs
+                        tabs={[...TABS]}
+                        value={tab}
+                        onChange={(t) => setTab(t as Tab)}
+                        className="mb-6"
+                    />
 
                     {tab === 'Active' ? (
-                        systems.length === 0 ? (
-                            <EmptyState
-                                icon="fa-solid fa-diagram-project"
-                                title="Nothing set up yet"
-                                description="Start with a goal and the daily habits that get you there, or just a habit."
-                                action={
-                                    <Button icon="fa-solid fa-plus" onClick={() => setGoalEditor({ goal: null })}>
-                                        New goal
-                                    </Button>
-                                }
-                            />
-                        ) : (
-                            <div className="flex flex-col gap-5">
-                                {systems.map(({ goal, habits: own }) => (
-                                    <SystemCard
-                                        key={goal?._id ?? 'standalone'}
-                                        goal={goal}
-                                        today={today}
-                                        habitCount={own.length}
-                                        onOpenGoal={goal ? () => setOpenGoalId(goal._id) : undefined}
-                                        onAddHabit={() =>
-                                            setHabitEditor({ habit: null, presetGoalIds: goal ? [goal._id] : [] })
-                                        }
-                                        goalMenu={goal ? goalMenu(goal) : undefined}
-                                    >
-                                        {own.map((h) => (
-                                            <HabitRow
-                                                key={h._id}
-                                                habit={h}
-                                                done={done.get(h._id)}
-                                                days={days}
-                                                today={today}
-                                                busy={busy.has(h._id)}
-                                                onToggle={() => toggle(h)}
-                                                menu={habitMenu(h)}
-                                            />
-                                        ))}
-                                    </SystemCard>
-                                ))}
+                        <>
+                            <div className="mb-8 max-w-3xl">
+                                <AddLine
+                                    placeholder="Add a goal…"
+                                    onAdd={addGoal}
+                                    inputRef={newGoalRef}
+                                />
+                                <p className="mt-2 hidden text-[12px] text-neutral-500 sm:block">
+                                    Enter to add it and open its page, where milestones, habits and
+                                    the date go.
+                                </p>
                             </div>
-                        )
+                            {systems.length === 0 ? (
+                                <EmptyState
+                                    icon="fa-solid fa-diagram-project"
+                                    title="Nothing set up yet"
+                                    description="Start with a goal above and the daily habits that get you there, or just a habit."
+                                />
+                            ) : (
+                                <div className="flex flex-col gap-5">
+                                    {systems.map(({ goal, habits: own }) => (
+                                        <SystemCard
+                                            key={goal?._id ?? 'standalone'}
+                                            goal={goal}
+                                            today={today}
+                                            habitCount={own.length}
+                                            onOpenGoal={goal ? () => open(goal) : undefined}
+                                            onAddHabit={() =>
+                                                setHabitEditor({
+                                                    habit: null,
+                                                    presetGoalIds: goal ? [goal._id] : [],
+                                                })
+                                            }
+                                            goalMenu={goal ? goalMenu(goal) : undefined}
+                                        >
+                                            {own.map((h) => (
+                                                <HabitRow
+                                                    key={h._id}
+                                                    habit={h}
+                                                    done={done.get(h._id)}
+                                                    days={days}
+                                                    today={today}
+                                                    busy={busy.has(h._id)}
+                                                    onToggle={() => data.toggle(h)}
+                                                    menu={habitMenu(h)}
+                                                />
+                                            ))}
+                                        </SystemCard>
+                                    ))}
+                                </div>
+                            )}
+                        </>
                     ) : (
                         <DoneTab
                             goals={finishedGoals}
@@ -345,24 +287,12 @@ export default function Goals() {
                     presetGoalIds={habitEditor.presetGoalIds}
                     goals={goals}
                     onClose={() => setHabitEditor(null)}
-                    onSave={saveHabit}
+                    onSave={async (draft) => {
+                        await data.saveHabit(draft, habitEditor.habit)
+                        setHabitEditor(null)
+                    }}
                 />
             )}
-            {goalEditor && (
-                <GoalModal
-                    goal={goalEditor.goal}
-                    habits={habits}
-                    onClose={() => setGoalEditor(null)}
-                    onSave={saveGoal}
-                />
-            )}
-            <GoalDrawer
-                goal={openGoal}
-                habits={habits}
-                onClose={() => setOpenGoalId(null)}
-                onChange={replaceGoal}
-                onEdit={() => openGoal && setGoalEditor({ goal: openGoal })}
-            />
             <ConfirmModal
                 open={confirm !== null}
                 danger
@@ -381,7 +311,6 @@ export default function Goals() {
         </Container>
     )
 }
-
 
 /** Finished goals and archived habits — out of the way, but recoverable. */
 function DoneTab({
@@ -411,11 +340,16 @@ function DoneTab({
                     <SectionLabel className="mb-3">Goals</SectionLabel>
                     <Card flush hover={false} className="flex flex-col gap-1 !bg-transparent">
                         {goals.map((g) => (
-                            <div key={g._id} className="flex min-h-[60px] items-center gap-3 bg-[#f4f4f4] px-4 py-2">
+                            <div
+                                key={g._id}
+                                className="flex min-h-[60px] items-center gap-3 bg-[#f4f4f4] px-4 py-2"
+                            >
                                 <span
                                     className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
- g.status === 'completed' ? 'bg-herb-50 text-herb' : 'bg-neutral-100 text-neutral-500'
- }`}
+                                        g.status === 'completed'
+                                            ? 'bg-herb-50 text-herb'
+                                            : 'bg-neutral-100 text-neutral-500'
+                                    }`}
                                 >
                                     <i
                                         className={`fa-solid ${g.status === 'completed' ? 'fa-trophy' : 'fa-ban'}`}
@@ -423,12 +357,21 @@ function DoneTab({
                                     />
                                 </span>
                                 <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm font-semibold text-neutral-900">{g.title}</p>
+                                    <Link
+                                        to={`/goals/${g._id}`}
+                                        className="block truncate text-sm font-semibold text-neutral-900 hover:underline"
+                                    >
+                                        {g.title}
+                                    </Link>
                                     <p className="text-xs text-neutral-500">
                                         {g.status === 'completed' ? 'Achieved' : 'Dropped'}
                                     </p>
                                 </div>
-                                <DropdownMenu align="right" trigger={<MoreTrigger />} items={goalMenu(g)} />
+                                <DropdownMenu
+                                    align="right"
+                                    trigger={<MoreTrigger />}
+                                    items={goalMenu(g)}
+                                />
                             </div>
                         ))}
                     </Card>
@@ -439,12 +382,24 @@ function DoneTab({
                     <SectionLabel className="mb-3">Archived habits</SectionLabel>
                     <Card flush hover={false} className="flex flex-col gap-1 !bg-transparent">
                         {habits.map((h) => (
-                            <div key={h._id} className="flex min-h-[60px] items-center gap-3 bg-[#f4f4f4] px-4 py-2">
+                            <div
+                                key={h._id}
+                                className="flex min-h-[60px] items-center gap-3 bg-[#f4f4f4] px-4 py-2"
+                            >
                                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-neutral-100 text-neutral-500">
-                                    <i className={iconForHabit(h.name, h.icon)} aria-hidden="true" />
+                                    <i
+                                        className={iconForHabit(h.name, h.icon)}
+                                        aria-hidden="true"
+                                    />
                                 </span>
-                                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900">{h.name}</p>
-                                <DropdownMenu align="right" trigger={<MoreTrigger />} items={habitMenu(h)} />
+                                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900">
+                                    {h.name}
+                                </p>
+                                <DropdownMenu
+                                    align="right"
+                                    trigger={<MoreTrigger />}
+                                    items={habitMenu(h)}
+                                />
                             </div>
                         ))}
                     </Card>

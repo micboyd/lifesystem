@@ -11,6 +11,7 @@ export interface IMilestone {
     title: string
     completed: boolean
     order: number
+    notes?: string
 }
 
 export interface IGoal extends Document {
@@ -36,6 +37,7 @@ const milestoneSchema = new Schema<IMilestone>(
         title: { type: String, required: true, trim: true },
         completed: { type: Boolean, default: false },
         order: { type: Number, default: 0 },
+        notes: { type: String, trim: true },
     },
     { _id: true }
 )

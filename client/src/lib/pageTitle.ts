@@ -10,6 +10,7 @@ export function pageNameForPath(pathname: string): string | null {
     if (pathname === '/login') return 'Sign in'
     if (pathname === '/calendar') return 'Calendar'
     if (pathname === '/goals') return 'Habits & goals'
+    if (pathname.startsWith('/goals/')) return 'Goal'
     if (pathname === '/fitness') return 'Fitness'
     if (pathname === '/nutrition') return 'Nutrition'
     if (pathname.startsWith('/walking')) return 'Walking'

@@ -154,9 +154,16 @@ export async function updateGoal(req: AuthRequest, res: Response) {
     if (isDateKey(req.body.startDate)) fields.startDate = req.body.startDate
     if (req.body.startDate === null || req.body.startDate === '') fields.startDate = undefined
 
+    // Fields set to undefined above are being cleared.
+    const $set: Record<string, unknown> = {}
+    const $unset: Record<string, ''> = {}
+    for (const [k, v] of Object.entries(fields)) {
+        if (v === undefined) $unset[k] = ''
+        else $set[k] = v
+    }
     const goal = await Goal.findOneAndUpdate(
         { _id: req.params.id, user: req.userId },
-        { $set: fields },
+        { $set, ...(Object.keys($unset).length ? { $unset } : {}) },
         { new: true }
     )
     if (!goal) {
@@ -208,6 +215,7 @@ export async function updateMilestone(req: AuthRequest, res: Response) {
     if (typeof req.body.title === 'string' && req.body.title.trim())
         ms.title = req.body.title.trim()
     if (typeof req.body.completed === 'boolean') ms.completed = req.body.completed
+    if (typeof req.body.notes === 'string') ms.notes = req.body.notes.trim() || undefined
     // If all milestones are now complete, snap manual progress to 100.
     // ('auto' goals derive progress from habits, so leave it alone.)
     if (
@@ -217,6 +225,30 @@ export async function updateMilestone(req: AuthRequest, res: Response) {
     ) {
         goal.progress = 100
     }
+    await goal.save()
+    res.json({ message: 'Saved', data: await serialize(goal, req.userId!) })
+}
+
+/** Sets milestone order from a list of their ids; ids left out keep their place after. */
+export async function reorderMilestones(req: AuthRequest, res: Response) {
+    const ids: unknown = req.body.ids
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+        res.status(400).json({ message: 'ids must be a list of milestone ids' })
+        return
+    }
+    const goal = await Goal.findOne({ _id: req.params.id, user: req.userId })
+    if (!goal) {
+        res.status(404).json({ message: 'Goal not found' })
+        return
+    }
+    const rank = new Map((ids as string[]).map((id, i) => [id, i]))
+    const sorted = [...goal.milestones].sort((a, b) => {
+        const ra = rank.get(a._id.toString()) ?? ids.length + a.order
+        const rb = rank.get(b._id.toString()) ?? ids.length + b.order
+        return ra - rb
+    })
+    sorted.forEach((m, i) => (m.order = i))
+    goal.milestones = sorted as never
     await goal.save()
     res.json({ message: 'Saved', data: await serialize(goal, req.userId!) })
 }
