@@ -54,6 +54,7 @@ import { clearTaps, EMPTY_TAPS, minutesLabel } from '../lib/sessionPace'
 import { clearDraft } from '../lib/workoutLogDraft'
 import { seedFromLog } from '../lib/workoutLogEdit'
 import { useToast } from '../context/ToastContext'
+import { useUndoDelete } from '../context/UndoDeleteContext'
 import { useAuth } from '../context/AuthContext'
 import { listStatuses } from '../services/dayStatus'
 import { listEvents } from '../services/events'
@@ -576,6 +577,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
 
     const today = todayKey()
     const toast = useToast()
+    const undoDelete = useUndoDelete()
 
     // Whether a planned item has a matching completion log on its day.
     const isDone = (entry: FitnessPlanEntry) => {
@@ -890,12 +892,23 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
         }
     }
 
-    // Optimistic, putting the row back if the delete fails.
+    // Optimistic, putting the row back if the delete fails. Undoable: the
+    // snapshot goes back in place (same id, day, slot and order) on undo.
     async function handleRemove(id: string) {
         const removed = entries.find((e) => e._id === id)
         setEntries((prev) => prev.filter((e) => e._id !== id))
+        const deleted = deletePlanEntry(id)
+        if (removed) {
+            undoDelete.track({
+                label: planItemName(removed) ?? KIND_META[removed.kind].noun,
+                deleted,
+                // The server brings it back unsent: the delete took it off Garmin.
+                onRestored: () =>
+                    setEntries((prev) => (prev.some((e) => e._id === removed._id) ? prev : [...prev, removed])),
+            })
+        }
         try {
-            await deletePlanEntry(id)
+            await deleted
         } catch {
             if (removed) setEntries((prev) => [...prev, removed])
             toast.show('Could not remove that — please try again.', 'danger')
@@ -1128,9 +1141,28 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
     }
 
     async function handleRemoveFlag(id: string) {
+        const removed = notes.find((n) => n._id === id)
         setNotes((prev) => prev.filter((n) => n._id !== id))
         setFlagTarget(null)
-        await deletePlanNote(id)
+        const deleted = deletePlanNote(id)
+        if (removed) {
+            undoDelete.track({
+                label: removed.label ? `“${removed.label}” flag` : `${removed.scope} flag`,
+                deleted,
+                onRestored: () =>
+                    setNotes((prev) =>
+                        prev.some((n) => n.scope === removed.scope && n.date === removed.date)
+                            ? prev
+                            : [...prev, removed]
+                    ),
+            })
+        }
+        try {
+            await deleted
+        } catch {
+            if (removed) setNotes((prev) => [...prev, removed])
+            toast.show('Could not remove that flag — please try again.', 'danger')
+        }
     }
 
     // Day flags keyed by day; the week flag is the note on the displayed Monday.

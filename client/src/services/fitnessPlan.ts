@@ -1,4 +1,5 @@
 import api from './api'
+import type { RestoreItem } from './restore'
 import type {
     ApiResponse,
     FitnessPlanEntry,
@@ -106,8 +107,10 @@ export async function reorderPlanSlot(
     await api.put('/fitness-plan/reorder', { date, part, ids })
 }
 
-export async function deletePlanEntry(id: string): Promise<void> {
-    await api.delete(`/fitness-plan/${id}`)
+/** Delete a planned item. Resolves to what it takes to undo the delete. */
+export async function deletePlanEntry(id: string): Promise<RestoreItem[]> {
+    const res = await api.delete<ApiResponse<object>>(`/fitness-plan/${id}`)
+    return [{ kind: 'fitnessPlanEntry', docs: [res.data.data] }]
 }
 
 /**
@@ -164,6 +167,7 @@ export async function savePlanNote(
 }
 
 /** Remove a day or week flag. */
-export async function deletePlanNote(id: string): Promise<void> {
-    await api.delete(`/fitness-plan/notes/${id}`)
+export async function deletePlanNote(id: string): Promise<RestoreItem[]> {
+    const res = await api.delete<ApiResponse<object>>(`/fitness-plan/notes/${id}`)
+    return [{ kind: 'fitnessPlanNote', docs: [res.data.data] }]
 }

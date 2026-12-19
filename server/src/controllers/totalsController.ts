@@ -57,8 +57,10 @@ export async function deleteRow(req: AuthRequest, res: Response) {
         res.status(404).json({ message: 'Row not found' })
         return
     }
+    // The row and its values go back so the client can offer to undo.
+    const values = await TotalValue.find({ user: req.userId, row: req.params.id }).lean()
     await TotalValue.deleteMany({ user: req.userId, row: req.params.id })
-    res.json({ message: 'Deleted' })
+    res.json({ message: 'Deleted', data: { row, values } })
 }
 
 // ── Values ────────────────────────────────────────────────────────────────────

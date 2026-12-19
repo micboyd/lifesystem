@@ -78,3 +78,39 @@ export default function Toast({
         </div>
     )
 }
+
+/**
+ * A toast that offers one action — "Deleted Leg day · Undo". BLOK direction: a
+ * flat grey panel, no rules and no countdown rail. The message truncates rather
+ * than wrapping, so a long name can't push the action off a phone screen.
+ */
+export function ActionToast({
+    message,
+    actionLabel,
+    onAction,
+    className = '',
+}: {
+    message: ReactNode
+    actionLabel: string
+    onAction: () => void
+    className?: string
+}) {
+    return (
+        <div
+            role="status"
+            className={`toast-enter flex min-h-[52px] items-center gap-1 bg-[#f4f4f4] py-1 pl-4 pr-1 text-neutral-900 shadow-[0_8px_24px_rgba(17,17,17,0.08)] ${className}`}
+        >
+            <div className="min-w-0 truncate text-[15px] leading-snug">{message}</div>
+            <span aria-hidden="true" className="pl-1 text-neutral-500">
+                ·
+            </span>
+            <button
+                type="button"
+                onClick={onAction}
+                className="h-11 shrink-0 px-3 text-[15px] font-medium text-neutral-900 underline-offset-4 transition-colors duration-150 hover:bg-[#ebebeb] hover:underline"
+            >
+                {actionLabel}
+            </button>
+        </div>
+    )
+}

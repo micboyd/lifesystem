@@ -5,6 +5,7 @@ import DatePicker from '../DatePicker'
 import Spinner from '../Spinner'
 import { BarButton, CAPS, DoneTick } from '../Blok'
 import { useToast } from '../../context/ToastContext'
+import { useUndoDelete } from '../../context/UndoDeleteContext'
 import { useDataVersion, useInvalidate } from '../../context/DataSyncContext'
 import { addDays, todayKey } from '../../lib/calendar'
 import {
@@ -74,6 +75,7 @@ export default function TodoDayList({
     showOverdue = true,
 }: Props) {
     const toast = useToast()
+    const undoDelete = useUndoDelete()
     const invalidate = useInvalidate()
     const version = useDataVersion('todos')
     const [items, setItems] = useState<Todo[]>([])
@@ -218,12 +220,15 @@ export default function TodoDayList({
     function remove(node: TodoTree) {
         const ids = branchIds(node)
         setItems((prev) => prev.filter((t) => !ids.includes(t._id)))
-        void run(
-            () => deleteTodo(node._id),
-            ids.length > 1
-                ? `Deleted with ${ids.length - 1} sub-item${ids.length > 2 ? 's' : ''}.`
-                : 'Deleted.'
-        )
+        // The whole branch comes back on undo: same ids, parents and order.
+        const deleted = deleteTodo(node._id)
+        const subs = ids.length - 1
+        undoDelete.track({
+            label: subs > 0 ? `${node.text} and ${subs} sub-item${subs > 1 ? 's' : ''}` : node.text,
+            deleted,
+            onRestored: changed,
+        })
+        void run(() => deleted)
     }
 
     function moveTo(ids: string[], target: string, openOnly = false) {

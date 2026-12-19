@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useInvalidate } from '../../context/DataSyncContext'
@@ -22,8 +22,9 @@ import {
 } from '../../lib/yourDay'
 import { checkHabit, uncheckHabit } from '../../services/habits'
 import { listPlanEntries } from '../../services/fitnessPlan'
-import { listLogs as listWorkoutLogs } from '../../services/workoutLogs'
-import { listLogs as listConditioningLogs } from '../../services/conditioningLogs'
+import { listPlanEntries as listMealPlanEntries } from '../../services/mealPlan'
+import { listEvents } from '../../services/events'
+import { listWalks } from '../../services/walks'
 import { listDaysUntil } from '../../services/daysUntil'
 import { daysUntil } from '../../lib/daysUntil'
 import { fetchForecast, weatherInfo, type Forecast } from '../../lib/weather'
@@ -31,6 +32,7 @@ import { useDayRecords, useMinutes } from '../dashboard/YourDayWidget'
 import { useNutritionToday } from '../dashboard/useNutritionToday'
 import { useBudgetToday } from '../dashboard/useBudgetToday'
 import { useSteps } from '../dashboard/useSteps'
+import { useCaloriesBurned } from '../dashboard/useCaloriesBurned'
 import { CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
 import type { DaysUntilItem, Event, Part } from '../../types'
 import TodoSnapshot from '../todos/TodoSnapshot'
@@ -178,31 +180,33 @@ export function useYourDay(
     return { day, toggleHabit }
 }
 
-/** Sessions planned this week (Monday to Sunday) and how many are logged. */
-function useTrainingWeek(today: string) {
-    const [state, setState] = useState<{ done: number; planned: number } | null>(null)
+/** The seven days after today, in plain counts: what's planned across the week to come. */
+function useWeekAhead(today: string) {
+    const [state, setState] = useState<{
+        sessions: number
+        events: number
+        walks: number
+        meals: number
+    } | null>(null)
     useEffect(() => {
-        const d = new Date(`${today}T00:00:00`)
-        const monday = addDays(today, -((d.getDay() + 6) % 7))
-        const sunday = addDays(monday, 6)
+        const from = addDays(today, 1)
+        const to = addDays(today, 7)
         let active = true
         Promise.all([
-            listPlanEntries(monday, sunday).catch(() => []),
-            listWorkoutLogs({ from: monday, to: sunday }).catch(() => []),
-            listConditioningLogs({ from: monday, to: sunday }).catch(() => []),
-        ]).then(([entries, workouts, sessions]) => {
+            listPlanEntries(from, to).catch(() => []),
+            listEvents(from, to).catch(() => []),
+            listWalks(from, to).catch(() => []),
+            listMealPlanEntries(from, to).catch(() => []),
+        ]).then(([training, events, walks, meals]) => {
             if (!active) return
-            const planned = entries.filter((e) => !e.skipped)
-            const logged = new Set([
-                ...workouts.map((l) => `w:${l.workout}:${l.date}`),
-                ...sessions.map((l) => `c:${l.session}:${l.date}`),
-            ])
-            const done = planned.filter((e) =>
-                e.kind === 'workout'
-                    ? logged.has(`w:${e.workout?._id}:${e.date}`)
-                    : logged.has(`c:${e.session?._id}:${e.date}`)
-            ).length
-            setState({ done, planned: planned.length })
+            setState({
+                sessions: training.filter((e) => !e.skipped).length,
+                // A repeating event comes back once per day it falls on.
+                events: new Set(events.map((e) => `${e._id}|${e.startDate}`)).size,
+                walks: walks.length,
+                // One meal per slot per day, however many foods are in it.
+                meals: new Set(meals.filter((m) => !m.away).map((m) => `${m.date}|${m.slot}`)).size,
+            })
         })
         return () => {
             active = false
@@ -253,7 +257,7 @@ export default function Today() {
     const tomorrow = useYourDay(addDays(today, 1), nowMin).day
     const nutrition = useNutritionToday(today)
     const steps = useSteps(today)
-    const training = useTrainingWeek(today)
+    const weekAhead = useWeekAhead(today)
     const budget = useBudgetToday(today)
     const dayEvents = useDayEvents(today)
     const tomorrowEvents = useDayEvents(addDays(today, 1))
@@ -315,6 +319,7 @@ export default function Today() {
                     />
 
                     <FigureStrip
+                        cols={3}
                         figures={[
                             {
                                 label: 'Protein',
@@ -343,16 +348,6 @@ export default function Today() {
                                 unit: `of ${n(stepGoal)}`,
                                 pct: todaySteps !== null ? (todaySteps / stepGoal) * 100 : 0,
                                 color: '#4f7a63',
-                            },
-                            {
-                                label: 'Training this week',
-                                value: training ? String(training.done) : '—',
-                                unit: training ? `of ${training.planned} sessions` : undefined,
-                                pct:
-                                    training && training.planned
-                                        ? (training.done / training.planned) * 100
-                                        : 0,
-                                color: '#7e6a9c',
                             },
                         ]}
                     />
@@ -458,6 +453,8 @@ export default function Today() {
                         date={addDays(today, 1)}
                         events={tomorrowEvents.events.length}
                     />
+
+                    <ThisWeek today={today} counts={weekAhead} />
                 </div>
 
                 <Context
@@ -479,8 +476,27 @@ export default function Today() {
 
 /** "3 of 8 done" over a bar of eight squares: done in black, the next one in its colour. */
 function Progress({ day }: { day: YourDay }) {
-    const segs = Math.max(1, day.total)
     const nextColor = day.next ? KIND[day.next.kind].color : '#e6e6e6'
+    // One square per task, in the bar's own order: done first, then the next one, then the rest.
+    const items = useMemo(() => {
+        const tasks = day.steps.filter(isTask)
+        const done = tasks.filter((s) => s.state === 'done')
+        const next = day.next && tasks.find((s) => s.id === day.next!.id)
+        const rest = tasks.filter((s) => s.state !== 'done' && s !== next)
+        return [...done, ...(next ? [next] : []), ...rest]
+    }, [day])
+    const segs = Math.max(1, items.length)
+    // The square whose tooltip shows: hovered with a mouse, or tapped on touch.
+    const [active, setActive] = useState<number | null>(null)
+    const barRef = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (active === null) return
+        const close = (e: PointerEvent) => {
+            if (!barRef.current?.contains(e.target as Node)) setActive(null)
+        }
+        document.addEventListener('pointerdown', close)
+        return () => document.removeEventListener('pointerdown', close)
+    }, [active])
     return (
         <div className="flex w-full items-center gap-2.5 sm:block sm:w-[360px]">
             <p className="order-2 flex shrink-0 items-baseline gap-2.5 text-[13px] font-medium sm:mb-2 sm:justify-between sm:font-normal">
@@ -499,27 +515,76 @@ function Progress({ day }: { day: YourDay }) {
                 </span>
             </p>
             <div
-                aria-hidden="true"
+                ref={barRef}
                 className="grid flex-1 gap-[3px]"
                 style={{ gridTemplateColumns: `repeat(${segs}, minmax(0, 1fr))` }}
+                onMouseLeave={() => setActive(null)}
             >
-                {Array.from({ length: segs }, (_, i) => (
-                    <span
-                        key={i}
-                        className="h-1.5 sm:h-2"
-                        style={{
-                            background:
-                                i < day.done
-                                    ? '#111111'
-                                    : i === day.done && day.next
-                                      ? nextColor
-                                      : '#e6e6e6',
-                        }}
-                    />
-                ))}
+                {Array.from({ length: segs }, (_, i) => {
+                    const step = items[i]
+                    const status = step ? stepStatus(step, step.id === day.next?.id) : ''
+                    const label = step
+                        ? step.kind === 'protein'
+                            ? `Get to ${step.title}`
+                            : step.kind === 'calories'
+                              ? `Stay under ${step.title}`
+                              : step.title
+                        : ''
+                    // Keep the tooltip on screen at the ends of the bar.
+                    const align =
+                        i < segs / 4
+                            ? 'left-0'
+                            : i >= (segs * 3) / 4
+                              ? 'right-0'
+                              : 'left-1/2 -translate-x-1/2'
+                    return (
+                        <button
+                            key={step?.id ?? i}
+                            type="button"
+                            disabled={!step}
+                            aria-label={step ? `${label}: ${status}` : undefined}
+                            className="relative -my-2 block py-2 outline-none"
+                            onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
+                            onClick={() => setActive(i)}
+                            onFocus={() => setActive(i)}
+                            onBlur={() => setActive(null)}
+                        >
+                            <span
+                                className="block h-1.5 sm:h-2"
+                                style={{
+                                    background:
+                                        i < day.done
+                                            ? '#111111'
+                                            : i === day.done && day.next
+                                              ? nextColor
+                                              : '#e6e6e6',
+                                }}
+                            />
+                            {active === i && step && (
+                                <span
+                                    role="tooltip"
+                                    className={`pointer-events-none absolute bottom-full z-50 mb-1 whitespace-nowrap rounded-lg bg-neutral-900 px-2.5 py-1.5 text-left text-xs font-medium text-neutral-50 shadow-md ${align}`}
+                                >
+                                    {label}
+                                    <span className="ml-1.5 font-normal text-neutral-400">
+                                        {status}
+                                    </span>
+                                </span>
+                            )}
+                        </button>
+                    )
+                })}
             </div>
         </div>
     )
+}
+
+/** A square's state in a word or two, for its tooltip. */
+function stepStatus(step: DayStep, isNext: boolean): string {
+    if (step.state === 'done') return 'Done'
+    if (step.state === 'missed') return 'Missed'
+    if (step.state === 'over') return 'Over'
+    return isNext ? 'Next up' : 'To do'
 }
 
 /**
@@ -1006,6 +1071,61 @@ function Tomorrow({ day, date, events }: { day: YourDay | null; date: string; ev
     )
 }
 
+/** The week to come (the seven days after today) in a few plain counts, styled like Tomorrow. */
+function ThisWeek({ today, counts }: { today: string; counts: ReturnType<typeof useWeekAhead> }) {
+    if (!counts) return null
+    const from = addDays(today, 1)
+    const to = addDays(today, 7)
+    const tiles = [
+        {
+            area: 'Calendar',
+            n: counts.events,
+            noun: 'event',
+            tint: '#d3dbe5',
+            to: `/calendar?date=${from}`,
+        },
+        { ...KIND.training, n: counts.sessions, noun: 'session' },
+        { ...KIND.walk, n: counts.walks, noun: 'walk' },
+        { ...KIND.meal, n: counts.meals, noun: 'meal' },
+    ]
+    if (tiles.every((t) => t.n === 0)) return null
+    const short = (d: string) => longDate(d).split(' ').slice(0, 2).join(' ')
+    return (
+        <section aria-labelledby="this-week" className="mt-2 sm:mt-6">
+            <div className="mb-3.5 flex items-baseline justify-between gap-4">
+                <h2
+                    id="this-week"
+                    className="text-[24px] font-normal leading-[1.1] tracking-[-0.025em] sm:text-[30px]"
+                >
+                    This week
+                </h2>
+                <span className="text-[13px] text-neutral-600">
+                    {short(from)} – {short(to)}
+                </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {tiles.map((t) => (
+                    <Link
+                        key={t.area}
+                        to={t.to}
+                        className="flex flex-col gap-1 p-4 no-underline sm:p-5"
+                        style={{ background: t.tint }}
+                    >
+                        <span className={`${CAPS} text-[10px] sm:text-[11px]`}>{t.area}</span>
+                        <span className="text-[15px] sm:text-[16px]">
+                            <span className="text-[24px] tracking-[-0.03em] sm:text-[28px]">
+                                {t.n}
+                            </span>{' '}
+                            {t.noun}
+                            {t.n === 1 ? '' : 's'}
+                        </span>
+                    </Link>
+                ))}
+            </div>
+        </section>
+    )
+}
+
 // ─── The context panel ───────────────────────────────────────────────────────
 
 function Context({
@@ -1042,6 +1162,10 @@ function Context({
         ? weatherInfo(forecast.current.code, forecast.current.isDay).label
         : null
     void todayDay
+    const burned = useCaloriesBurned(today)
+    // The average over finished days only: today's is still climbing.
+    const finished = (burned.values ?? []).slice(0, 6).filter((v): v is number => v !== null)
+    const burnedAvg = finished.length ? finished.reduce((a, b) => a + b, 0) / finished.length : null
 
     return (
         <aside aria-label="Details" className="hidden flex-col gap-9 bg-[#f4f4f4] p-7 lg:flex">
@@ -1094,46 +1218,33 @@ function Context({
                 </Link>
             </div>
 
-            <Link to="/walking" className="block">
-                <p className="flex justify-between text-[13px] text-neutral-600">
-                    <span>Steps this week</span>
-                    <span>Target {n(stepGoal)}</span>
-                </p>
-                <div
-                    role="img"
-                    aria-label={`Steps: ${dayLetters.map((d, i) => `${d} ${n(values[i])}`).join(', ')}`}
-                    className="relative mt-4 grid h-[110px] grid-cols-7 items-end gap-1.5"
-                >
-                    {values.map((v, i) => (
-                        <div
-                            key={week[i]}
-                            style={{
-                                height: `${Math.max(2, (v / max) * 100)}%`,
-                                background:
-                                    i === 6 ? '#2f5a44' : v >= stepGoal ? '#5e8a72' : '#a9c1b3',
-                            }}
-                        />
-                    ))}
-                    <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 border-t border-dashed border-neutral-400"
-                        style={{ bottom: `${(stepGoal / max) * 100}%` }}
-                    />
-                </div>
-                <div
-                    aria-hidden="true"
-                    className="mt-2 grid grid-cols-7 gap-1.5 text-center text-[11px] text-neutral-600"
-                >
-                    {dayLetters.map((d, i) => (
-                        <span
-                            key={week[i]}
-                            className={i === 6 ? 'font-medium text-neutral-900' : ''}
-                        >
-                            {d}
-                        </span>
-                    ))}
-                </div>
-            </Link>
+            <WeekBars
+                to="/walking"
+                title="Steps this week"
+                aside={`Target ${n(stepGoal)}`}
+                week={week}
+                labels={dayLetters}
+                values={values}
+                max={max}
+                goal={stepGoal}
+                unit="steps"
+                color={(v, i) => (i === 6 ? '#2f5a44' : v >= stepGoal ? '#5e8a72' : '#a9c1b3')}
+            />
+
+            {burned.values?.some((v) => v !== null) && (
+                <WeekBars
+                    to="/nutrition"
+                    title="Calories burned"
+                    aside={burnedAvg !== null ? `Avg ${n(burnedAvg)} kcal` : undefined}
+                    week={burned.week}
+                    labels={dayLetters}
+                    values={burned.values}
+                    max={Math.max(1, ...burned.values.map((v) => v ?? 0)) * 1.1}
+                    unit="kcal"
+                    note={(i) => (i === 6 ? 'so far' : null)}
+                    color={(_, i) => (i === 6 ? '#8a4f2c' : '#d2a98b')}
+                />
+            )}
 
             {countdowns.length > 0 && (
                 <Link to="/days-until" className="grid grid-cols-3 gap-6">
@@ -1149,5 +1260,129 @@ function Context({
                 </Link>
             )}
         </aside>
+    )
+}
+
+/**
+ * A week of daily figures as seven bars, today last and darkest. Hover a day
+ * (or tap it on touch) for its figure; on touch the next tap opens `to`. A day
+ * with no figure (null) is a stub, not a zero.
+ */
+function WeekBars({
+    to,
+    title,
+    aside,
+    week,
+    labels,
+    values,
+    max,
+    goal,
+    unit,
+    note,
+    color,
+}: {
+    to: string
+    title: string
+    aside?: string
+    week: string[]
+    labels: string[]
+    values: (number | null)[]
+    max: number
+    /** A dashed line across at the target, when there is one. */
+    goal?: number
+    unit: string
+    /** A word after the figure in a day's tooltip ("so far"). */
+    note?: (i: number) => string | null
+    color: (v: number, i: number) => string
+}) {
+    // The day whose figure shows: hovered with a mouse, or tapped on touch.
+    const [active, setActive] = useState<number | null>(null)
+    const pointer = useRef('mouse')
+    const ref = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (active === null) return
+        const close = (e: PointerEvent) => {
+            if (!ref.current?.contains(e.target as Node)) setActive(null)
+        }
+        document.addEventListener('pointerdown', close)
+        return () => document.removeEventListener('pointerdown', close)
+    }, [active])
+
+    return (
+        <Link to={to} className="block">
+            <p className="flex justify-between text-[13px] text-neutral-600">
+                <span>{title}</span>
+                {aside && <span>{aside}</span>}
+            </p>
+            <div
+                ref={ref}
+                role="img"
+                aria-label={`${title}: ${labels.map((d, i) => `${d} ${values[i] === null ? 'no figure' : n(values[i]!)}`).join(', ')}`}
+                className="relative mt-4 grid h-[110px] grid-cols-7 gap-1.5"
+                onMouseLeave={() => setActive(null)}
+            >
+                {values.map((v, i) => {
+                    const height = v === null ? 2 : Math.max(2, (v / max) * 100)
+                    const extra = note?.(i)
+                    // Keep the tooltip inside the panel at either end of the week.
+                    const align = i < 2 ? 'left-0' : i > 4 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                    return (
+                        // The whole column answers, so a short day is as easy to hover as a long one.
+                        <div
+                            key={week[i]}
+                            className="relative flex flex-col justify-end"
+                            onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
+                            onPointerDown={(e) => (pointer.current = e.pointerType)}
+                            onClick={(e) => {
+                                // On touch, the first tap on a day shows its figure; the next opens the page.
+                                if (pointer.current !== 'mouse' && active !== i) {
+                                    e.preventDefault()
+                                    setActive(i)
+                                }
+                            }}
+                        >
+                            <div
+                                className="transition-opacity"
+                                style={{
+                                    height: `${height}%`,
+                                    opacity: active === null || active === i ? 1 : 0.55,
+                                    background: v === null ? '#dcdcdc' : color(v, i),
+                                }}
+                            />
+                            {active === i && (
+                                <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute z-50 mb-1.5 whitespace-nowrap rounded-lg bg-neutral-900 px-2.5 py-1.5 text-xs font-medium text-neutral-50 shadow-md ${align}`}
+                                    style={{ bottom: `${height}%` }}
+                                >
+                                    {v === null ? 'No figure' : `${n(v)} ${unit}`}
+                                    {v !== null && extra ? ` ${extra}` : ''}
+                                    <span className="ml-1.5 font-normal text-neutral-400">
+                                        {i === 6 ? 'Today' : labels[i]}
+                                    </span>
+                                </span>
+                            )}
+                        </div>
+                    )
+                })}
+                {goal !== undefined && (
+                    <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 border-t border-dashed border-neutral-400"
+                        style={{ bottom: `${(goal / max) * 100}%` }}
+                    />
+                )}
+            </div>
+            <div
+                aria-hidden="true"
+                className="mt-2 grid grid-cols-7 gap-1.5 text-center text-[11px] text-neutral-600"
+            >
+                {labels.map((d, i) => (
+                    <span key={week[i]} className={i === 6 ? 'font-medium text-neutral-900' : ''}>
+                        {d}
+                    </span>
+                ))}
+            </div>
+        </Link>
     )
 }

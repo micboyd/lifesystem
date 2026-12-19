@@ -32,6 +32,7 @@ import { listStatuses } from '../services/dayStatus'
 import { listReminders } from '../services/reminders'
 import { listMonthNotes } from '../services/monthNotes'
 import { listRows, createRow, updateRow, deleteRow, listValues, setValue } from '../services/totals'
+import { useUndoDelete } from '../context/UndoDeleteContext'
 import { useAuth } from '../context/AuthContext'
 import { useCalendars } from '../context/CalendarsContext'
 import { useCalendarFilters } from '../components/useCalendarFilters'
@@ -267,6 +268,12 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
         reload()
     }, [reload])
 
+    // Undo-delete. An undo can land after the view has moved to another month,
+    // so it reloads whatever range is showing by then.
+    const undoDelete = useUndoDelete()
+    const reloadRef = useRef(reload)
+    reloadRef.current = reload
+
     useEffect(() => {
         if (view !== 'Day') return
         let live = true
@@ -310,13 +317,16 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
     }
 
     async function handleDeleteRow(id: string) {
+        const row = rows.find((r) => r._id === id)
         setRows((prev) => prev.filter((r) => r._id !== id))
         setValues((prev) => {
             const next: Record<string, number> = {}
             for (const [k, v] of Object.entries(prev)) if (!k.startsWith(`${id}:`)) next[k] = v
             return next
         })
-        await deleteRow(id)
+        const deleted = deleteRow(id)
+        if (row) undoDelete.track({ label: row.name, deleted, onRestored: () => reloadRef.current() })
+        await deleted
     }
 
     // Editing an existing recurring event first asks whether the change applies
@@ -359,7 +369,13 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
         try {
             // 'instance' records the occurrence's date as an exception; 'series'
             // (and any non-recurring event) deletes the master document outright.
-            await deleteEvent(event._id, scope === 'instance' ? event.startDate : undefined)
+            const deleted = deleteEvent(event._id, scope === 'instance' ? event.startDate : undefined)
+            undoDelete.track({
+                label: event.recurrence && scope === 'instance' ? `${event.title} on this day` : event.title,
+                deleted,
+                onRestored: () => reloadRef.current(),
+            })
+            await deleted
             reload()
             setEditorOpen(false)
             setEditingEvent(null)
@@ -970,7 +986,7 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                         <span className="font-semibold text-neutral-900">
                             {confirmDeleteEvent?.title}
                         </span>{' '}
-                        will be permanently deleted.
+                        will be deleted.
                     </>
                 }
                 confirmLabel="Delete"
@@ -984,6 +1000,7 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                 <DeleteRecurringEventDialog
                     title={scopeEvent.title}
                     occurrenceDate={scopeEvent.startDate}
+                    undoable
                     onClose={() => setScopeEvent(null)}
                     onConfirm={(scope) => removeEvent(scopeEvent, scope)}
                 />

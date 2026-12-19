@@ -14,6 +14,9 @@ import Drawer from './Drawer'
 import JsonImportPanel from './JsonImportPanel'
 import WorkoutImportPanel from './WorkoutImportPanel'
 import LibraryBackupDrawer from './LibraryBackupDrawer'
+import DropdownMenu from './DropdownMenu'
+import LineIcon from './LineIcon'
+import { downloadText, exercisesToCsv, exercisesToJson } from '../lib/exerciseExport'
 import {
     listExercises,
     createExercise,
@@ -273,7 +276,46 @@ function ExerciseLibrary({
                 phone
                 eyebrow={`${exercises.length} in the library`}
                 title="Exercises"
-                actions={<BarButton onClick={() => setImporting(true)}>Import</BarButton>}
+                actions={
+                    <>
+                        {exercises.length > 0 && (
+                            <DropdownMenu
+                                align="right"
+                                trigger={
+                                    <span
+                                        aria-label="Export exercises"
+                                        className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 hover:bg-[#ebebeb] lg:h-10 lg:w-10"
+                                    >
+                                        <LineIcon name="more" className="h-4 w-4" />
+                                    </span>
+                                }
+                                items={[
+                                    {
+                                        label: 'Export as JSON',
+                                        icon: 'fa-solid fa-file-export',
+                                        onClick: () =>
+                                            downloadText(
+                                                JSON.stringify(exercisesToJson(exercises), null, 2),
+                                                `exercise-library-${todayKey()}.json`,
+                                                'application/json'
+                                            ),
+                                    },
+                                    {
+                                        label: 'Export as CSV',
+                                        icon: 'fa-solid fa-file-csv',
+                                        onClick: () =>
+                                            downloadText(
+                                                exercisesToCsv(exercises),
+                                                `exercise-library-${todayKey()}.csv`,
+                                                'text/csv'
+                                            ),
+                                    },
+                                ]}
+                            />
+                        )}
+                        <BarButton onClick={() => setImporting(true)}>Import</BarButton>
+                    </>
+                }
             />
 
             <Library

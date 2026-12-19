@@ -1,4 +1,5 @@
 import api from './api'
+import type { RestoreItem } from './restore'
 import type { ApiResponse, TotalRow, TotalValue } from '../types'
 
 export async function listRows(): Promise<TotalRow[]> {
@@ -22,8 +23,13 @@ export async function updateRow(
     return res.data.data
 }
 
-export async function deleteRow(id: string): Promise<void> {
-    await api.delete(`/totals/${id}`)
+/** Deletes a row and its values. Resolves to what it takes to undo the delete. */
+export async function deleteRow(id: string): Promise<RestoreItem[]> {
+    const res = await api.delete<ApiResponse<{ row: object; values: object[] }>>(`/totals/${id}`)
+    return [
+        { kind: 'totalRow', docs: [res.data.data.row] },
+        { kind: 'totalValue', docs: res.data.data.values },
+    ]
 }
 
 export async function listValues(from: string, to: string): Promise<TotalValue[]> {

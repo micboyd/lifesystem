@@ -233,5 +233,6 @@ export async function deleteTimebox(req: AuthRequest, res: Response) {
         return
     }
     await item.deleteOne()
-    res.json({ message: 'Deleted', data: null })
+    // The deleted document goes back so the client can offer to undo it.
+    res.json({ message: 'Deleted', data: item.toObject() })
 }

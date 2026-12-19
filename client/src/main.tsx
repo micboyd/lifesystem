@@ -7,6 +7,7 @@ import { AuthProvider } from './context/AuthContext'
 import { DataSyncProvider } from './context/DataSyncContext'
 import { CalendarsProvider } from './context/CalendarsContext'
 import { ToastProvider } from './context/ToastContext'
+import { UndoDeleteProvider } from './context/UndoDeleteContext'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
@@ -15,7 +16,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 <DataSyncProvider>
                     <CalendarsProvider>
                         <ToastProvider>
-                            <App />
+                            <UndoDeleteProvider>
+                                <App />
+                            </UndoDeleteProvider>
                         </ToastProvider>
                     </CalendarsProvider>
                 </DataSyncProvider>

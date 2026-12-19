@@ -1,4 +1,5 @@
 import api from './api'
+import type { RestoreItem } from './restore'
 import type { ApiResponse, Todo, TodoSummary } from '../types'
 
 export async function listTodos(from: string, to: string = from): Promise<Todo[]> {
@@ -43,8 +44,9 @@ export async function reorderTodos(ids: string[]): Promise<void> {
 }
 
 /** Deletes the item and everything nested under it. */
-export async function deleteTodo(id: string): Promise<void> {
-    await api.delete(`/todos/${id}`)
+export async function deleteTodo(id: string): Promise<RestoreItem[]> {
+    const res = await api.delete<ApiResponse<{ ids: string[]; docs: object[] }>>(`/todos/${id}`)
+    return [{ kind: 'todo', docs: res.data.data.docs }]
 }
 
 /** Moves items (with their sub-items) to another day. */

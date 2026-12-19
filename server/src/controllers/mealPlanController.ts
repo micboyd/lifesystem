@@ -276,5 +276,6 @@ export async function deleteEntry(req: AuthRequest, res: Response) {
         res.status(404).json({ message: 'Entry not found' })
         return
     }
-    res.json({ message: 'Deleted' })
+    // The deleted document goes back so the client can offer to undo it.
+    res.json({ message: 'Deleted', data: entry })
 }

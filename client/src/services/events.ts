@@ -1,4 +1,5 @@
 import api from './api'
+import type { RestoreItem } from './restore'
 import type { ApiResponse, Event, EventType, Part, Recurrence } from '../types'
 
 export interface EventInput {
@@ -55,7 +56,10 @@ export async function updateEventOccurrence(
  * Deletes an event. Pass `date` (YYYY-MM-DD) to remove only that one occurrence
  * of a recurring series; omit it to delete the event / whole series.
  */
-export async function deleteEvent(id: string, date?: string): Promise<void> {
-    await api.delete<ApiResponse<Event>>(`/events/${id}`, date ? { params: { date } } : undefined)
+export async function deleteEvent(id: string, date?: string): Promise<RestoreItem[]> {
+    const res = await api.delete<ApiResponse<Event>>(`/events/${id}`, date ? { params: { date } } : undefined)
+    // One occurrence is a skip on the series; undoing it takes the skip back off.
+    if (date) return [{ kind: 'event', unskip: { id, date } }]
+    return [{ kind: 'event', docs: [res.data.data] }]
 }
 

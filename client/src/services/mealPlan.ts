@@ -1,4 +1,5 @@
 import api from './api'
+import type { RestoreItem } from './restore'
 import type { ApiResponse, EntryStatus, Macros, MealPlanEntry, MealType } from '../types'
 
 /** Meals on days in [start, end] (inclusive, YYYY-MM-DD). */
@@ -61,8 +62,10 @@ export async function setEntryIgnoreClash(id: string, ignoreClash: boolean): Pro
     return res.data.data
 }
 
-export async function deletePlanEntry(id: string): Promise<void> {
-    await api.delete(`/meal-plan/${id}`)
+/** Delete a planned meal. Resolves to what it takes to undo the delete. */
+export async function deletePlanEntry(id: string): Promise<RestoreItem[]> {
+    const res = await api.delete<ApiResponse<object>>(`/meal-plan/${id}`)
+    return [{ kind: 'mealPlanEntry', docs: [res.data.data] }]
 }
 
 /** A slot's planned meals in their new order; a meal dragged in from elsewhere moves there. */

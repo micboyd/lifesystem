@@ -42,6 +42,7 @@ import walkRoutes from './routes/walkRoutes'
 import savingsTargetRoutes from './routes/savingsTargetRoutes'
 import timeboxRoutes from './routes/timeboxRoutes'
 import todoRoutes from './routes/todoRoutes'
+import restoreRoutes from './routes/restoreRoutes'
 import totalsRoutes from './routes/totalsRoutes'
 import trainingPlanRoutes from './routes/trainingPlanRoutes'
 import userRoutes from './routes/userRoutes'
@@ -118,6 +119,7 @@ app.use('/api/routes', routeRoutes)
 app.use('/api/walks', walkRoutes)
 app.use('/api/timeboxes', timeboxRoutes)
 app.use('/api/todos', todoRoutes)
+app.use('/api/restore', restoreRoutes)
 
 app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' })

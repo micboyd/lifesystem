@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import Toast, { type ToastVariant } from '../components/Toast'
+import Toast, { ActionToast, type ToastVariant } from '../components/Toast'
 
 /** One queued message. Named apart from the `Toast` component it renders into. */
 interface ToastItem {
@@ -9,11 +9,25 @@ interface ToastItem {
     message: string
 }
 
+/** The one toast with an action button, e.g. "Deleted Leg day · Undo". */
+export interface ActionToastInput {
+    message: ReactNode
+    actionLabel: string
+    onAction: () => void
+}
+
 interface ToastValue {
     /** Show a transient toast. Defaults to the danger variant — most callers are error paths. */
     show: (message: string, variant?: ToastVariant) => void
     /** Convenience for the common case: report a failed action. */
     error: (message: string) => void
+    /**
+     * Show the action toast. There is only ever one: a new one replaces the
+     * last, and its 5s timer starts again. Returns its id for `dismissAction`.
+     */
+    showAction: (toast: ActionToastInput) => number
+    /** Take the action toast down — only if it is still the one with this id, when given. */
+    dismissAction: (id?: number) => void
 }
 
 const ToastContext = createContext<ToastValue | undefined>(undefined)
@@ -24,6 +38,23 @@ const TIMEOUT = 5000
 export function ToastProvider({ children }: { children: ReactNode }) {
     const [toasts, setToasts] = useState<ToastItem[]>([])
     const nextId = useRef(0)
+    const [action, setAction] = useState<(ActionToastInput & { id: number }) | null>(null)
+    const actionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    const dismissAction = useCallback((id?: number) => {
+        setAction((cur) => (cur && (id === undefined || cur.id === id) ? null : cur))
+    }, [])
+
+    const showAction = useCallback(
+        (toast: ActionToastInput) => {
+            const id = nextId.current++
+            setAction({ ...toast, id })
+            if (actionTimer.current) clearTimeout(actionTimer.current)
+            actionTimer.current = setTimeout(() => dismissAction(id), TIMEOUT)
+            return id
+        },
+        [dismissAction]
+    )
 
     const dismiss = useCallback((id: number) => {
         setToasts((prev) => prev.filter((t) => t.id !== id))
@@ -39,8 +70,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     )
 
     const value = useMemo<ToastValue>(
-        () => ({ show, error: (message) => show(message, 'danger') }),
-        [show]
+        () => ({ show, error: (message) => show(message, 'danger'), showAction, dismissAction }),
+        [show, showAction, dismissAction]
     )
 
     return (
@@ -66,6 +97,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                         {t.message}
                     </Toast>
                 ))}
+                {action && (
+                    <ActionToast
+                        // Keyed by id so a replacing toast plays its entrance again.
+                        key={action.id}
+                        message={action.message}
+                        actionLabel={action.actionLabel}
+                        onAction={action.onAction}
+                        // Hugs its text, so "· Undo" sits right after the name.
+                        className="pointer-events-auto max-w-full sm:max-w-md"
+                    />
+                )}
             </div>
         </ToastContext.Provider>
     )

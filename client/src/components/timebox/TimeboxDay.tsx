@@ -15,6 +15,7 @@ import type { MenuEntry } from '../DropdownMenu'
 import { syncMeetingsFeed, type MeetingsFeed } from '../../services/ical'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { useUndoDelete } from '../../context/UndoDeleteContext'
 import { addDays, todayKey } from '../../lib/calendar'
 import { colorsForEvent } from '../../lib/eventColors'
 import { useCalendars } from '../../context/CalendarsContext'
@@ -81,6 +82,7 @@ export default function TimeboxDay({
 }) {
     const { user } = useAuth()
     const toast = useToast()
+    const undoDelete = useUndoDelete()
     const navigate = useNavigate()
     const { byId } = useCalendars()
     const [items, setItems] = useState<TimeboxItem[] | null>(null)
@@ -336,12 +338,25 @@ export default function TimeboxDay({
         }
     }
 
+    /** Deletes a block, or one day of a repeat, offering undo — bar a cut, which paste undoes. */
+    function deleteBlock(item: TimeboxItem, scope: 'this' | 'all', undoable = true) {
+        // "This day" only means a skip on a repeat; on a one-off it is the block.
+        const skip = scope === 'this' && repeats(item)
+        const deleted = skip ? skipTimeboxDay(item._id, date) : deleteTimebox(item._id)
+        if (undoable) {
+            undoDelete.track({
+                label: skip ? `${item.title} for this day` : item.title,
+                deleted,
+                onRestored: reload,
+            })
+        }
+        return deleted
+    }
+
     async function removeBlock(item: TimeboxItem, scope: 'this' | 'all', quiet = false) {
         try {
-            if (scope === 'this') await skipTimeboxDay(item._id, date)
-            else await deleteTimebox(item._id)
+            await deleteBlock(item, scope, !quiet)
             reload()
-            if (!quiet) toast.show(`Deleted “${item.title}”${scope === 'this' && repeats(item) ? ' for this day' : ''}.`, 'success')
         } catch {
             toast.error('Couldn’t delete that block.')
         }
@@ -445,8 +460,7 @@ export default function TimeboxDay({
     async function remove(scope: 'this' | 'all') {
         if (!editing) return
         try {
-            if (scope === 'this') await skipTimeboxDay(editing._id, date)
-            else await deleteTimebox(editing._id)
+            await deleteBlock(editing, scope)
             setDrawerOpen(false)
             reload()
         } catch {

@@ -22,6 +22,7 @@ import { type MenuEntry, type MenuItem } from '../DropdownMenu'
 import ContextMenu from '../ContextMenu'
 import { StatStrip, NoteBlock } from '../session/SessionUI'
 import { useToast } from '../../context/ToastContext'
+import { useUndoDelete } from '../../context/UndoDeleteContext'
 import {
     DayStrip,
     DayPill,
@@ -237,6 +238,7 @@ export default function NutritionPlanner({
 
     const today = todayKey()
     const toast = useToast()
+    const undoDelete = useUndoDelete()
 
     const range = useMemo(() => {
         const start = mondayOf(anchor)
@@ -387,7 +389,8 @@ export default function NutritionPlanner({
 
     // Back from being away all day: the day's away notes go.
     async function handleBackFromAway(date: string) {
-        for (const e of entries.filter((x) => x.date === date && x.away)) await handleRemove(e._id)
+        // Not undoable one by one: it's one step, and setting away again redoes it.
+        for (const e of entries.filter((x) => x.date === date && x.away)) await handleRemove(e._id, false)
     }
 
     function copyEntry(entry: MealPlanEntry) {
@@ -482,11 +485,22 @@ export default function NutritionPlanner({
         })
     }
 
-    async function handleRemove(id: string) {
+    // Optimistic, putting the meal back if the delete fails. Undoable: the
+    // snapshot goes back in place (same id, day, slot and order) on undo.
+    async function handleRemove(id: string, undoable = true) {
         const removed = entries.find((e) => e._id === id)
         setEntries((prev) => prev.filter((e) => e._id !== id))
+        const deleted = deletePlanEntry(id)
+        if (removed && undoable) {
+            undoDelete.track({
+                label: removed.name,
+                deleted,
+                onRestored: () =>
+                    setEntries((prev) => (prev.some((e) => e._id === removed._id) ? prev : [...prev, removed])),
+            })
+        }
         try {
-            await deletePlanEntry(id)
+            await deleted
         } catch {
             if (removed) setEntries((prev) => [...prev, removed])
         }

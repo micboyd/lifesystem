@@ -235,8 +235,13 @@ export async function deleteTodo(req: AuthRequest, res: Response) {
     }
     const nodes = await dayNodes(req.userId, todo.date)
     const ids = [String(todo._id), ...descendantIds(nodes, String(todo._id))]
+    // Read before deleting, so the client can offer to undo — parents first,
+    // the order they have to go back in.
+    const found = await Todo.find({ user: req.userId, _id: { $in: ids } }).lean()
+    const byId = new Map(found.map((t) => [String(t._id), t]))
+    const docs = ids.flatMap((id) => byId.get(id) ?? [])
     await Todo.deleteMany({ user: req.userId, _id: { $in: ids } })
-    res.json({ message: 'Deleted', data: { ids } })
+    res.json({ message: 'Deleted', data: { ids, docs } })
 }
 
 /**

@@ -11,6 +11,8 @@ interface Props {
     occurrenceDate: string
     /** Noun for the repeating item, e.g. "event" (default) or "reminder". */
     noun?: string
+    /** The caller offers undo (Cmd/Ctrl+Z or the toast), so don't warn it's final. */
+    undoable?: boolean
     onClose: () => void
     onConfirm: (scope: DeleteScope) => void
 }
@@ -31,6 +33,7 @@ export default function DeleteRecurringEventDialog({
     title,
     occurrenceDate,
     noun = 'event',
+    undoable = false,
     onClose,
     onConfirm,
 }: Props) {
@@ -43,7 +46,7 @@ export default function DeleteRecurringEventDialog({
         {
             scope: 'series',
             label: `All ${noun}s in the series`,
-            detail: `Delete every occurrence of this repeating ${noun}. This can't be undone.`,
+            detail: `Delete every occurrence of this repeating ${noun}.${undoable ? '' : " This can't be undone."}`,
             danger: true,
         },
     ]
