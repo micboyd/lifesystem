@@ -1887,3 +1887,19 @@ export interface TodoSummary {
     overdue: number
     top: { _id: string; text: string; flagged: boolean }[]
 }
+
+// ─── Personal access tokens ─────────────────────────────────────────────────────
+
+export type TokenScope = 'read' | 'write'
+
+/** A personal access token as the list shows it. The token itself is only seen once. */
+export interface AccessToken {
+    _id: string
+    name: string
+    /** The token's first characters, e.g. "alpat_Xy3kQ9". */
+    prefix: string
+    scopes: TokenScope[]
+    createdAt: string
+    lastUsedAt: string | null
+    expiresAt: string | null
+}

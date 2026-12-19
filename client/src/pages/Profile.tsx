@@ -11,6 +11,7 @@ import Alert from '../components/Alert'
 import Switch from '../components/Switch'
 import SettingsCard from '../components/profile/SettingsCard'
 import GarminCard from '../components/profile/GarminCard'
+import AccessTokensCard from '../components/profile/AccessTokensCard'
 import { useMoneyHidden } from '../components/useMoneyHidden'
 import { setMoneyHidden } from '../lib/moneyVisibility'
 
@@ -204,6 +205,8 @@ export default function Profile() {
                     <SettingsCard />
 
                     <GarminCard />
+
+                    <AccessTokensCard />
 
                     {/* Privacy — instant, device-local toggle (not part of saved settings) */}
                     <Card>

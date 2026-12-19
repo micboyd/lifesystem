@@ -42,6 +42,7 @@ import walkRoutes from './routes/walkRoutes'
 import savingsTargetRoutes from './routes/savingsTargetRoutes'
 import timeboxRoutes from './routes/timeboxRoutes'
 import todoRoutes from './routes/todoRoutes'
+import accessTokenRoutes from './routes/accessTokenRoutes'
 import restoreRoutes from './routes/restoreRoutes'
 import totalsRoutes from './routes/totalsRoutes'
 import trainingPlanRoutes from './routes/trainingPlanRoutes'
@@ -69,6 +70,9 @@ if (missingEnv.length > 0) {
 registerGarminCleanup()
 
 const app = express()
+// Heroku's router sits in front of the dyno: trust its X-Forwarded-For so req.ip
+// is the caller's address (failed-token rate limiting keys on it).
+app.set('trust proxy', 1)
 const PORT = process.env.PORT ?? 5000
 
 const allowedOrigins = [
@@ -120,6 +124,7 @@ app.use('/api/walks', walkRoutes)
 app.use('/api/timeboxes', timeboxRoutes)
 app.use('/api/todos', todoRoutes)
 app.use('/api/restore', restoreRoutes)
+app.use('/api/tokens', accessTokenRoutes)
 
 app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' })
