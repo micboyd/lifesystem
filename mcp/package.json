@@ -1,0 +1,22 @@
+{
+    "name": "@adminlife/mcp",
+    "version": "0.1.0",
+    "private": true,
+    "description": "AdminLife MCP server over stdio, for Claude Desktop and Claude Code. Calls the AdminLife API with a personal access token.",
+    "main": "dist/index.js",
+    "bin": { "adminlife-mcp": "dist/index.js" },
+    "scripts": {
+        "prebuild": "npm run build --prefix ../shared",
+        "build": "tsc",
+        "start": "node dist/index.js",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "@adminlife/shared": "file:../shared"
+    },
+    "devDependencies": {
+        "@types/node": "^20.14.9",
+        "typescript": "^5.4.5",
+        "vitest": "^2.1.9"
+    }
+}
