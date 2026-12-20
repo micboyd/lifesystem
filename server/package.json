@@ -4,7 +4,7 @@
     "private": true,
     "scripts": {
         "dev": "tsx watch src/index.ts",
-        "build": "tsc",
+        "build": "tsc -p tsconfig.build.json",
         "start": "node dist/index.js",
         "test": "vitest run",
         "lint": "eslint .",
@@ -20,12 +20,12 @@
         "nutrition:clear-orphans": "tsx src/scripts/clearOrphanPlanMeals.ts",
         "route:demo": "tsx src/scripts/demoRoute.ts",
         "seed": "tsx src/scripts/seedUser.ts",
-        "predev": "npm run build --prefix ../shared",
-        "prebuild": "npm run build --prefix ../shared",
-        "dev:memory": "npm run build --prefix ../shared && tsx src/scripts/devMemory.ts"
+        "predev": "npm run build --prefix shared",
+        "prebuild": "npm install --prefix shared --include=dev && npm run build --prefix shared",
+        "dev:memory": "npm run build --prefix shared && tsx src/scripts/devMemory.ts"
     },
     "dependencies": {
-        "@adminlife/shared": "file:../shared",
+        "@adminlife/shared": "file:./shared",
         "bcryptjs": "^2.4.3",
         "cors": "^2.8.6",
         "dotenv": "^16.4.5",

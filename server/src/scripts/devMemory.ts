@@ -9,14 +9,19 @@
  * .env.example). Everything is gone when the process stops.
  */
 import { randomBytes } from 'crypto'
+import { readFileSync } from 'fs'
+import path from 'path'
 import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
 import { MongoMemoryServer } from 'mongodb-memory-server'
-import samplePlan from '../../../docs/imports/finance-plan-2026-12.json'
 import User from '../models/User'
 import { applyFinance } from '../imports/finance'
 
+// Read at run time: docs/ isn't part of the server build (Heroku deploys server/ only).
+const SAMPLE = path.resolve(__dirname, '../../../docs/imports/finance-plan-2026-12.json')
+
 async function main() {
+    const samplePlan = JSON.parse(readFileSync(SAMPLE, 'utf8'))
     const mongo = await MongoMemoryServer.create()
     process.env.MONGO_URI = mongo.getUri('adminlife-dev')
     process.env.PORT = process.env.PORT ?? '5055'

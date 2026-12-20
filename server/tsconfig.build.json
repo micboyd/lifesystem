@@ -1,0 +1,6 @@
+{
+    // What Heroku compiles. Heroku deploys server/ alone (subdir buildpack,
+    // PROJECT_PATH=server), so tests, which read fixtures from ../docs, stay out.
+    "extends": "./tsconfig.json",
+    "exclude": ["node_modules", "dist", "shared", "src/**/*.test.ts"]
+}

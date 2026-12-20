@@ -9,7 +9,7 @@
  *   check out that commit and run, in server/:
  *   GOLDEN_UPDATE=1 npx vitest run src/lib/financeImport.golden.test.ts
  */
-import samplePlan from '../../../../docs/imports/finance-plan-2026-12.json'
+import samplePlan from '../../../../../docs/imports/finance-plan-2026-12.json'
 
 type State = {
     groups: Record<string, unknown>[]

@@ -1,7 +1,7 @@
 /**
  * Finance plan import. The planner moved to @adminlife/shared (with Zod
  * readers) so the MCP tools use the same code; this re-export keeps the
- * server's imports as they were. See shared/src/finance/plan.ts.
+ * server's imports as they were. See server/shared/src/finance/plan.ts.
  */
 export {
     MONTH_RE,

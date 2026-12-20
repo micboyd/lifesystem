@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import samplePlan from '../../../docs/imports/finance-plan-2026-12.json'
+import samplePlan from '../../../../docs/imports/finance-plan-2026-12.json'
 import { LIVED_IN, EMPTY } from '../../test/golden/finance/fixtures'
 import { financeApplyResult, financeChanges } from './changes'
 import { buildFinanceMonth } from './month'

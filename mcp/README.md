@@ -1,7 +1,7 @@
 # AdminLife MCP
 
 Lets Claude read and change your AdminLife data as you. There are two ways
-to connect, and both use the same tools (`shared/src/mcp/tools.ts`):
+to connect, and both use the same tools (`server/shared/src/mcp/tools.ts`):
 
 | Build | Where it runs | Auth | Use it from |
 | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ claude mcp add adminlife -e ADMINLIFE_API_URL=https://lifesystem-1c9a52d99924.he
 2. Build this package (it builds `shared` first):
 
    ```bash
-   npm install --prefix shared && npm install --prefix mcp && npm run build --prefix mcp
+   npm install --prefix mcp && npm run build --prefix mcp
    ```
 
 3. Add it to `~/Library/Application Support/Claude/claude_desktop_config.json`:
@@ -128,7 +128,7 @@ Claude Desktop can also use the remote connector (section 1) instead, with no to
 
 ## How it fits together
 
-- `shared/` (`@adminlife/shared`): the Zod finance reader and planner, the apply contract (`ApplyResult`), the tool
+- `server/shared/` (`@adminlife/shared`): the Zod finance reader and planner, the apply contract (`ApplyResult`), the tool
   definitions, and `createAdminLifeMcpServer(apiFor)`. The tools only see an `ApiClient` interface.
 - `server/src/mcp/`: the remote build. `/mcp` checks the bearer token (OAuth or PAT), and then each tool call
   goes through `inProcessApi`. That calls the same `applyFinance` / `readFinanceMonth` functions the REST routes
@@ -138,6 +138,6 @@ Claude Desktop can also use the remote connector (section 1) instead, with no to
 - `mcp/`: the stdio build. Its `ApiClient` calls the REST API over HTTPS (`/api/export/finance-month`,
   `/api/finances/import?dryRun=1`).
 
-Tests: `npm test --prefix shared` (golden planner cases, tools over an in-memory MCP client),
+Tests: `npm test --prefix server/shared` (golden planner cases, tools over an in-memory MCP client),
 `npm test --prefix server` (OAuth flows, finance dry run vs apply, an end-to-end OAuth + MCP run),
 `npm test --prefix mcp`.
