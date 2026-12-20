@@ -25,3 +25,21 @@ export function tokenError(err: unknown, fallback: string): string {
     const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message
     return typeof msg === 'string' && msg ? msg : fallback
 }
+
+/** An app connected through OAuth, e.g. Claude's AdminLife connector. */
+export interface ConnectedApp {
+    _id: string
+    name: string
+    scopes: TokenScope[]
+    connectedAt: string
+    lastUsedAt: string | null
+}
+
+export async function listConnectedApps(): Promise<ConnectedApp[]> {
+    const res = await api.get<ApiResponse<ConnectedApp[]>>('/tokens/connections')
+    return res.data.data
+}
+
+export async function disconnectApp(id: string): Promise<void> {
+    await api.delete(`/tokens/connections/${id}`)
+}

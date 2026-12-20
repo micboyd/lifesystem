@@ -15,6 +15,7 @@ import {
     tokenError,
 } from '../../services/accessTokens'
 import type { AccessToken } from '../../types'
+import ConnectedApps from './ConnectedApps'
 
 const EXPIRY_OPTIONS = [
     { label: '30 days', value: '30' },
@@ -113,6 +114,8 @@ export default function AccessTokensCard() {
                         can read, or read and change, your data. It can never change your password, email or
                         tokens.
                     </p>
+
+                    <ConnectedApps />
 
                     {fresh && (
                         <div className="flex flex-col gap-3 rounded-xl bg-neutral-50 px-4 py-3">

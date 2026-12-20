@@ -59,6 +59,40 @@ function tooMany(res: Response, limit: RateLimitResult, message: string) {
     res.status(429).json({ message })
 }
 
+export type PatLookup =
+    | { ok: true; token: InstanceType<typeof AccessToken> }
+    | { ok: false; status: 401 | 429; message: string; retryAfterSec?: number }
+
+/**
+ * Find a personal access token and check it can be used. Failed lookups
+ * are counted per IP, so tokens can't be guessed. Shared by /api and /mcp.
+ */
+export async function lookupPat(credential: string, ip: string, now: Date): Promise<PatLookup> {
+    const failures = tokenFailureLimiter.check(ip)
+    if (!failures.ok) {
+        return { ok: false, status: 429, message: 'Too many invalid tokens. Try again later.', retryAfterSec: failures.retryAfterSec }
+    }
+    const token = await AccessToken.findOne({ hash: hashToken(credential) })
+    const unusable = token ? tokenUnusable(token, now) : 'unknown'
+    if (!token || unusable) {
+        tokenFailureLimiter.take(ip)
+        return {
+            ok: false,
+            status: 401,
+            message: unusable === 'expired' ? 'Token expired' : unusable === 'revoked' ? 'Token revoked' : 'Invalid token',
+        }
+    }
+    return { ok: true, token }
+}
+
+/** Note that a token was used (at most once a minute). Not awaited by callers. */
+export function touchPat(token: InstanceType<typeof AccessToken>, now: Date, ip: string) {
+    if (!shouldTouchLastUsed(token.lastUsedAt, now)) return
+    AccessToken.updateOne({ _id: token._id }, { $set: { lastUsedAt: now, lastUsedIp: ip } }).catch((err) =>
+        console.error('AccessToken lastUsedAt update failed:', err)
+    )
+}
+
 /**
  * A request carrying a personal access token. Checked in order: guessing
  * (failed lookups per IP), the token itself, the routes no token may reach,
@@ -66,22 +100,14 @@ function tooMany(res: Response, limit: RateLimitResult, message: string) {
  */
 async function tokenAuth(req: AuthRequest, res: Response, next: NextFunction, credential: string) {
     const ip = req.ip ?? 'unknown'
-    const failures = tokenFailureLimiter.check(ip)
-    if (!failures.ok) {
-        tooMany(res, failures, 'Too many invalid tokens. Try again later.')
-        return
-    }
-
     const now = new Date()
-    const token = await AccessToken.findOne({ hash: hashToken(credential) })
-    const unusable = token ? tokenUnusable(token, now) : 'unknown'
-    if (!token || unusable) {
-        tokenFailureLimiter.take(ip)
-        res.status(401).json({
-            message: unusable === 'expired' ? 'Token expired' : unusable === 'revoked' ? 'Token revoked' : 'Invalid token',
-        })
+    const found = await lookupPat(credential, ip, now)
+    if (!found.ok) {
+        if (found.retryAfterSec) res.setHeader('Retry-After', String(found.retryAfterSec))
+        res.status(found.status).json({ message: found.message })
         return
     }
+    const token = found.token
 
     const path = `${req.baseUrl}${req.path}`
     if (isBlockedForTokens(path)) {
@@ -102,13 +128,7 @@ async function tokenAuth(req: AuthRequest, res: Response, next: NextFunction, cr
         return
     }
 
-    if (shouldTouchLastUsed(token.lastUsedAt, now)) {
-        // Not awaited: a slow write here shouldn't slow the request down.
-        AccessToken.updateOne({ _id: token._id }, { $set: { lastUsedAt: now, lastUsedIp: ip } }).catch((err) =>
-            console.error('AccessToken lastUsedAt update failed:', err)
-        )
-    }
-
+    touchPat(token, now, ip)
     req.userId = String(token.user)
     req.auth = { kind: 'pat', tokenId: String(token._id), scopes: token.scopes }
     next()
