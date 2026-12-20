@@ -1,0 +1,3313 @@
+{
+  "sample on an empty sheet": {
+    "errors": [],
+    "ops": [
+      {
+        "kind": "createGroup",
+        "index": 0,
+        "name": "Income",
+        "type": "income",
+        "startMonth": null,
+        "order": 0
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 0
+        },
+        "pot": null,
+        "name": "Salary",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 3879.9,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 0
+        },
+        "pot": null,
+        "name": "Katy",
+        "order": 1,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 644,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createGroup",
+        "index": 1,
+        "name": "Bills",
+        "type": "expense",
+        "startMonth": null,
+        "order": 1
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Rent",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 650,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Dad",
+        "order": 1,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 700,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Zable",
+        "order": 2,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 146.65,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Credit Spring",
+        "order": 3,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 56.7,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Octopus Energy",
+        "order": 4,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 232.11,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Virgin Media",
+        "order": 5,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 90.52,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Hastings",
+        "order": 6,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 76.56,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Vodafone",
+        "order": 7,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 40,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "DVLA",
+        "order": 8,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 31.5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Residents parking",
+        "order": 9,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 27.63,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Wecasa",
+        "order": 10,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 79.6,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Nuffield",
+        "order": 11,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 53.5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Rugby",
+        "order": 12,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 22,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createPot",
+        "index": 0,
+        "group": {
+          "newIndex": 1
+        },
+        "name": "Subscriptions",
+        "order": 0
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Heroku",
+        "order": 13,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 30.46,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Apple",
+        "order": 14,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 22.98,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Netflix",
+        "order": 15,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 20.99,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Google Cloud",
+        "order": 16,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 20,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Claude",
+        "order": 17,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 18,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Spotify",
+        "order": 18,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 12.99,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Historic Environment Scotland",
+        "order": 19,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 9.33,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "OS Maps",
+        "order": 20,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 7.49,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Netlify",
+        "order": 21,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 6.85,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": {
+          "newIndex": 0
+        },
+        "name": "Pret",
+        "order": 22,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createGroup",
+        "index": 2,
+        "name": "Spending",
+        "type": "expense",
+        "startMonth": null,
+        "order": 2
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 2
+        },
+        "pot": null,
+        "name": "Groceries",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 400,
+        "budgeted": true,
+        "budgetType": "weekly",
+        "trackedFrom": "2026-12",
+        "weeklyAmount": 92.31
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 2
+        },
+        "pot": null,
+        "name": "Nights out",
+        "order": 1,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 300,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 2
+        },
+        "pot": null,
+        "name": "Transport",
+        "order": 2,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 100,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 2
+        },
+        "pot": null,
+        "name": "Shopping & haircut",
+        "order": 3,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 100,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createGroup",
+        "index": 3,
+        "name": "Savings",
+        "type": "savings",
+        "startMonth": null,
+        "order": 3
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 3
+        },
+        "pot": null,
+        "name": "Savings",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 1163.04,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      }
+    ],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "add",
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "add",
+          "to": 644
+        },
+        {
+          "group": "Bills",
+          "row": "Rent",
+          "action": "add",
+          "to": 650
+        },
+        {
+          "group": "Bills",
+          "row": "Dad",
+          "action": "add",
+          "to": 700
+        },
+        {
+          "group": "Bills",
+          "row": "Zable",
+          "action": "add",
+          "to": 146.65
+        },
+        {
+          "group": "Bills",
+          "row": "Credit Spring",
+          "action": "add",
+          "to": 56.7
+        },
+        {
+          "group": "Bills",
+          "row": "Octopus Energy",
+          "action": "add",
+          "to": 232.11
+        },
+        {
+          "group": "Bills",
+          "row": "Virgin Media",
+          "action": "add",
+          "to": 90.52
+        },
+        {
+          "group": "Bills",
+          "row": "Hastings",
+          "action": "add",
+          "to": 76.56
+        },
+        {
+          "group": "Bills",
+          "row": "Vodafone",
+          "action": "add",
+          "to": 40
+        },
+        {
+          "group": "Bills",
+          "row": "DVLA",
+          "action": "add",
+          "to": 31.5
+        },
+        {
+          "group": "Bills",
+          "row": "Residents parking",
+          "action": "add",
+          "to": 27.63
+        },
+        {
+          "group": "Bills",
+          "row": "Wecasa",
+          "action": "add",
+          "to": 79.6
+        },
+        {
+          "group": "Bills",
+          "row": "Nuffield",
+          "action": "add",
+          "to": 53.5
+        },
+        {
+          "group": "Bills",
+          "row": "Rugby",
+          "action": "add",
+          "to": 22
+        },
+        {
+          "group": "Bills",
+          "row": "Heroku",
+          "action": "add",
+          "to": 30.46
+        },
+        {
+          "group": "Bills",
+          "row": "Apple",
+          "action": "add",
+          "to": 22.98
+        },
+        {
+          "group": "Bills",
+          "row": "Netflix",
+          "action": "add",
+          "to": 20.99
+        },
+        {
+          "group": "Bills",
+          "row": "Google Cloud",
+          "action": "add",
+          "to": 20
+        },
+        {
+          "group": "Bills",
+          "row": "Claude",
+          "action": "add",
+          "to": 18
+        },
+        {
+          "group": "Bills",
+          "row": "Spotify",
+          "action": "add",
+          "to": 12.99
+        },
+        {
+          "group": "Bills",
+          "row": "Historic Environment Scotland",
+          "action": "add",
+          "to": 9.33
+        },
+        {
+          "group": "Bills",
+          "row": "OS Maps",
+          "action": "add",
+          "to": 7.49
+        },
+        {
+          "group": "Bills",
+          "row": "Netlify",
+          "action": "add",
+          "to": 6.85
+        },
+        {
+          "group": "Bills",
+          "row": "Pret",
+          "action": "add",
+          "to": 5
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "add",
+          "to": 400,
+          "weekly": 92.31
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "add",
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Transport",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Shopping & haircut",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "missing",
+          "note": "Not in the app — nothing to stop."
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "add",
+          "to": 1163.04
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [
+        "Income",
+        "Bills",
+        "Spending",
+        "Savings"
+      ],
+      "totals": {
+        "income": 4523.9,
+        "expense": 3260.86,
+        "savings": 1163.04,
+        "leftOver": 100
+      },
+      "warnings": []
+    }
+  },
+  "sample on a lived-in sheet": {
+    "errors": [],
+    "ops": [
+      {
+        "kind": "updateRow",
+        "id": "r-sal",
+        "set": {
+          "recurringAmount": 3879.9,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 3800
+            }
+          ]
+        }
+      },
+      {
+        "kind": "clearEntry",
+        "row": "r-rent",
+        "month": "2026-12"
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-dad",
+        "set": {
+          "skipMonths": []
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-zable",
+        "set": {
+          "endMonth": null,
+          "recurringAmount": 146.65,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 140
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Credit Spring",
+        "order": 8,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 56.7,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Octopus Energy",
+        "order": 9,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 232.11,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Virgin Media",
+        "order": 10,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 90.52,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Hastings",
+        "order": 11,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 76.56,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-future",
+        "set": {
+          "recurringAmount": 40,
+          "pastAmounts": []
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-later",
+        "set": {
+          "startMonth": "2026-12"
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Residents parking",
+        "order": 12,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 27.63,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Wecasa",
+        "order": 13,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 79.6,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Nuffield",
+        "order": 14,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 53.5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Rugby",
+        "order": 15,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 22,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-heroku",
+        "set": {
+          "recurringAmount": 30.46,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 25
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Apple",
+        "order": 16,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 22.98,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-netflix",
+        "set": {
+          "pot": {
+            "id": "p-subs"
+          }
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Google Cloud",
+        "order": 17,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 20,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Claude",
+        "order": 18,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 18,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Spotify",
+        "order": 19,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 12.99,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Historic Environment Scotland",
+        "order": 20,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 9.33,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "OS Maps",
+        "order": 21,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 7.49,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Netlify",
+        "order": 22,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 6.85,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Pret",
+        "order": 23,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-groc",
+        "set": {
+          "recurringAmount": 400,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 390
+            }
+          ],
+          "weeklyAmount": 92.31,
+          "pastWeeklyAmounts": [
+            {
+              "beforeWeek": "2026-11-30",
+              "amount": 90
+            }
+          ]
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-nights",
+        "set": {
+          "recurringAmount": 300,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 250
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-spend"
+        },
+        "pot": null,
+        "name": "Transport",
+        "order": 4,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 100,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-spend"
+        },
+        "pot": null,
+        "name": "Shopping & haircut",
+        "order": 5,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 100,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-friends",
+        "set": {
+          "endMonth": "2026-11"
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-sav",
+        "set": {
+          "recurringAmount": 1163.04,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 1000
+            }
+          ]
+        }
+      }
+    ],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "change",
+          "from": 3879.9,
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "same",
+          "from": 644,
+          "to": 644
+        },
+        {
+          "group": "Bills",
+          "row": "Rent",
+          "action": "change",
+          "from": 700,
+          "to": 650
+        },
+        {
+          "group": "Bills",
+          "row": "Dad",
+          "action": "reopen",
+          "to": 700
+        },
+        {
+          "group": "Bills",
+          "row": "Zable",
+          "action": "reopen",
+          "to": 146.65
+        },
+        {
+          "group": "Bills",
+          "row": "Credit Spring",
+          "action": "add",
+          "to": 56.7
+        },
+        {
+          "group": "Bills",
+          "row": "Octopus Energy",
+          "action": "add",
+          "to": 232.11
+        },
+        {
+          "group": "Bills",
+          "row": "Virgin Media",
+          "action": "add",
+          "to": 90.52
+        },
+        {
+          "group": "Bills",
+          "row": "Hastings",
+          "action": "add",
+          "to": 76.56
+        },
+        {
+          "group": "Bills",
+          "row": "Vodafone",
+          "action": "change",
+          "from": 40,
+          "to": 40
+        },
+        {
+          "group": "Bills",
+          "row": "DVLA",
+          "action": "change",
+          "to": 31.5
+        },
+        {
+          "group": "Bills",
+          "row": "Residents parking",
+          "action": "add",
+          "to": 27.63
+        },
+        {
+          "group": "Bills",
+          "row": "Wecasa",
+          "action": "add",
+          "to": 79.6
+        },
+        {
+          "group": "Bills",
+          "row": "Nuffield",
+          "action": "add",
+          "to": 53.5
+        },
+        {
+          "group": "Bills",
+          "row": "Rugby",
+          "action": "add",
+          "to": 22
+        },
+        {
+          "group": "Bills",
+          "row": "Heroku",
+          "action": "change",
+          "from": 25,
+          "to": 30.46
+        },
+        {
+          "group": "Bills",
+          "row": "Apple",
+          "action": "add",
+          "to": 22.98
+        },
+        {
+          "group": "Bills",
+          "row": "Netflix",
+          "action": "change",
+          "from": 20.99,
+          "to": 20.99
+        },
+        {
+          "group": "Bills",
+          "row": "Google Cloud",
+          "action": "add",
+          "to": 20
+        },
+        {
+          "group": "Bills",
+          "row": "Claude",
+          "action": "add",
+          "to": 18
+        },
+        {
+          "group": "Bills",
+          "row": "Spotify",
+          "action": "add",
+          "to": 12.99
+        },
+        {
+          "group": "Bills",
+          "row": "Historic Environment Scotland",
+          "action": "add",
+          "to": 9.33
+        },
+        {
+          "group": "Bills",
+          "row": "OS Maps",
+          "action": "add",
+          "to": 7.49
+        },
+        {
+          "group": "Bills",
+          "row": "Netlify",
+          "action": "add",
+          "to": 6.85
+        },
+        {
+          "group": "Bills",
+          "row": "Pret",
+          "action": "add",
+          "to": 5
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "change",
+          "from": 390,
+          "to": 400,
+          "weekly": 92.31
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "change",
+          "from": 250,
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Transport",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Shopping & haircut",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "end",
+          "from": 50,
+          "to": 0
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "change",
+          "from": 1000,
+          "to": 1163.04
+        }
+      ],
+      "untouched": [
+        {
+          "group": "Bills",
+          "row": "Gym",
+          "amount": 45
+        },
+        {
+          "group": " spending ",
+          "row": "Christmas",
+          "amount": 300
+        }
+      ],
+      "groupsCreated": [],
+      "totals": {
+        "income": 4523.9,
+        "expense": 3605.86,
+        "savings": 1163.04,
+        "leftOver": -245
+      },
+      "warnings": [
+        "\"Bills → Rent\" had a £700.00 manual figure for 2026-12; it's cleared so the plan's £650.00 shows."
+      ]
+    }
+  },
+  "mixed plan on a lived-in sheet": {
+    "errors": [
+      "\"Side income → Etsy\": \"amount\" must be a number of pounds, 0 or more."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "change",
+          "from": 3879.9,
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "same",
+          "from": 644,
+          "to": 644
+        },
+        {
+          "group": "Bills",
+          "row": "Rent",
+          "action": "change",
+          "from": 700,
+          "to": 650
+        },
+        {
+          "group": "Bills",
+          "row": "Dad",
+          "action": "reopen",
+          "to": 700
+        },
+        {
+          "group": "Bills",
+          "row": "Zable",
+          "action": "reopen",
+          "to": 146.65
+        },
+        {
+          "group": "Bills",
+          "row": "Heroku",
+          "action": "change",
+          "from": 25,
+          "to": 30.46
+        },
+        {
+          "group": "Bills",
+          "row": "Netflix",
+          "action": "change",
+          "from": 20.99,
+          "to": 20.99
+        },
+        {
+          "group": "Bills",
+          "row": "DVLA",
+          "action": "change",
+          "to": 31.5
+        },
+        {
+          "group": "Bills",
+          "row": "Vodafone",
+          "action": "change",
+          "from": 40,
+          "to": 45
+        },
+        {
+          "group": "Bills",
+          "row": "Ghost",
+          "action": "missing",
+          "note": "Not in the app — nothing to stop."
+        },
+        {
+          "group": "Bills",
+          "row": "Boiler",
+          "action": "one-off",
+          "to": 120,
+          "note": "2026-12 only"
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "change",
+          "from": 390,
+          "to": 411.67,
+          "weekly": 95
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "change",
+          "from": 250,
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "end",
+          "from": 50,
+          "to": 0
+        },
+        {
+          "group": "Spending",
+          "row": "Christmas",
+          "action": "change",
+          "from": 300,
+          "to": 350,
+          "note": "One-off"
+        },
+        {
+          "group": "Spending",
+          "row": "Coffee",
+          "action": "add",
+          "to": 65,
+          "weekly": 15
+        },
+        {
+          "group": "Spending",
+          "row": "Books",
+          "action": "add",
+          "to": 40
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "change",
+          "from": 1000,
+          "to": 1200
+        },
+        {
+          "group": "Old stuff",
+          "row": "Revived",
+          "action": "add",
+          "to": 10
+        },
+        {
+          "group": "Holidays",
+          "row": "Flights",
+          "action": "add",
+          "to": 200,
+          "weekly": 46.15
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [
+        "Holidays",
+        "Side income"
+      ],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": [
+        "\"Bills → Rent\" had a £700.00 manual figure for 2026-12; it's cleared so the plan's £650.00 shows.",
+        "Group \"Old stuff\" was hidden in 2026-12; it's shown again from then on.",
+        "Group \"Hidden\" was hidden in 2026-12; it's shown again from then on."
+      ]
+    }
+  },
+  "mixed plan on an empty sheet": {
+    "errors": [
+      "Group \"Income\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Bills\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Spending\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Savings\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Old stuff\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Hidden\" is new, so it needs a \"type\": income, expense or savings.",
+      "\"Side income → Etsy\": \"amount\" must be a number of pounds, 0 or more."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Holidays",
+          "row": "Flights",
+          "action": "add",
+          "to": 200,
+          "weekly": 46.15
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [
+        "Holidays",
+        "Side income"
+      ],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "valid mixed plan on a lived-in sheet": {
+    "errors": [],
+    "ops": [
+      {
+        "kind": "updateRow",
+        "id": "r-sal",
+        "set": {
+          "recurringAmount": 3879.9,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 3800
+            }
+          ]
+        }
+      },
+      {
+        "kind": "clearEntry",
+        "row": "r-rent",
+        "month": "2026-12"
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-dad",
+        "set": {
+          "skipMonths": []
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-zable",
+        "set": {
+          "endMonth": null,
+          "recurringAmount": 146.65,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 140
+            }
+          ]
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-heroku",
+        "set": {
+          "recurringAmount": 30.46,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 25
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createPot",
+        "index": 0,
+        "group": {
+          "id": "g-bills"
+        },
+        "name": "Streaming",
+        "order": 0
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-netflix",
+        "set": {
+          "pot": {
+            "newIndex": 0
+          }
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-later",
+        "set": {
+          "startMonth": "2026-12"
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-future",
+        "set": {
+          "recurringAmount": 45,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 40
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Boiler",
+        "order": 8,
+        "recurring": false,
+        "month": "2026-12",
+        "startMonth": null,
+        "recurringAmount": 120,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-groc",
+        "set": {
+          "recurringAmount": 411.67,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 390
+            }
+          ],
+          "weeklyAmount": 95,
+          "pastWeeklyAmounts": [
+            {
+              "beforeWeek": "2026-11-30",
+              "amount": 90
+            }
+          ]
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-nights",
+        "set": {
+          "recurringAmount": 300,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 250
+            }
+          ],
+          "budgetType": null,
+          "budgeted": false,
+          "trackedFrom": null
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-friends",
+        "set": {
+          "endMonth": "2026-11"
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-xmas",
+        "set": {
+          "recurringAmount": 350
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-spend"
+        },
+        "pot": null,
+        "name": "Coffee",
+        "order": 4,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 65,
+        "budgeted": true,
+        "budgetType": "weekly",
+        "trackedFrom": "2026-12",
+        "weeklyAmount": 15
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-spend"
+        },
+        "pot": null,
+        "name": "Books",
+        "order": 5,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 40,
+        "budgeted": true,
+        "budgetType": "daily",
+        "trackedFrom": "2026-12",
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-sav",
+        "set": {
+          "recurringAmount": 1200,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2026-12",
+              "amount": 1000
+            }
+          ]
+        }
+      },
+      {
+        "kind": "updateGroup",
+        "id": "g-old",
+        "set": {
+          "endMonth": null
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-old"
+        },
+        "pot": null,
+        "name": "Revived",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2026-12",
+        "recurringAmount": 10,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateGroup",
+        "id": "g-hid",
+        "set": {
+          "skipMonths": []
+        }
+      },
+      {
+        "kind": "createGroup",
+        "index": 0,
+        "name": "Holidays",
+        "type": "expense",
+        "startMonth": "2026-12",
+        "order": 6
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 0
+        },
+        "pot": null,
+        "name": "Flights",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 200,
+        "budgeted": true,
+        "budgetType": "weekly",
+        "trackedFrom": "2026-12",
+        "weeklyAmount": 46.15
+      },
+      {
+        "kind": "createGroup",
+        "index": 1,
+        "name": "Side income",
+        "type": "income",
+        "startMonth": "2026-12",
+        "order": 7
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "newIndex": 1
+        },
+        "pot": null,
+        "name": "Etsy",
+        "order": 0,
+        "recurring": true,
+        "month": null,
+        "startMonth": null,
+        "recurringAmount": 75,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      }
+    ],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "change",
+          "from": 3879.9,
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "same",
+          "from": 644,
+          "to": 644
+        },
+        {
+          "group": "Bills",
+          "row": "Rent",
+          "action": "change",
+          "from": 700,
+          "to": 650
+        },
+        {
+          "group": "Bills",
+          "row": "Dad",
+          "action": "reopen",
+          "to": 700
+        },
+        {
+          "group": "Bills",
+          "row": "Zable",
+          "action": "reopen",
+          "to": 146.65
+        },
+        {
+          "group": "Bills",
+          "row": "Heroku",
+          "action": "change",
+          "from": 25,
+          "to": 30.46
+        },
+        {
+          "group": "Bills",
+          "row": "Netflix",
+          "action": "change",
+          "from": 20.99,
+          "to": 20.99
+        },
+        {
+          "group": "Bills",
+          "row": "DVLA",
+          "action": "change",
+          "to": 31.5
+        },
+        {
+          "group": "Bills",
+          "row": "Vodafone",
+          "action": "change",
+          "from": 40,
+          "to": 45
+        },
+        {
+          "group": "Bills",
+          "row": "Ghost",
+          "action": "missing",
+          "note": "Not in the app — nothing to stop."
+        },
+        {
+          "group": "Bills",
+          "row": "Boiler",
+          "action": "one-off",
+          "to": 120,
+          "note": "2026-12 only"
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "change",
+          "from": 390,
+          "to": 411.67,
+          "weekly": 95
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "change",
+          "from": 250,
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "end",
+          "from": 50,
+          "to": 0
+        },
+        {
+          "group": "Spending",
+          "row": "Christmas",
+          "action": "change",
+          "from": 300,
+          "to": 350,
+          "note": "One-off"
+        },
+        {
+          "group": "Spending",
+          "row": "Coffee",
+          "action": "add",
+          "to": 65,
+          "weekly": 15
+        },
+        {
+          "group": "Spending",
+          "row": "Books",
+          "action": "add",
+          "to": 40
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "change",
+          "from": 1000,
+          "to": 1200
+        },
+        {
+          "group": "Old stuff",
+          "row": "Revived",
+          "action": "add",
+          "to": 10
+        },
+        {
+          "group": "Holidays",
+          "row": "Flights",
+          "action": "add",
+          "to": 200,
+          "weekly": 46.15
+        },
+        {
+          "group": "Side income",
+          "row": "Etsy",
+          "action": "add",
+          "to": 75
+        }
+      ],
+      "untouched": [
+        {
+          "group": "Bills",
+          "row": "Gym",
+          "amount": 45
+        }
+      ],
+      "groupsCreated": [
+        "Holidays",
+        "Side income"
+      ],
+      "totals": {
+        "income": 4598.9,
+        "expense": 3166.27,
+        "savings": 1200,
+        "leftOver": 232.63
+      },
+      "warnings": [
+        "\"Bills → Rent\" had a £700.00 manual figure for 2026-12; it's cleared so the plan's £650.00 shows.",
+        "Group \"Old stuff\" was hidden in 2026-12; it's shown again from then on.",
+        "Group \"Hidden\" was hidden in 2026-12; it's shown again from then on."
+      ]
+    }
+  },
+  "valid mixed plan on an empty sheet": {
+    "errors": [
+      "Group \"Income\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Bills\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Spending\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Savings\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Old stuff\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Hidden\" is new, so it needs a \"type\": income, expense or savings."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Holidays",
+          "row": "Flights",
+          "action": "add",
+          "to": 200,
+          "weekly": 46.15
+        },
+        {
+          "group": "Side income",
+          "row": "Etsy",
+          "action": "add",
+          "to": 75
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [
+        "Holidays",
+        "Side income"
+      ],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "sample a month later": {
+    "errors": [],
+    "ops": [
+      {
+        "kind": "updateRow",
+        "id": "r-sal",
+        "set": {
+          "recurringAmount": 3879.9,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2027-01",
+              "amount": 3800
+            }
+          ]
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-zable",
+        "set": {
+          "endMonth": null,
+          "recurringAmount": 146.65,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2027-01",
+              "amount": 140
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Credit Spring",
+        "order": 8,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 56.7,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Octopus Energy",
+        "order": 9,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 232.11,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Virgin Media",
+        "order": 10,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 90.52,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Hastings",
+        "order": 11,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 76.56,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-future",
+        "set": {
+          "recurringAmount": 40,
+          "pastAmounts": []
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-later",
+        "set": {
+          "startMonth": "2027-01"
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Residents parking",
+        "order": 12,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 27.63,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Wecasa",
+        "order": 13,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 79.6,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Nuffield",
+        "order": 14,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 53.5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": null,
+        "name": "Rugby",
+        "order": 15,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 22,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-heroku",
+        "set": {
+          "recurringAmount": 30.46,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2027-01",
+              "amount": 25
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Apple",
+        "order": 16,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 22.98,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-netflix",
+        "set": {
+          "pot": {
+            "id": "p-subs"
+          }
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Google Cloud",
+        "order": 17,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 20,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Claude",
+        "order": 18,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 18,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Spotify",
+        "order": 19,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 12.99,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Historic Environment Scotland",
+        "order": 20,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 9.33,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "OS Maps",
+        "order": 21,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 7.49,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Netlify",
+        "order": 22,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 6.85,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-bills"
+        },
+        "pot": {
+          "id": "p-subs"
+        },
+        "name": "Pret",
+        "order": 23,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 5,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-groc",
+        "set": {
+          "recurringAmount": 400,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2027-01",
+              "amount": 390
+            }
+          ],
+          "weeklyAmount": 92.31,
+          "pastWeeklyAmounts": [
+            {
+              "beforeWeek": "2026-12-28",
+              "amount": 90
+            }
+          ]
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-nights",
+        "set": {
+          "recurringAmount": 300,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2027-01",
+              "amount": 250
+            }
+          ]
+        }
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-spend"
+        },
+        "pot": null,
+        "name": "Transport",
+        "order": 4,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 100,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "createRow",
+        "group": {
+          "id": "g-spend"
+        },
+        "pot": null,
+        "name": "Shopping & haircut",
+        "order": 5,
+        "recurring": true,
+        "month": null,
+        "startMonth": "2027-01",
+        "recurringAmount": 100,
+        "budgeted": false,
+        "budgetType": null,
+        "trackedFrom": null,
+        "weeklyAmount": null
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-friends",
+        "set": {
+          "endMonth": "2026-12"
+        }
+      },
+      {
+        "kind": "updateRow",
+        "id": "r-sav",
+        "set": {
+          "recurringAmount": 1163.04,
+          "pastAmounts": [
+            {
+              "beforeMonth": "2027-01",
+              "amount": 1000
+            }
+          ]
+        }
+      }
+    ],
+    "summary": {
+      "month": "2027-01",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "change",
+          "from": 3800,
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "same",
+          "from": 644,
+          "to": 644
+        },
+        {
+          "group": "Bills",
+          "row": "Rent",
+          "action": "same",
+          "from": 650,
+          "to": 650
+        },
+        {
+          "group": "Bills",
+          "row": "Dad",
+          "action": "same",
+          "from": 700,
+          "to": 700
+        },
+        {
+          "group": "Bills",
+          "row": "Zable",
+          "action": "reopen",
+          "to": 146.65
+        },
+        {
+          "group": "Bills",
+          "row": "Credit Spring",
+          "action": "add",
+          "to": 56.7
+        },
+        {
+          "group": "Bills",
+          "row": "Octopus Energy",
+          "action": "add",
+          "to": 232.11
+        },
+        {
+          "group": "Bills",
+          "row": "Virgin Media",
+          "action": "add",
+          "to": 90.52
+        },
+        {
+          "group": "Bills",
+          "row": "Hastings",
+          "action": "add",
+          "to": 76.56
+        },
+        {
+          "group": "Bills",
+          "row": "Vodafone",
+          "action": "change",
+          "from": 40,
+          "to": 40
+        },
+        {
+          "group": "Bills",
+          "row": "DVLA",
+          "action": "change",
+          "to": 31.5
+        },
+        {
+          "group": "Bills",
+          "row": "Residents parking",
+          "action": "add",
+          "to": 27.63
+        },
+        {
+          "group": "Bills",
+          "row": "Wecasa",
+          "action": "add",
+          "to": 79.6
+        },
+        {
+          "group": "Bills",
+          "row": "Nuffield",
+          "action": "add",
+          "to": 53.5
+        },
+        {
+          "group": "Bills",
+          "row": "Rugby",
+          "action": "add",
+          "to": 22
+        },
+        {
+          "group": "Bills",
+          "row": "Heroku",
+          "action": "change",
+          "from": 25,
+          "to": 30.46
+        },
+        {
+          "group": "Bills",
+          "row": "Apple",
+          "action": "add",
+          "to": 22.98
+        },
+        {
+          "group": "Bills",
+          "row": "Netflix",
+          "action": "change",
+          "from": 20.99,
+          "to": 20.99
+        },
+        {
+          "group": "Bills",
+          "row": "Google Cloud",
+          "action": "add",
+          "to": 20
+        },
+        {
+          "group": "Bills",
+          "row": "Claude",
+          "action": "add",
+          "to": 18
+        },
+        {
+          "group": "Bills",
+          "row": "Spotify",
+          "action": "add",
+          "to": 12.99
+        },
+        {
+          "group": "Bills",
+          "row": "Historic Environment Scotland",
+          "action": "add",
+          "to": 9.33
+        },
+        {
+          "group": "Bills",
+          "row": "OS Maps",
+          "action": "add",
+          "to": 7.49
+        },
+        {
+          "group": "Bills",
+          "row": "Netlify",
+          "action": "add",
+          "to": 6.85
+        },
+        {
+          "group": "Bills",
+          "row": "Pret",
+          "action": "add",
+          "to": 5
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "change",
+          "from": 390,
+          "to": 400,
+          "weekly": 92.31
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "change",
+          "from": 250,
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Transport",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Shopping & haircut",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "end",
+          "from": 50,
+          "to": 0
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "change",
+          "from": 1000,
+          "to": 1163.04
+        }
+      ],
+      "untouched": [
+        {
+          "group": "Bills",
+          "row": "Gym",
+          "amount": 40
+        }
+      ],
+      "groupsCreated": [],
+      "totals": {
+        "income": 4523.9,
+        "expense": 3300.86,
+        "savings": 1163.04,
+        "leftOver": 60
+      },
+      "warnings": []
+    }
+  },
+  "groceries amount without budget (weekly conflict)": {
+    "errors": [
+      "\"Spending → Groceries\" is a weekly budget in the app — give \"weekly\" (£ per week), or \"budget\": \"daily\" / false to change it."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "duplicate groups in the app": {
+    "errors": [
+      "Group \"Bills\": you have 2 groups with this name — rename one first."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "change",
+          "from": 3879.9,
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "same",
+          "from": 644,
+          "to": 644
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "change",
+          "from": 390,
+          "to": 400,
+          "weekly": 92.31
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "change",
+          "from": 250,
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Transport",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Shopping & haircut",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "end",
+          "from": 50,
+          "to": 0
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "change",
+          "from": 1000,
+          "to": 1163.04
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "duplicate rows in the app": {
+    "errors": [
+      "\"Bills → Rent\": there are 2 rows with this name in the group — rename one first."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Income",
+          "row": "Salary",
+          "action": "change",
+          "from": 3879.9,
+          "to": 3879.9
+        },
+        {
+          "group": "Income",
+          "row": "Katy",
+          "action": "same",
+          "from": 644,
+          "to": 644
+        },
+        {
+          "group": "Bills",
+          "row": "Dad",
+          "action": "reopen",
+          "to": 700
+        },
+        {
+          "group": "Bills",
+          "row": "Zable",
+          "action": "reopen",
+          "to": 146.65
+        },
+        {
+          "group": "Bills",
+          "row": "Credit Spring",
+          "action": "add",
+          "to": 56.7
+        },
+        {
+          "group": "Bills",
+          "row": "Octopus Energy",
+          "action": "add",
+          "to": 232.11
+        },
+        {
+          "group": "Bills",
+          "row": "Virgin Media",
+          "action": "add",
+          "to": 90.52
+        },
+        {
+          "group": "Bills",
+          "row": "Hastings",
+          "action": "add",
+          "to": 76.56
+        },
+        {
+          "group": "Bills",
+          "row": "Vodafone",
+          "action": "change",
+          "from": 40,
+          "to": 40
+        },
+        {
+          "group": "Bills",
+          "row": "DVLA",
+          "action": "change",
+          "to": 31.5
+        },
+        {
+          "group": "Bills",
+          "row": "Residents parking",
+          "action": "add",
+          "to": 27.63
+        },
+        {
+          "group": "Bills",
+          "row": "Wecasa",
+          "action": "add",
+          "to": 79.6
+        },
+        {
+          "group": "Bills",
+          "row": "Nuffield",
+          "action": "add",
+          "to": 53.5
+        },
+        {
+          "group": "Bills",
+          "row": "Rugby",
+          "action": "add",
+          "to": 22
+        },
+        {
+          "group": "Bills",
+          "row": "Heroku",
+          "action": "change",
+          "from": 25,
+          "to": 30.46
+        },
+        {
+          "group": "Bills",
+          "row": "Apple",
+          "action": "add",
+          "to": 22.98
+        },
+        {
+          "group": "Bills",
+          "row": "Netflix",
+          "action": "change",
+          "from": 20.99,
+          "to": 20.99
+        },
+        {
+          "group": "Bills",
+          "row": "Google Cloud",
+          "action": "add",
+          "to": 20
+        },
+        {
+          "group": "Bills",
+          "row": "Claude",
+          "action": "add",
+          "to": 18
+        },
+        {
+          "group": "Bills",
+          "row": "Spotify",
+          "action": "add",
+          "to": 12.99
+        },
+        {
+          "group": "Bills",
+          "row": "Historic Environment Scotland",
+          "action": "add",
+          "to": 9.33
+        },
+        {
+          "group": "Bills",
+          "row": "OS Maps",
+          "action": "add",
+          "to": 7.49
+        },
+        {
+          "group": "Bills",
+          "row": "Netlify",
+          "action": "add",
+          "to": 6.85
+        },
+        {
+          "group": "Bills",
+          "row": "Pret",
+          "action": "add",
+          "to": 5
+        },
+        {
+          "group": "Spending",
+          "row": "Groceries",
+          "action": "change",
+          "from": 390,
+          "to": 400,
+          "weekly": 92.31
+        },
+        {
+          "group": "Spending",
+          "row": "Nights out",
+          "action": "change",
+          "from": 250,
+          "to": 300
+        },
+        {
+          "group": "Spending",
+          "row": "Transport",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Shopping & haircut",
+          "action": "add",
+          "to": 100
+        },
+        {
+          "group": "Spending",
+          "row": "Friends & gifts",
+          "action": "end",
+          "from": 50,
+          "to": 0
+        },
+        {
+          "group": "Savings",
+          "row": "Savings",
+          "action": "change",
+          "from": 1000,
+          "to": 1163.04
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "row errors": {
+    "errors": [
+      "Group \"Bills\", row 1: \"name\" is required.",
+      "\"Bills → A\": \"amount\" must be a number of pounds, 0 or more.",
+      "\"Bills → A\": \"weekly\" must be a number of pounds, 0 or more.",
+      "\"Bills → B\": \"budget\" must be \"daily\", \"weekly\" or false.",
+      "\"Bills → C\": a row with \"end\": true takes no amount and can't be a one-off.",
+      "\"Bills → D\": give an \"amount\" (per month) or a \"weekly\" budget, or \"end\": true to stop it.",
+      "\"Bills → E\": give \"amount\" or \"weekly\", not both.",
+      "\"Bills → F\": a \"weekly\" amount is a weekly budget — drop \"budget\" or set it to \"weekly\".",
+      "\"Bills → G\": a one-off can't be a budget.",
+      "\"Bills → G\" is listed twice.",
+      "\"Bills → G\" is listed twice.",
+      "Group \"Bills\", row 12: \"name\" is required."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [
+        {
+          "group": "Bills",
+          "row": "B",
+          "action": "add",
+          "to": 5
+        },
+        {
+          "group": "Bills",
+          "row": "C",
+          "action": "missing",
+          "note": "Not in the app — nothing to stop."
+        },
+        {
+          "group": "Bills",
+          "row": "D",
+          "action": "add",
+          "to": 0
+        },
+        {
+          "group": "Bills",
+          "row": "E",
+          "action": "add",
+          "to": 1,
+          "weekly": 1
+        },
+        {
+          "group": "Bills",
+          "row": "F",
+          "action": "add",
+          "to": 21.67,
+          "weekly": 5
+        },
+        {
+          "group": "Bills",
+          "row": "G",
+          "action": "one-off",
+          "to": 5,
+          "note": "2026-12 only"
+        },
+        {
+          "group": "Bills",
+          "row": "G",
+          "action": "add",
+          "to": 5
+        }
+      ],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "group errors": {
+    "errors": [
+      "Group 1: \"name\" is required.",
+      "Group \"Bills\" is a expense group in the app, not income.",
+      "Group \"bills\" is listed twice.",
+      "Group \"New one\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Weird\": \"type\" must be income, expense or savings.",
+      "Group \"Weird\" is new, so it needs a \"type\": income, expense or savings.",
+      "Group \"Savings\" is a savings group — give it an \"amount\", not \"rows\".",
+      "Group \"Income\": only savings groups take an \"amount\" — list \"rows\" instead.",
+      "Group \"Spending\": \"rows\" must be a list.",
+      "Group \"Pot\": \"amount\" must be a number of pounds, 0 or more.",
+      "Group 10: \"name\" is required."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-12",
+      "changes": [],
+      "untouched": [],
+      "groupsCreated": [
+        "Pot"
+      ],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "not an object": {
+    "errors": [
+      "Expected a plan object."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "",
+      "changes": [],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "null": {
+    "errors": [
+      "Expected a plan object."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "",
+      "changes": [],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "missing month and groups": {
+    "errors": [
+      "\"month\" is required, as \"YYYY-MM\" — the first month the plan applies to.",
+      "\"groups\" must be a list with at least one group."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "",
+      "changes": [],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  },
+  "bad month": {
+    "errors": [
+      "\"month\" is required, as \"YYYY-MM\" — the first month the plan applies to."
+    ],
+    "ops": [],
+    "summary": {
+      "month": "2026-13",
+      "changes": [],
+      "untouched": [],
+      "groupsCreated": [],
+      "totals": {
+        "income": 0,
+        "expense": 0,
+        "savings": 0,
+        "leftOver": 0
+      },
+      "warnings": []
+    }
+  }
+}
