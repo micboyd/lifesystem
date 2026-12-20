@@ -43,6 +43,7 @@ import savingsTargetRoutes from './routes/savingsTargetRoutes'
 import timeboxRoutes from './routes/timeboxRoutes'
 import todoRoutes from './routes/todoRoutes'
 import accessTokenRoutes from './routes/accessTokenRoutes'
+import exportRoutes from './routes/exportRoutes'
 import { auditWrites } from './lib/audit'
 import restoreRoutes from './routes/restoreRoutes'
 import totalsRoutes from './routes/totalsRoutes'
@@ -129,6 +130,7 @@ app.use('/api/timeboxes', timeboxRoutes)
 app.use('/api/todos', todoRoutes)
 app.use('/api/restore', restoreRoutes)
 app.use('/api/tokens', accessTokenRoutes)
+app.use('/api/export', exportRoutes)
 
 app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' })

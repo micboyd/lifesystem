@@ -1,0 +1,23 @@
+{
+    "name": "@adminlife/shared",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Code shared by the AdminLife server and MCP server: Zod schemas, pure planners, MCP tool definitions.",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "files": ["dist"],
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "test": "vitest run",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.3",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@types/node": "^20.14.9",
+        "typescript": "^5.4.5",
+        "vitest": "^2.1.9"
+    }
+}

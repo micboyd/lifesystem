@@ -1,9 +1,10 @@
-import { Schema, model, Document, Types } from 'mongoose'
+import { Schema, model, Document, Types, Model } from 'mongoose'
+import { softDeletePlugin, type SoftDeleteFields, type SoftDeleteStatics } from '../lib/softDelete'
 
 /** month is stored as "YYYY-MM" */
 export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 
-export interface IFinanceEntry extends Document {
+export interface IFinanceEntry extends Document, SoftDeleteFields {
     user: Types.ObjectId
     row: Types.ObjectId
     month: string
@@ -29,7 +30,13 @@ const financeEntrySchema = new Schema<IFinanceEntry>(
     { timestamps: true }
 )
 
+// Deleting an entry (clearing a manual figure) only marks it deleted, so an
+// import's "cleared so the plan's figure shows" can always be undone.
+financeEntrySchema.plugin(softDeletePlugin)
+
 financeEntrySchema.index({ user: 1, month: 1 })
+// The unique key also covers soft-deleted entries; an upsert on it revives
+// the deleted one (lib/softDelete), so the index needn't change.
 financeEntrySchema.index({ user: 1, row: 1, month: 1 }, { unique: true })
 
-export default model<IFinanceEntry>('FinanceEntry', financeEntrySchema)
+export default model<IFinanceEntry, Model<IFinanceEntry> & SoftDeleteStatics>('FinanceEntry', financeEntrySchema)

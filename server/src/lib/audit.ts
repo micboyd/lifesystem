@@ -71,14 +71,19 @@ export function auditEntryFor(
     }
 }
 
-/** Record a write made in `ctx`. Returns the entry's id. */
+/**
+ * Record a write made in `ctx`. Returns the entry's id. Pass `id` when the
+ * write needs to name its audit entry before it exists (soft deletes record
+ * the audit id they were made under).
+ */
 export async function recordAuditFor(
     ctx: AuditContext,
     action: string,
     summary: Record<string, unknown>,
-    changes: unknown[] = []
+    changes: unknown[] = [],
+    id?: string
 ): Promise<string> {
-    const doc = await AuditLog.create(auditEntryFor(ctx, action, summary, changes))
+    const doc = await AuditLog.create({ ...(id && { _id: id }), ...auditEntryFor(ctx, action, summary, changes) })
     return String(doc._id)
 }
 

@@ -1,11 +1,13 @@
 /**
  * Golden cases for the finance plan planner. `expected.json` holds what the
  * original server planner (server/src/lib/financeImport.ts, before the Zod
- * port) returned for each case. Both the old and the ported planner are
- * tested against it, so the port can't drift.
+ * port) returned for each case. The shared (Zod) planner is tested against
+ * it, so the port can't drift.
  *
- * Regenerate (only when behaviour is meant to change):
- *   GOLDEN_UPDATE=1 npx vitest run src/lib/financeImport.golden.test.ts   (in server/)
+ * The old server planner produced it (commit "Pin the finance planner with
+ * golden tests"); only regenerate when behaviour is meant to change:
+ *   check out that commit and run, in server/:
+ *   GOLDEN_UPDATE=1 npx vitest run src/lib/financeImport.golden.test.ts
  */
 import samplePlan from '../../../../docs/imports/finance-plan-2026-12.json'
 
