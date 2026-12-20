@@ -268,7 +268,7 @@ export function NextBlock({
                 {meta && <span>{meta}</span>}
             </p>
             <div className="-mt-1 sm:mt-0">
-                <p className="text-[28px] leading-[1.1] tracking-[-0.03em] sm:text-[36px] sm:leading-[1.05]">{title}</p>
+                <p className="line-clamp-2 text-[28px] leading-[1.1] tracking-[-0.03em] sm:text-[36px] sm:leading-[1.05]">{title}</p>
                 {body && <p className="mt-1.5 text-[14px] text-[#bdbdbd] sm:mt-2 sm:text-[15px]">{body}</p>}
             </div>
             {actions && <div className="grid grid-cols-[2fr_minmax(min-content,1fr)] gap-2 sm:flex">{actions}</div>}
@@ -337,11 +337,22 @@ export function AreaRow({
 }
 
 /** Two lines inside a row: a name and a grey meta line. */
-export function RowText({ title, meta, strike = false }: { title: ReactNode; meta?: ReactNode; strike?: boolean }) {
+export function RowText({
+    title,
+    meta,
+    strike = false,
+    oneLine = false,
+}: {
+    title: ReactNode
+    meta?: ReactNode
+    strike?: boolean
+    /** Keep the name to one line on phones too, ending in "…". */
+    oneLine?: boolean
+}) {
     return (
         <span className="min-w-0">
-            {/* Phones get two lines: titles like "Treadmill | Easy Run | 30 min" differ at the end. */}
-            <span className={`line-clamp-2 font-medium leading-snug sm:line-clamp-1 ${strike ? 'line-through' : ''}`}>{title}</span>
+            {/* Phones get two lines by default: titles like "Treadmill | Easy Run | 30 min" differ at the end. */}
+            <span className={`${oneLine ? 'line-clamp-1' : 'line-clamp-2 sm:line-clamp-1'} font-medium leading-snug ${strike ? 'line-through' : ''}`}>{title}</span>
             {meta && <span className="block truncate text-[12px] text-neutral-600 sm:text-[13px]">{meta}</span>}
         </span>
     )

@@ -3498,13 +3498,26 @@ function WeekHero3({
                 }
             />
             {/* Phones: step weeks from under the title. */}
-            <div className="flex items-center gap-2 sm:hidden">
-                <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
-                <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
+            <div className="-ml-3 -mt-1 flex items-center sm:hidden">
+                {(['prev', 'next'] as const).map((dir) => (
+                    <button
+                        key={dir}
+                        type="button"
+                        aria-label={dir === 'prev' ? 'Previous week' : 'Next week'}
+                        onClick={() => onStep(dir === 'prev' ? -1 : 1)}
+                        className="grid h-11 w-11 place-items-center text-neutral-700 hover:text-neutral-900"
+                    >
+                        <i className={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'} text-[13px]`} aria-hidden="true" />
+                    </button>
+                ))}
                 {!isThisWeek && (
-                    <BarButton onClick={() => onPick(today)} className="flex-1">
-                        This week
-                    </BarButton>
+                    <button
+                        type="button"
+                        onClick={() => onPick(today)}
+                        className="ml-1 h-11 px-1 text-[14px] text-neutral-900 underline underline-offset-4"
+                    >
+                        Back to this week
+                    </button>
                 )}
                 <span className="ml-auto">
                     <HeroMenu items={menu} />
@@ -3916,15 +3929,23 @@ function DayFeed({
             >
                 <button type="button" onClick={() => onOpen(entry)} className="min-w-0 py-2.5 text-left">
                     <RowText
+                        oneLine
                         title={planItemName(entry) ?? KIND_META[entry.kind].noun}
-                        meta={`${PART_META[partOf(entry)].label} · ${KIND_META[entry.kind].label}${skipped ? ' · skipped' : ''}`}
+                        meta={
+                            <>
+                                {PART_META[partOf(entry)].label} · {KIND_META[entry.kind].label}
+                                {/* Phones: minutes ride on this line, leaving the name room. */}
+                                {mins > 0 && <span className="sm:hidden"> · {mins} min</span>}
+                                {skipped ? ' · skipped' : ''}
+                            </>
+                        }
                         strike={skipped || done}
                     />
                 </button>
                 <span className="flex items-center gap-2 text-[13px] text-neutral-600">
                     {clashed(entry) && <Tag tone="clash">Clash</Tag>}
                     <LevelBadge level={entryLevel(entry)} muted={skipped || done} compact />
-                    {mins > 0 ? `${mins} min` : ''}
+                    {mins > 0 && <span className="hidden sm:inline">{mins} min</span>}
                 </span>
                 {skipped ? <span /> : <TickBox done={done} label={done ? `Mark ${planItemName(entry)} as not done` : `Mark ${planItemName(entry)} as done`} onToggle={() => onTick(entry)} />}
             </AreaRow>
@@ -3957,12 +3978,12 @@ function DayFeed({
                                 setList(false)
                                 onSelect(date)
                             }}
-                            className={`relative flex h-[76px] flex-col px-1.5 pb-[7px] pt-2 text-left ${on ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4]'}`}
+                            className={`relative flex h-[62px] flex-col px-1.5 pb-[7px] pt-1.5 text-left sm:h-[76px] sm:pt-2 ${on ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4]'}`}
                         >
                             <span className={`text-[11px] font-medium ${on ? 'text-[#bdbdbd]' : 'text-neutral-600'}`}>
                                 {d.toLocaleDateString('en-GB', { weekday: 'narrow' })}
                             </span>
-                            <span className="mt-0.5 text-[22px] font-light leading-none tracking-[-0.04em]">{d.getDate()}</span>
+                            <span className="mt-0.5 text-[19px] font-light leading-none tracking-[-0.04em] sm:text-[22px]">{d.getDate()}</span>
                             <span className="mt-auto">
                                 <LoadBar parts={loadParts(items, isDone)} track={on ? '#444444' : '#e2e2e2'} height={4} gap={1} />
                             </span>
@@ -3973,12 +3994,22 @@ function DayFeed({
             </div>
 
             <div className="mt-1 flex items-center justify-between">
-                <p className="flex items-center gap-1 label-caps text-[10px] text-neutral-600">
-                    {list ? 'The whole week' : `${dayName} · ${live.length} session${live.length === 1 ? '' : 's'}${liveMinutes(sel, isDone) ? ` · ${minsLabel(liveMinutes(sel, isDone))}` : ''}`}
+                <p className="flex min-w-0 items-center gap-1.5 text-[14px] text-neutral-600">
+                    {list ? (
+                        <span className="font-medium text-neutral-900">The whole week</span>
+                    ) : (
+                        <>
+                            <span className="font-medium text-neutral-900">{dayName}</span>
+                            <span className="truncate">
+                                {live.length} session{live.length === 1 ? '' : 's'}
+                                {liveMinutes(sel, isDone) ? ` · ${minsLabel(liveMinutes(sel, isDone))}` : ''}
+                            </span>
+                        </>
+                    )}
                     {!list && <DayEventsButton date={selected} count={eventsByDate.get(selected)?.length ?? 0} onShow={onShowEvents} />}
                 </p>
-                <button type="button" onClick={() => setList((v) => !v)} className="-mr-2 px-2 py-3 label-caps text-[10px] text-neutral-900">
-                    {list ? 'One day ›' : 'Week list ›'}
+                <button type="button" onClick={() => setList((v) => !v)} className="-mr-2 shrink-0 px-2 py-3 text-[14px] text-neutral-900">
+                    {list ? 'One day' : 'Week list'}
                 </button>
             </div>
 

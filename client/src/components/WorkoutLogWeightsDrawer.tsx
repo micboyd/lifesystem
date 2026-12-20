@@ -598,8 +598,12 @@ export default function WorkoutLogWeightsDrawer({
             return
         }
         goTo(ei)
-        const ns = drafts[ei].sets.findIndex((x) => !x.done)
-        setFocus({ ei, si: isEasy(drafts[ei]) ? 0 : Math.max(ns, 0), mode: 'ready' })
+        const ex = drafts[ei]
+        const ns = ex.sets.findIndex((x) => !x.done)
+        // A finished exercise opens on its last set as logged, to check or edit.
+        if (!isEasy(ex) && ns === -1)
+            setFocus({ ei, si: ex.sets.length - 1, mode: 'rest' })
+        else setFocus({ ei, si: isEasy(ex) ? 0 : ns, mode: 'ready' })
     }
 
     /** From a logged set: the next set of the same exercise, else the next exercise. */
@@ -903,6 +907,16 @@ export default function WorkoutLogWeightsDrawer({
                     lastSet={lastSetsFor(history, drafts[focus.ei].name, logId)?.sets[focus.si]}
                     nextLabel={focusNextLabel(focus)}
                     canLater={nextUnfinished(focus.ei) !== undefined}
+                    exercises={active.map((i) => ({
+                        i,
+                        name: drafts[i].name,
+                        progress: progressOf(drafts[i]),
+                        done: drafts[i].sets.filter((x) => x.done).length,
+                        total: drafts[i].sets.length,
+                    }))}
+                    current={focus.ei}
+                    onPick={(i) => i !== focus.ei && focusOn(i)}
+                    onEasyUndo={() => setWarmUpDone(focus.ei, false)}
                     onSet={(patch) => updateSet(focus.ei, focus.si, patch)}
                     onLog={() => {
                         toggleSet(
@@ -1928,6 +1942,62 @@ function WrapUp({
 
 
 /**
+ * Every exercise as a chip along the top of focus mode — tap one to go to it
+ * without leaving. Green when done, a count part-way, white for where you are.
+ */
+function FocusSwitcher({
+    exercises,
+    current,
+    onPick,
+}: {
+    exercises: { i: number; name: string; progress: 'none' | 'some' | 'all'; done: number; total: number }[]
+    current: number
+    onPick: (i: number) => void
+}) {
+    const here = useRef<HTMLButtonElement | null>(null)
+    useEffect(() => {
+        here.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    }, [current])
+    return (
+        <nav aria-label="Exercises" className="-mx-5 shrink-0 sm:-mx-10">
+            <ul className="mx-auto flex max-w-xl gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:px-0">
+                {exercises.map((e) => {
+                    const isHere = e.i === current
+                    return (
+                        <li key={e.i} className="shrink-0">
+                            <button
+                                ref={isHere ? here : undefined}
+                                type="button"
+                                onClick={() => onPick(e.i)}
+                                aria-current={isHere ? 'step' : undefined}
+                                aria-label={`${e.name}${e.progress === 'all' ? ', done' : e.progress === 'some' ? `, ${e.done} of ${e.total} sets done` : ''}`}
+                                className={`inline-flex h-10 max-w-[12rem] items-center gap-1.5 px-3.5 text-[13px] font-medium transition-colors ${
+                                    isHere
+                                        ? 'bg-white text-neutral-900'
+                                        : e.progress === 'all'
+                                          ? 'bg-emerald-700 text-white hover:bg-emerald-600'
+                                          : 'bg-[#2a2a2a] text-[#e6e6e6] hover:bg-[#333333]'
+                                }`}
+                            >
+                                {e.progress === 'all' && (
+                                    <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
+                                )}
+                                <span className="truncate">{e.name}</span>
+                                {e.progress === 'some' && (
+                                    <span className={`shrink-0 tabular-nums ${isHere ? 'text-neutral-500' : 'text-[#9e9e9e]'}`}>
+                                        {e.done}/{e.total}
+                                    </span>
+                                )}
+                            </button>
+                        </li>
+                    )
+                })}
+            </ul>
+        </nav>
+    )
+}
+
+/**
  * Focus mode, on black: one set at a time, big. `ready` shows the set to do
  * with weight and reps to nudge and a Log button; `rest` shows the set just
  * logged until you tap on. Next set, the next exercise and a warm-up or
@@ -1944,9 +2014,13 @@ function FocusScreen({
     lastSet,
     nextLabel,
     canLater,
+    exercises,
+    current,
+    onPick,
     onSet,
     onLog,
     onEasyDone,
+    onEasyUndo,
     onEdit,
     onNext,
     onLater,
@@ -1965,6 +2039,13 @@ function FocusScreen({
     nextLabel: string
     /** Another exercise is still to do, so this one can wait. */
     canLater: boolean
+    /** Every exercise today, for the switcher along the top. */
+    exercises: { i: number; name: string; progress: 'none' | 'some' | 'all'; done: number; total: number }[]
+    /** The row index of the exercise on screen. */
+    current: number
+    /** Jump to another exercise, staying in focus mode. */
+    onPick: (i: number) => void
+    onEasyUndo: () => void
     onSet: (patch: Partial<SetDraft>) => void
     onLog: () => void
     onEasyDone: () => void
@@ -2040,9 +2121,26 @@ function FocusScreen({
                 </p>
                 <p className="text-[40px] leading-[1.05] tracking-[-0.04em]">{ex.name}</p>
                 {ex.prescription && <p className="text-[19px] text-[#bdbdbd]">{ex.prescription}</p>}
+                {ex.sets[0]?.done && (
+                    <p className="flex items-center gap-3 text-[17px] text-emerald-400">
+                        <span>
+                            <i className="fa-solid fa-check mr-2 text-[14px]" aria-hidden="true" />
+                            Done
+                        </span>
+                        <button
+                            type="button"
+                            onClick={onEasyUndo}
+                            className="py-2 text-[14px] text-[#bdbdbd] underline underline-offset-4 hover:text-white"
+                        >
+                            Undo
+                        </button>
+                    </p>
+                )}
             </>
         )
-        primary = { label: `Mark ${easyLabel(ex).toLowerCase()} done`, onClick: onEasyDone }
+        primary = ex.sets[0]?.done
+            ? { label: nextLabel === 'Wrap up' ? 'Wrap up' : 'Next exercise', onClick: onNext }
+            : { label: `Mark ${easyLabel(ex).toLowerCase()} done`, onClick: onEasyDone }
     } else if (mode === 'ready') {
         body = (
             <>
@@ -2112,6 +2210,7 @@ function FocusScreen({
                     <i className="fa-solid fa-list" aria-hidden="true" />
                 </button>
             </header>
+            <FocusSwitcher exercises={exercises} current={current} onPick={onPick} />
             <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3 py-4">
                 {body}
             </div>
@@ -2121,7 +2220,7 @@ function FocusScreen({
                         <p className="text-[12px] text-[#bdbdbd]">Up next</p>
                         <p className="mt-1 truncate text-[17px]">{nextLabel}</p>
                     </div>
-                    {mode === 'ready' && canLater && (
+                    {mode === 'ready' && canLater && !(easy && ex.sets[0]?.done) && (
                         <button
                             type="button"
                             onClick={onLater}
