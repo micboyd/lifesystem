@@ -230,6 +230,12 @@ button {
     }
 }
 
+/* Large figures typed into (the strength focus screen's weight and reps) are
+   well past 16px, so they keep their own size. */
+input.input-big {
+    font-size: 44px !important;
+}
+
 /* Toasts arrive unannounced over whatever the page was showing, so they get an
    entrance that reads as "this just landed" rather than "this was always here",
    and a rail that drains over the toast's life so a message about to vanish on

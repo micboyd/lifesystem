@@ -560,7 +560,14 @@ export default function WorkoutLogWeightsDrawer({
 
     const current = typeof step === 'number' ? drafts[step] : undefined
     // After a set is logged: a quiet black screen until you tap on. No timers.
-    const [between, setBetween] = useState<{ ei: number; si: number } | null>(null)
+    /**
+     * The full-screen focus mode, once you've logged a set: you stay in it from
+     * set to set and exercise to exercise until you leave it. `ready` is a set
+     * waiting to be done (adjust and log it); `rest` is the set just logged.
+     */
+    const [focus, setFocus] = useState<{ ei: number; si: number; mode: 'ready' | 'rest' } | null>(
+        null
+    )
     const onSummary = !current || current.removed
     /** Where the stepper stands among today's exercises; the wrap-up comes after them all. */
     const pos = onSummary ? active.length : active.indexOf(step as number)
@@ -580,6 +587,41 @@ export default function WorkoutLogWeightsDrawer({
 
     function goNext() {
         goTo(upNext ?? 'summary')
+    }
+
+    /** Move the focus screen onto an exercise, ready for its next set — or, with
+     *  nothing left, close it on the wrap-up. */
+    function focusOn(ei: number | undefined) {
+        if (ei === undefined) {
+            setFocus(null)
+            goTo('summary')
+            return
+        }
+        goTo(ei)
+        const ns = drafts[ei].sets.findIndex((x) => !x.done)
+        setFocus({ ei, si: isEasy(drafts[ei]) ? 0 : Math.max(ns, 0), mode: 'ready' })
+    }
+
+    /** From a logged set: the next set of the same exercise, else the next exercise. */
+    function focusAdvance() {
+        if (!focus) return
+        const ns = drafts[focus.ei].sets.findIndex((x) => !x.done)
+        if (ns !== -1) setFocus({ ei: focus.ei, si: ns, mode: 'ready' })
+        else focusOn(nextUnfinished(focus.ei))
+    }
+
+    /** What comes after where the focus screen is, in a line. */
+    function focusNextLabel(f: { ei: number; si: number; mode: 'ready' | 'rest' }): string {
+        const ex = drafts[f.ei]
+        const ns = ex.sets.findIndex((x, j) => !x.done && (f.mode === 'rest' || j > f.si))
+        if (!isEasy(ex) && ns !== -1) {
+            const s = ex.sets[ns]
+            return `${ex.name} · set ${ns + 1}${s.weight ? ` · ${s.weight} × ${s.reps || '—'}` : ''}`
+        }
+        const n = nextUnfinished(f.ei)
+        return n !== undefined
+            ? `${drafts[n].name}${drafts[n].prescription ? ` · ${drafts[n].prescription}` : ''}`
+            : 'Wrap up'
     }
 
     // ── Editing the current exercise ──────────────────────────────────────────
@@ -832,7 +874,7 @@ export default function WorkoutLogWeightsDrawer({
                                     currentNextSet,
                                     fallbackFor(current!, currentNextSet, lastSets)
                                 )
-                                setBetween({ ei: step as number, si: currentNextSet })
+                                setFocus({ ei: step as number, si: currentNextSet, mode: 'rest' })
                             }}
                         >
                             Log set {currentNextSet + 1}
@@ -845,28 +887,48 @@ export default function WorkoutLogWeightsDrawer({
                 </div>
             }
         >
-            {w && between && drafts[between.ei] && (
-                <BetweenSets
+            {w && focus && drafts[focus.ei] && !drafts[focus.ei].removed && (
+                <FocusScreen
                     workout={w.name}
-                    position={`${active.indexOf(between.ei) + 1} of ${active.length}`}
-                    ex={drafts[between.ei]}
-                    si={between.si}
-                    rest={lines[between.ei]?.rest?.trim()}
-                    nextLabel={(() => {
-                        const ex = drafts[between.ei]
-                        const ns = ex.sets.findIndex((x) => !x.done)
-                        if (ns !== -1) return `${ex.name} · set ${ns + 1}${ex.sets[ns].weight ? ` · ${ex.sets[ns].weight} × ${ex.sets[ns].reps || '—'}` : ''}`
-                        const nextIdx = nextUnfinished(between.ei)
-                        return nextIdx !== undefined ? `${drafts[nextIdx].name} · ${drafts[nextIdx].prescription || 'next exercise'}` : 'Wrap up'
-                    })()}
-                    onEdit={() => {
-                        toggleSet(between.ei, between.si)
-                        setBetween(null)
+                    position={`${active.indexOf(focus.ei) + 1} of ${active.length}`}
+                    ex={drafts[focus.ei]}
+                    si={focus.si}
+                    mode={focus.mode}
+                    rest={lines[focus.ei]?.rest?.trim()}
+                    fill={fallbackFor(
+                        drafts[focus.ei],
+                        focus.si,
+                        lastSetsFor(history, drafts[focus.ei].name, logId)
+                    )}
+                    lastSet={lastSetsFor(history, drafts[focus.ei].name, logId)?.sets[focus.si]}
+                    nextLabel={focusNextLabel(focus)}
+                    canLater={nextUnfinished(focus.ei) !== undefined}
+                    onSet={(patch) => updateSet(focus.ei, focus.si, patch)}
+                    onLog={() => {
+                        toggleSet(
+                            focus.ei,
+                            focus.si,
+                            fallbackFor(
+                                drafts[focus.ei],
+                                focus.si,
+                                lastSetsFor(history, drafts[focus.ei].name, logId)
+                            )
+                        )
+                        setFocus({ ...focus, mode: 'rest' })
                     }}
-                    onNext={() => {
-                        const ex = drafts[between.ei]
-                        setBetween(null)
-                        if (ex.sets.every((x) => x.done)) goNext()
+                    onEasyDone={() => {
+                        setWarmUpDone(focus.ei, true)
+                        focusOn(nextUnfinished(focus.ei))
+                    }}
+                    onEdit={() => {
+                        toggleSet(focus.ei, focus.si)
+                        setFocus({ ...focus, mode: 'ready' })
+                    }}
+                    onNext={focusAdvance}
+                    onLater={() => focusOn(nextUnfinished(focus.ei))}
+                    onExit={() => {
+                        goTo(focus.ei)
+                        setFocus(null)
                     }}
                 />
             )}
@@ -1865,60 +1927,216 @@ function WrapUp({
 }
 
 
-/** Between sets: the set you just logged, big, on black. Nothing counts down; you tap on when ready. */
-function BetweenSets({
+/**
+ * Focus mode, on black: one set at a time, big. `ready` shows the set to do
+ * with weight and reps to nudge and a Log button; `rest` shows the set just
+ * logged until you tap on. Next set, the next exercise and a warm-up or
+ * cool-down all happen here — you only leave when you choose to, or at the end.
+ */
+function FocusScreen({
     workout,
     position,
     ex,
     si,
+    mode,
     rest,
+    fill,
+    lastSet,
     nextLabel,
+    canLater,
+    onSet,
+    onLog,
+    onEasyDone,
     onEdit,
     onNext,
+    onLater,
+    onExit,
 }: {
     workout: string
     position: string
     ex: ExerciseDraft
     si: number
+    mode: 'ready' | 'rest'
     rest?: string
+    /** What a blank weight or reps will be logged as. */
+    fill: { weight: string; reps: string }
+    /** The same set last time, if there was one. */
+    lastSet?: LoggedSet
     nextLabel: string
+    /** Another exercise is still to do, so this one can wait. */
+    canLater: boolean
+    onSet: (patch: Partial<SetDraft>) => void
+    onLog: () => void
+    onEasyDone: () => void
     onEdit: () => void
     onNext: () => void
+    onLater: () => void
+    onExit: () => void
 }) {
-    const s = ex.sets[si]
+    const easy = isEasy(ex)
+    const s = ex.sets[si] ?? { weight: '', reps: '' }
     const allDone = ex.sets.every((x) => x.done)
-    return (
-        <div role="dialog" aria-modal="true" aria-label="Set logged" className="fixed inset-0 z-[60] flex flex-col bg-neutral-900 px-5 pb-[max(env(safe-area-inset-bottom),28px)] text-white sm:px-10">
-            <header className="flex h-14 shrink-0 items-center sm:h-18">
-                <span className="font-medium">{workout}</span>
-                <span className="ml-auto text-[14px] text-[#bdbdbd]">{position}</span>
-            </header>
-            <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3">
+    const weight = s.weight.trim() || fill.weight
+    const reps = s.reps.trim() || fill.reps
+    const bump = (v: string, by: number) =>
+        String(Math.max(0, Math.round((Number(v || 0) + by) * 100) / 100))
+
+    const stepper = (label: string, unit: 'weight' | 'reps', value: string, by: number) => (
+        <div className="flex flex-col gap-2">
+            <p className="text-[12px] text-[#bdbdbd]">{label}</p>
+            <div className="grid grid-cols-[52px_minmax(0,1fr)_52px] items-center gap-1">
+                <button
+                    type="button"
+                    aria-label={`Less ${unit}`}
+                    onClick={() => onSet({ [unit]: bump(value, -by) } as Partial<SetDraft>)}
+                    className="h-[52px] bg-[#2a2a2a] text-[22px] leading-none hover:bg-[#333333]"
+                >
+                    −
+                </button>
+                <input
+                    type="number"
+                    inputMode={unit === 'weight' ? 'decimal' : 'numeric'}
+                    aria-label={label}
+                    value={unit === 'weight' ? s.weight : s.reps}
+                    placeholder={value || '—'}
+                    onChange={(e) => onSet({ [unit]: e.target.value } as Partial<SetDraft>)}
+                    className="input-big min-w-0 bg-transparent text-center text-[44px] tracking-[-0.04em] tabular-nums text-white outline-none placeholder:text-white"
+                />
+                <button
+                    type="button"
+                    aria-label={`More ${unit}`}
+                    onClick={() => onSet({ [unit]: bump(value, by) } as Partial<SetDraft>)}
+                    className="h-[52px] bg-[#2a2a2a] text-[22px] leading-none hover:bg-[#333333]"
+                >
+                    +
+                </button>
+            </div>
+        </div>
+    )
+
+    const progress = !easy && (
+        <div
+            role="img"
+            aria-label={`${ex.sets.filter((x) => x.done).length} of ${ex.sets.length} sets done`}
+            className="grid gap-[3px]"
+            style={{ gridTemplateColumns: `repeat(${ex.sets.length}, minmax(0, 1fr))` }}
+        >
+            {ex.sets.map((x, i) => (
+                <span
+                    key={i}
+                    className={`h-1.5 ${x.done ? 'bg-emerald-500' : mode === 'ready' && i === si ? 'bg-white' : 'bg-[#333333]'}`}
+                />
+            ))}
+        </div>
+    )
+
+    let body: ReactNode
+    let primary: { label: string; onClick: () => void }
+    if (easy) {
+        body = (
+            <>
                 <p className="label-caps text-[10px] text-[#bdbdbd] sm:text-[11px]">
-                    Set {si + 1} of {ex.sets.length} logged
+                    {easyLabel(ex)}
+                </p>
+                <p className="text-[40px] leading-[1.05] tracking-[-0.04em]">{ex.name}</p>
+                {ex.prescription && <p className="text-[19px] text-[#bdbdbd]">{ex.prescription}</p>}
+            </>
+        )
+        primary = { label: `Mark ${easyLabel(ex).toLowerCase()} done`, onClick: onEasyDone }
+    } else if (mode === 'ready') {
+        body = (
+            <>
+                <p className="label-caps text-[10px] text-[#bdbdbd] sm:text-[11px]">
+                    Set {si + 1} of {ex.sets.length}
+                    {ex.prescription ? ` · ${ex.prescription}` : ''}
+                </p>
+                <p className="text-[34px] leading-[1.05] tracking-[-0.035em]">{ex.name}</p>
+                {progress}
+                <div className="mt-4 grid gap-5">
+                    {stepper('Weight, kg', 'weight', weight, 2.5)}
+                    {stepper('Reps', 'reps', reps, 1)}
+                </div>
+                {lastSet && (
+                    <p className="text-[13px] text-[#9e9e9e]">Last time: {describeSet(lastSet)}</p>
+                )}
+            </>
+        )
+        primary = { label: `Log set ${si + 1}`, onClick: onLog }
+    } else {
+        body = (
+            <>
+                <p className="label-caps text-[10px] text-[#bdbdbd] sm:text-[11px]">
+                    {ex.name} · set {si + 1} of {ex.sets.length} logged
                 </p>
                 <p className="text-[48px] leading-none tracking-[-0.04em] sm:text-[64px]">
                     {s.weight ? `${s.weight} kg` : 'Bodyweight'} × {s.reps || '—'}
                 </p>
                 <p className="text-[17px] text-[#bdbdbd]">
-                    {allDone ? `That’s ${ex.name} done.` : `Rest ${rest ? rest : 'a couple of minutes'}. Tap Next set when you’re ready.`}
+                    {allDone
+                        ? `That’s ${ex.name} done.`
+                        : `Rest ${rest || 'a couple of minutes'}. Tap Next set when you’re ready.`}
                 </p>
-                <div role="img" aria-label={`${ex.sets.filter((x) => x.done).length} of ${ex.sets.length} sets done`} className="mt-2 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${ex.sets.length}, minmax(0, 1fr))` }}>
-                    {ex.sets.map((x, i) => (
-                        <span key={i} className={`h-1.5 ${x.done ? 'bg-white' : 'bg-[#333333]'}`} />
-                    ))}
-                </div>
-                <button type="button" onClick={onEdit} className="mt-1 self-start py-3 text-white underline underline-offset-4">
+                {progress}
+                <button
+                    type="button"
+                    onClick={onEdit}
+                    className="mt-1 self-start py-3 text-white underline underline-offset-4"
+                >
                     Edit set {si + 1}
                 </button>
+            </>
+        )
+        primary = {
+            label: !allDone ? 'Next set' : nextLabel === 'Wrap up' ? 'Wrap up' : 'Next exercise',
+            onClick: onNext,
+        }
+    }
+
+    return (
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${workout}: ${ex.name}`}
+            className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-neutral-900 px-5 pb-[max(env(safe-area-inset-bottom),28px)] text-white sm:px-10"
+        >
+            <header className="flex h-14 shrink-0 items-center gap-3 sm:h-18">
+                <span className="min-w-0 truncate font-medium">{workout}</span>
+                <span className="ml-auto shrink-0 text-[14px] text-[#bdbdbd]">{position}</span>
+                <button
+                    type="button"
+                    onClick={onExit}
+                    aria-label="Back to the exercise list"
+                    title="Back to the exercise list"
+                    className="-mr-2 grid h-11 w-11 shrink-0 place-items-center text-[#bdbdbd] hover:text-white"
+                >
+                    <i className="fa-solid fa-list" aria-hidden="true" />
+                </button>
+            </header>
+            <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3 py-4">
+                {body}
             </div>
             <div className="mx-auto w-full max-w-xl">
-                <div className="border-t border-[#2a2a2a] py-4">
-                    <p className="text-[12px] text-[#bdbdbd]">Up next</p>
-                    <p className="mt-1 text-[19px]">{nextLabel}</p>
+                <div className="flex items-end justify-between gap-3 border-t border-[#2a2a2a] py-4">
+                    <div className="min-w-0">
+                        <p className="text-[12px] text-[#bdbdbd]">Up next</p>
+                        <p className="mt-1 truncate text-[17px]">{nextLabel}</p>
+                    </div>
+                    {mode === 'ready' && canLater && (
+                        <button
+                            type="button"
+                            onClick={onLater}
+                            className="shrink-0 py-1 text-[14px] text-[#bdbdbd] underline underline-offset-4 hover:text-white"
+                        >
+                            Do later
+                        </button>
+                    )}
                 </div>
-                <button type="button" onClick={onNext} className="label-caps h-[52px] w-full bg-white text-neutral-900 hover:bg-neutral-100">
-                    {allDone ? 'Next exercise' : 'Next set'}
+                <button
+                    type="button"
+                    onClick={primary.onClick}
+                    className="label-caps h-[52px] w-full bg-white text-neutral-900 hover:bg-neutral-100"
+                >
+                    {primary.label}
                 </button>
             </div>
         </div>
