@@ -5,6 +5,7 @@ import { FigureStrip, type Figure } from '../Blok'
 import { LEVEL_LABELS } from '../WorkoutLevel'
 import { ItemCue, StepChecklist } from './SessionUI'
 import { flattenPhases } from '../../lib/phases'
+import { formatAmount } from '../../lib/workoutLogEdit'
 import { listLogs } from '../../services/workoutLogs'
 import { logVolume } from '../../lib/trainingLoad'
 import { SESSION_PHASES, SESSION_PHASE_LABELS } from '../../types'
@@ -154,7 +155,7 @@ export default function WorkoutDetail({
                             <ol className="flex flex-col gap-1">
                                 {rows.map(({ item, ex, index }, n) => {
                                     const last = topWeight(lastLog, ex.name)
-                                    const sr = formatSetsReps(item)
+                                    const sr = phase === 'main' ? formatSetsReps(item) : formatAmount(item)
                                     return (
                                         <li key={index} className="bg-[#f4f4f4]">
                                             <div className="grid min-h-14 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2 sm:min-h-[60px] sm:grid-cols-[28px_minmax(0,1fr)_90px_110px] sm:gap-3.5">

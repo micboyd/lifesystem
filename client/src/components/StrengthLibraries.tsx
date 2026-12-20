@@ -1065,7 +1065,7 @@ function ExercisePicker({
                 }
             />
 
-            {/* Chosen exercises, in order, with per-exercise sets & reps. */}
+            {/* Chosen exercises, in order, with sets & reps (or an amount, outside the main block). */}
             {selected.length > 0 && (
                 <ul className="flex flex-col gap-2">
                     {selected.map((row, i) => {
@@ -1083,26 +1083,47 @@ function ExercisePicker({
                                 <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium text-neutral-800">
                                     {ex.name}
                                 </span>
-                                <Input
-                                    type="number"
-                                    min={0}
-                                    inputMode="numeric"
-                                    placeholder="Sets"
-                                    aria-label={`Sets for ${ex.name}`}
-                                    value={row.sets ?? ''}
-                                    onChange={(e) => onSets(row.exercise, e.target.value)}
-                                    wrapperClassName="w-16"
-                                />
-                                <Input
-                                    type="text"
-                                    placeholder="Reps"
-                                    aria-label={`Reps for ${ex.name}`}
-                                    value={row.reps ?? ''}
-                                    onChange={(e) =>
-                                        update(row.exercise, { reps: e.target.value || undefined })
-                                    }
-                                    wrapperClassName="w-24"
-                                />
+                                {phase === 'main' ? (
+                                    <>
+                                        <Input
+                                            type="number"
+                                            min={0}
+                                            inputMode="numeric"
+                                            placeholder="Sets"
+                                            aria-label={`Sets for ${ex.name}`}
+                                            value={row.sets ?? ''}
+                                            onChange={(e) => onSets(row.exercise, e.target.value)}
+                                            wrapperClassName="w-16"
+                                        />
+                                        <Input
+                                            type="text"
+                                            placeholder="Reps"
+                                            aria-label={`Reps for ${ex.name}`}
+                                            value={row.reps ?? ''}
+                                            onChange={(e) =>
+                                                update(row.exercise, {
+                                                    reps: e.target.value || undefined,
+                                                })
+                                            }
+                                            wrapperClassName="w-24"
+                                        />
+                                    </>
+                                ) : (
+                                    // Warm-up and cool-down: one free-form amount, no sets.
+                                    <Input
+                                        type="text"
+                                        placeholder="e.g. 5 min"
+                                        aria-label={`How long or how much for ${ex.name}`}
+                                        value={row.reps ?? ''}
+                                        onChange={(e) =>
+                                            update(row.exercise, {
+                                                reps: e.target.value || undefined,
+                                                sets: undefined,
+                                            })
+                                        }
+                                        wrapperClassName="w-32"
+                                    />
+                                )}
                                 <button
                                     type="button"
                                     aria-label={`Sub-list for ${ex.name}`}

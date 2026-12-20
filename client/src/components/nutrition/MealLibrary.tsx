@@ -15,7 +15,9 @@ import { BarButton, PageHero } from '../Blok'
 import { BoxParts, CATEGORY, MacroBar, MacroLegend, caloriesFromMacros } from './mealUi'
 import { fmt, kcal } from './format'
 import { type ShopKind } from './ShoppingList'
-import { MAX_PORTIONS, basePortions, itemsLabel, scaleIngredients } from '../../lib/recipe'
+import { basePortions, scaleIngredients } from '../../lib/recipe'
+import { PortionCounter, recipeAmount } from './recipeParts'
+import CookMode from './CookMode'
 import { createMeal, deleteMeal, importMeals, updateMeal } from '../../services/meals'
 import { MEAL_TYPES, type Macros, type BoxPart, type Meal, type MealIngredient, type MealInput, type MealType } from '../../types'
 
@@ -317,13 +319,15 @@ function MealViewDrawer({
  * A meal as a recipe: chips, one portion's numbers, then the ingredients and
  * method with a portion counter. The counter starts at what the saved
  * ingredients make (one serving, or a tray's boxes) and scales every amount.
+ * "Start cooking" opens the recipe full screen, at the portions set here.
  */
-export function MealDetail({ meal }: { meal: Pick<Meal, 'types' | 'macros' | 'ingredients' | 'batchOf' | 'box' | 'method' | 'notes'> }) {
+export function MealDetail({ meal }: { meal: Pick<Meal, 'name' | 'types' | 'macros' | 'ingredients' | 'batchOf' | 'box' | 'method' | 'notes'> }) {
     const tray = isTray(meal) ? meal.batchOf! : null
     const base = basePortions(meal)
     const [portions, setPortions] = useState(base)
     // A different meal in the same drawer starts again from its own batch size.
     useEffect(() => setPortions(base), [base, meal])
+    const [cooking, setCooking] = useState(false)
     const ingredients = scaleIngredients(meal.ingredients ?? [], base, portions)
     const method = meal.method ?? []
     const { macros } = meal
@@ -365,6 +369,20 @@ export function MealDetail({ meal }: { meal: Pick<Meal, 'types' | 'macros' | 'in
                         </div>
                         <PortionCounter value={portions} onChange={setPortions} />
                     </div>
+
+                    <Button icon="fa-solid fa-utensils" fullWidth onClick={() => setCooking(true)}>
+                        Start cooking
+                    </Button>
+                    <CookMode
+                        open={cooking}
+                        onClose={() => setCooking(false)}
+                        name={meal.name}
+                        ingredients={meal.ingredients ?? []}
+                        method={method}
+                        base={base}
+                        initialPortions={portions}
+                        unit={tray ? 'box' : 'portion'}
+                    />
 
                     {ingredients.length > 0 && (
                         <div className="flex flex-col gap-2">
@@ -417,55 +435,6 @@ export function MealDetail({ meal }: { meal: Pick<Meal, 'types' | 'macros' | 'in
                     {meal.notes}
                 </NoteBlock>
             )}
-        </div>
-    )
-}
-
-/** "×1½ · 270 g" — like the shopping list's amounts, with halves as fractions. */
-function recipeAmount(i: MealIngredient): string {
-    const grams = i.grams > 0 ? `${fmt(i.grams)} g` : ''
-    return [i.items ? `×${itemsLabel(i.items)}` : '', grams].filter(Boolean).join(' · ')
-}
-
-/** − n + for how many portions the recipe makes. The number can be typed too. */
-function PortionCounter({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-    const [draft, setDraft] = useState<string | null>(null)
-    const commit = () => {
-        const n = Math.round(Number(draft))
-        setDraft(null)
-        if (draft && Number.isFinite(n) && n >= 1) onChange(Math.min(n, MAX_PORTIONS))
-    }
-    const btn =
-        'grid h-11 w-11 place-items-center text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-40 disabled:hover:bg-transparent lg:h-10 lg:w-10'
-    return (
-        <div className="flex shrink-0 items-center rounded-xl bg-[#f4f4f4]">
-            <button type="button" aria-label="One portion fewer" disabled={value <= 1} onClick={() => onChange(value - 1)} className={`${btn} rounded-l-xl`}>
-                <i className="fa-solid fa-minus text-[11px]" aria-hidden="true" />
-            </button>
-            <input
-                aria-label="Portions"
-                inputMode="numeric"
-                value={draft ?? String(value)}
-                onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
-                onBlur={commit}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur()
-                }}
-                onFocus={(e) => {
-                    setDraft(String(value))
-                    e.currentTarget.select()
-                }}
-                className="h-11 w-11 border-x border-neutral-200 bg-transparent text-center text-[15px] font-medium tabular-nums outline-none focus-visible:shadow-[inset_0_-2px_0_#111111] lg:h-10"
-            />
-            <button
-                type="button"
-                aria-label="One portion more"
-                disabled={value >= MAX_PORTIONS}
-                onClick={() => onChange(value + 1)}
-                className={`${btn} rounded-r-xl`}
-            >
-                <i className="fa-solid fa-plus text-[11px]" aria-hidden="true" />
-            </button>
         </div>
     )
 }

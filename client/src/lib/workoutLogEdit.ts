@@ -23,8 +23,19 @@ function seedReps(reps?: string): string {
     return /^\d+$/.test(r) ? r : ''
 }
 
+/**
+ * Warm-up and cool-down lines aren't sets and reps: they carry one free-form
+ * amount ("5 min", "10 each side"), kept in `reps`. A bare number reads as reps;
+ * any `sets` left over from older workouts are ignored.
+ */
+export function formatAmount(e: { reps?: string }): string {
+    const r = e.reps?.trim() ?? ''
+    return /^\d+$/.test(r) ? `${r} reps` : r
+}
+
 /** Compact "3 × 8-12" / "3 sets" / "8-12 reps" label, or '' when neither is set. */
-export function formatPrescription(e: WorkoutExercise): string {
+export function formatPrescription(e: WorkoutExercise, phase: SessionPhase = 'main'): string {
+    if (phase !== 'main') return formatAmount(e)
     const sets = e.sets && e.sets > 0 ? e.sets : undefined
     const reps = e.reps?.trim() || undefined
     if (sets && reps) return `${sets} × ${reps}`
@@ -41,14 +52,15 @@ export function seedDrafts(workout: Workout, byId: Map<string, Exercise>): Draft
         .map(({ phase, item }) => ({ phase, item, ex: byId.get(item.exercise) }))
         .filter((r): r is { phase: SessionPhase; item: WorkoutExercise; ex: Exercise } => !!r.ex)
         .map(({ phase, item, ex }) => {
-            const warmUp = phase === 'warmUp'
-            const count = warmUp ? 1 : Math.max(1, item.sets && item.sets > 0 ? item.sets : 1)
-            const reps = warmUp ? '' : seedReps(item.reps)
+            // Warm-up and cool-down lines are one tick each, not sets.
+            const easy = phase !== 'main'
+            const count = easy ? 1 : Math.max(1, item.sets && item.sets > 0 ? item.sets : 1)
+            const reps = easy ? '' : seedReps(item.reps)
             return {
                 exerciseId: ex._id,
                 name: ex.name,
                 ...(phase !== 'main' ? { phase } : {}),
-                prescription: formatPrescription(item),
+                prescription: formatPrescription(item, phase),
                 sets: Array.from({ length: count }, () => ({ weight: '', reps })),
             }
         })
@@ -109,8 +121,8 @@ export function seedFromLog(
             }
         }
         const sets = loggedToDraft(line)
-        if (row.phase === 'warmUp') {
-            // In the log at all means it was done — warm-ups carry no sets.
+        if (row.phase === 'warmUp' || row.phase === 'coolDown') {
+            // In the log at all means it was done — warm-ups and cool-downs carry no sets.
             next = { ...next, sets: [{ weight: '', reps: '', done: true }] }
         } else if (sets.length) {
             next = { ...next, sets }

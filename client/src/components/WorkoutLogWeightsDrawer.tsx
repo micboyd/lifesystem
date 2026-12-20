@@ -120,17 +120,22 @@ function setSummary(s: SetDraft): string {
 }
 
 /**
- * Warm-ups are a checklist, not sets and reps: one tick says it's done, and
- * nothing from them goes into the log's sets.
+ * Warm-ups and cool-downs are a checklist, not sets and reps: one tick says
+ * it's done, and nothing from them goes into the log's sets.
  */
-function isWarmUp(ex: ExerciseDraft): boolean {
-    return ex.phase === 'warmUp'
+function isEasy(ex: ExerciseDraft): boolean {
+    return ex.phase === 'warmUp' || ex.phase === 'coolDown'
+}
+
+/** "Warm-up" / "Cool-down", for an easy row's done button. */
+function easyLabel(ex: ExerciseDraft): string {
+    return ex.phase === 'coolDown' ? 'Cool-down' : 'Warm-up'
 }
 
 /** How far through an exercise is: none, some or all of its sets ticked. */
 function progressOf(ex: ExerciseDraft): 'none' | 'some' | 'all' {
     const done = ex.sets.filter((s) => s.done).length
-    if (isWarmUp(ex)) return done > 0 ? 'all' : 'none'
+    if (isEasy(ex)) return done > 0 ? 'all' : 'none'
     if (done === 0) return 'none'
     return done === ex.sets.length ? 'all' : 'some'
 }
@@ -143,7 +148,7 @@ function resumeStep(drafts: ExerciseDraft[]): Step {
 
 /** The ticked sets of a row as numbers, for the log. Warm-ups and skipped rows send none. */
 function loggedSetsOf(ex: ExerciseDraft): LoggedSet[] {
-    if (ex.removed || isWarmUp(ex)) return []
+    if (ex.removed || isEasy(ex)) return []
     return ex.sets
         .filter((s) => s.done)
         .map((s): LoggedSet => {
@@ -539,7 +544,7 @@ export default function WorkoutLogWeightsDrawer({
     }, [drafts])
 
     const setsDone = drafts.reduce(
-        (n, d) => n + (d.removed || isWarmUp(d) ? 0 : d.sets.filter((s) => s.done).length),
+        (n, d) => n + (d.removed || isEasy(d) ? 0 : d.sets.filter((s) => s.done).length),
         0
     )
     const exercisesDone = drafts.filter((d) => !d.removed && progressOf(d) === 'all').length
@@ -559,14 +564,22 @@ export default function WorkoutLogWeightsDrawer({
     const onSummary = !current || current.removed
     /** Where the stepper stands among today's exercises; the wrap-up comes after them all. */
     const pos = onSummary ? active.length : active.indexOf(step as number)
-    const isLast = pos === active.length - 1
     const currentNextSet = current ? current.sets.findIndex((x) => !x.done) : -1
 
-    function goNext() {
-        goTo(pos + 1 < active.length ? active[pos + 1] : 'summary')
+    /**
+     * The next exercise still to finish after `from`, in workout order, wrapping
+     * round to any passed over earlier — so doing things out of order (the
+     * machine was taken) never strands one. Undefined when everything else is done.
+     */
+    function nextUnfinished(from: number | null): number | undefined {
+        const at = from === null ? -1 : active.indexOf(from)
+        const order = [...active.slice(at + 1), ...active.slice(0, Math.max(at, 0))]
+        return order.find((i) => i !== from && progressOf(drafts[i]) !== 'all')
     }
-    function goBack() {
-        if (pos > 0) goTo(active[pos - 1])
+    const upNext = onSummary ? undefined : nextUnfinished(step as number)
+
+    function goNext() {
+        goTo(upNext ?? 'summary')
     }
 
     // ── Editing the current exercise ──────────────────────────────────────────
@@ -588,19 +601,26 @@ export default function WorkoutLogWeightsDrawer({
     }
 
     /**
-     * Tick a set off (or back on). Ticking carries its weight down to the next
-     * set if that one's still blank — the next set is usually the same again.
+     * Tick a set off (or back on). Ticking fills any blank weight or reps with
+     * what was being shown as the suggestion (`fill`), and carries the weight
+     * down to the next set if that one's still blank — it's usually the same again.
      */
-    function toggleSet(ei: number, si: number) {
+    function toggleSet(ei: number, si: number, fill?: { weight: string; reps: string }) {
         markDirty()
         setDrafts((prev) =>
             prev.map((ex, i) => {
                 if (i !== ei) return ex
                 const done = !ex.sets[si].done
+                const ticked = {
+                    ...ex.sets[si],
+                    done,
+                    ...(done && fill && !ex.sets[si].weight.trim() ? { weight: fill.weight } : {}),
+                    ...(done && fill && !ex.sets[si].reps.trim() ? { reps: fill.reps } : {}),
+                }
                 const sets = ex.sets.map((s, j) => {
-                    if (j === si) return { ...s, done }
+                    if (j === si) return ticked
                     if (done && j === si + 1 && !s.weight.trim() && !s.done)
-                        return { ...s, weight: ex.sets[si].weight }
+                        return { ...s, weight: ticked.weight }
                     return s
                 })
                 return { ...ex, sets }
@@ -631,7 +651,7 @@ export default function WorkoutLogWeightsDrawer({
         )
     }
 
-    /** A warm-up's one tick: done or not. */
+    /** A warm-up or cool-down's one tick: done or not. */
     function setWarmUpDone(ei: number, done: boolean) {
         markDirty()
         setDrafts((prev) =>
@@ -648,7 +668,7 @@ export default function WorkoutLogWeightsDrawer({
         stepTicks.toggle(ei, si)
         const ex = drafts[ei]
         const steps = lines[ei]?.steps ?? []
-        if (!ex || !isWarmUp(ex) || steps.length === 0) return
+        if (!ex || !isEasy(ex) || steps.length === 0) return
         const was = stepTicks.ticks[ei] ?? []
         const now = was.includes(si) ? was.filter((x) => x !== si) : [...was, si]
         const all = steps.every((_, i) => now.includes(i))
@@ -686,7 +706,7 @@ export default function WorkoutLogWeightsDrawer({
      * and is dropped from the log at save time. The stepper moves on.
      */
     function skipExercise(ei: number) {
-        const next = active.find((i) => i > ei)
+        const next = nextUnfinished(ei)
         patchRow(ei, { removed: true })
         goTo(next ?? 'summary')
     }
@@ -799,25 +819,19 @@ export default function WorkoutLogWeightsDrawer({
                             savedAt={saveState === 'saved' ? serverSavedAt : null}
                         />
                     </div>
-                    {pos > 0 && (
-                        <Button
-                            variant="secondary"
-                            icon="fa-solid fa-arrow-left"
-                            onClick={goBack}
-                            aria-label="Previous exercise"
-                        >
-                            <span className="hidden sm:inline">Back</span>
-                        </Button>
-                    )}
                     {onSummary ? (
                         <Button onClick={finish} disabled={finishing}>
                             {finishing ? 'Saving…' : log ? 'Done' : 'Save and finish'}
                         </Button>
-                    ) : currentNextSet !== -1 && !isWarmUp(current!) ? (
+                    ) : currentNextSet !== -1 && !isEasy(current!) ? (
                         <Button
                             className="grow sm:grow-0"
                             onClick={() => {
-                                toggleSet(step as number, currentNextSet)
+                                toggleSet(
+                                    step as number,
+                                    currentNextSet,
+                                    fallbackFor(current!, currentNextSet, lastSets)
+                                )
                                 setBetween({ ei: step as number, si: currentNextSet })
                             }}
                         >
@@ -825,7 +839,7 @@ export default function WorkoutLogWeightsDrawer({
                         </Button>
                     ) : (
                         <Button onClick={goNext} className="grow sm:grow-0">
-                            {isLast ? 'Wrap up' : 'Next exercise'}
+                            {upNext === undefined ? 'Wrap up' : 'Next exercise'}
                         </Button>
                     )}
                 </div>
@@ -842,7 +856,7 @@ export default function WorkoutLogWeightsDrawer({
                         const ex = drafts[between.ei]
                         const ns = ex.sets.findIndex((x) => !x.done)
                         if (ns !== -1) return `${ex.name} · set ${ns + 1}${ex.sets[ns].weight ? ` · ${ex.sets[ns].weight} × ${ex.sets[ns].reps || '—'}` : ''}`
-                        const nextIdx = active[active.indexOf(between.ei) + 1]
+                        const nextIdx = nextUnfinished(between.ei)
                         return nextIdx !== undefined ? `${drafts[nextIdx].name} · ${drafts[nextIdx].prescription || 'next exercise'}` : 'Wrap up'
                     })()}
                     onEdit={() => {
@@ -889,7 +903,7 @@ export default function WorkoutLogWeightsDrawer({
                         </p>
                     ) : (
                         <>
-                            <StepperBar
+                            <ExerciseNav
                                 drafts={drafts}
                                 active={active}
                                 step={onSummary ? 'summary' : step}
@@ -978,6 +992,7 @@ export default function WorkoutLogWeightsDrawer({
                                     onUseSuggestion={(sg) => applySuggestion(step, sg)}
                                     onWarmUpDone={(d) => setWarmUpDone(step, d)}
                                     onSwap={() => setSwapping((v) => !v)}
+                                    onLater={upNext !== undefined ? goNext : undefined}
                                     onUndoSwap={() => undoSwap(step)}
                                     onSkip={() =>
                                         current!.added ? removeAdded(step) : skipExercise(step)
@@ -996,14 +1011,15 @@ export default function WorkoutLogWeightsDrawer({
     )
 }
 
-// ─── Stepper bar ────────────────────────────────────────────────────────────────
+// ─── Exercise navigation ────────────────────────────────────────────────────────
 
 /**
- * One segment per exercise being done today, then a flag for the wrap-up.
- * Green once every set is ticked, pale green part-way, ink for where you are.
- * Every segment jumps straight to its exercise.
+ * Every exercise being done today as a named chip, in workout order, then
+ * add-an-exercise and the wrap-up. Tap any chip to go straight to it — order is
+ * a suggestion, not a rule. Green once every set is ticked, pale green part-way,
+ * outlined in ink for where you are.
  */
-function StepperBar({
+function ExerciseNav({
     drafts,
     active,
     step,
@@ -1018,60 +1034,114 @@ function StepperBar({
     adding: boolean
     onAdd: () => void
 }) {
+    const here = useRef<HTMLButtonElement | null>(null)
+    // Keep the chip you're on in view as you move about.
+    useEffect(() => {
+        here.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }, [step])
+    const left = active.filter((i) => progressOf(drafts[i]) !== 'all').length
+
     return (
-        <nav aria-label="Exercises" className="flex items-center gap-1">
-            {active.map((i, n) => {
-                const ex = drafts[i]
-                const p = progressOf(ex)
-                const here = step === i
-                return (
-                    <button
-                        key={i}
-                        type="button"
-                        onClick={() => onGo(i)}
-                        aria-label={`Exercise ${n + 1}: ${ex.name}`}
-                        aria-current={here ? 'step' : undefined}
-                        className="group flex flex-1 items-center py-2"
-                    >
-                        <span
-                            className={`h-1 w-full transition-colors ${
- p === 'all'
- ? 'bg-neutral-900'
- : here
- ? 'bg-[#a08cb5]'
- : p === 'some'
- ? 'bg-[#9e9e9e]'
- : 'bg-[#e6e6e6] group-hover:bg-[#d0d0d0]'
- }`}
-                        />
-                    </button>
-                )
-            })}
-            <button
-                type="button"
-                onClick={onAdd}
-                aria-label="Add an exercise to this session"
-                aria-pressed={adding}
-                title="Add an exercise to this session"
-                className={`ml-1 grid h-9 w-9 shrink-0 place-items-center text-[11px] transition-colors ${
- adding ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
- }`}
-            >
-                <i className="fa-solid fa-plus" aria-hidden="true" />
-            </button>
-            <button
-                type="button"
-                onClick={() => onGo('summary')}
-                aria-label="Wrap up"
-                aria-current={step === 'summary' ? 'step' : undefined}
-                className={`ml-1 grid h-9 w-9 shrink-0 place-items-center text-[11px] transition-colors ${
-                    step === 'summary' ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
-                }`}
-            >
-                <i className="fa-solid fa-flag-checkered" aria-hidden="true" />
-            </button>
+        <nav aria-label="Exercises" className="flex flex-col gap-2">
+            <p className="text-[12px] text-neutral-500">
+                {left === 0
+                    ? 'Everything’s done — wrap up when you’re ready.'
+                    : `${left} of ${active.length} to go · tap any exercise to do it next`}
+            </p>
+            <div className="flex items-start gap-2">
+                <ul className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+                    {active.map((i) => {
+                        const ex = drafts[i]
+                        const p = progressOf(ex)
+                        const isHere = step === i
+                        const done = ex.sets.filter((s) => s.done).length
+                        return (
+                            <li key={i} className="shrink-0">
+                                <button
+                                    ref={isHere ? here : undefined}
+                                    type="button"
+                                    onClick={() => onGo(i)}
+                                    aria-current={isHere ? 'step' : undefined}
+                                    aria-label={`${ex.name}${p === 'all' ? ', done' : p === 'some' ? `, ${done} of ${ex.sets.length} sets done` : ''}`}
+                                    className={`inline-flex h-10 max-w-[13rem] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors ${
+                                        p === 'all'
+                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                            : p === 'some'
+                                              ? 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                                              : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
+                                    } ${isHere ? 'ring-2 ring-neutral-900 ring-offset-1' : ''}`}
+                                >
+                                    {p === 'all' && (
+                                        <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
+                                    )}
+                                    <span className="truncate">{ex.name}</span>
+                                    {p === 'some' && (
+                                        <span className="shrink-0 tabular-nums text-emerald-700">
+                                            {done}/{ex.sets.length}
+                                        </span>
+                                    )}
+                                </button>
+                            </li>
+                        )
+                    })}
+                </ul>
+                <button
+                    type="button"
+                    onClick={onAdd}
+                    aria-label="Add an exercise to this session"
+                    aria-pressed={adding}
+                    title="Add an exercise to this session"
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[11px] transition-colors ${
+                        adding ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
+                    }`}
+                >
+                    <i className="fa-solid fa-plus" aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    onClick={() => onGo('summary')}
+                    aria-label="Wrap up"
+                    title="Wrap up"
+                    aria-current={step === 'summary' ? 'step' : undefined}
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[11px] transition-colors ${
+                        step === 'summary'
+                            ? 'bg-neutral-900 text-white'
+                            : left === 0
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
+                    }`}
+                >
+                    <i className="fa-solid fa-flag-checkered" aria-hidden="true" />
+                </button>
+            </div>
         </nav>
     )
+}
+
+/**
+ * What the big weight/reps stepper shows for a set left blank: the set before's
+ * weight (or last time's), and last time's reps. Logging a set takes these, so
+ * what you saw is what's recorded.
+ */
+function fallbackFor(
+    ex: ExerciseDraft,
+    si: number,
+    lastSets: LastSets | null
+): { weight: string; reps: string } {
+    const was = lastSets?.sets[si]
+    const weight =
+        si > 0 && ex.sets[si - 1].weight.trim()
+            ? ex.sets[si - 1].weight
+            : was?.weight != null
+              ? String(was.weight)
+              : ''
+    const reps =
+        si > 0 && ex.sets[si - 1].reps.trim()
+            ? ex.sets[si - 1].reps
+            : was?.reps != null
+              ? String(was.reps)
+              : ''
+    return { weight, reps }
 }
 
 // ─── One exercise ───────────────────────────────────────────────────────────────
@@ -1094,6 +1164,7 @@ function ExerciseStep({
     onUseSuggestion,
     onWarmUpDone,
     onSwap,
+    onLater,
     onUndoSwap,
     onSkip,
     onSet,
@@ -1119,6 +1190,8 @@ function ExerciseStep({
     onUseSuggestion: (s: Suggestion) => void
     onWarmUpDone: (done: boolean) => void
     onSwap: () => void
+    /** Leave this one for now and go to the next unfinished exercise. */
+    onLater?: () => void
     onUndoSwap: () => void
     onSkip: () => void
     onSet: (si: number, patch: Partial<SetDraft>) => void
@@ -1131,7 +1204,7 @@ function ExerciseStep({
     // The set you're on: the first not ticked.
     const nextSet = ex.sets.findIndex((s) => !s.done)
     const rest = line?.rest?.trim()
-    const warmUp = isWarmUp(ex)
+    const warmUp = isEasy(ex)
     const warmedUp = warmUp && !!ex.sets[0]?.done
     const settled = useSettledSets(ex.sets, `${number}:${ex.exerciseId}`)
     const volume = warmUp ? undefined : liveInsight(settled, lastSets).volume
@@ -1150,17 +1223,37 @@ function ExerciseStep({
                         Exercise {number} of {total}
                         {!warmUp && nextSet !== -1 ? ` · set ${nextSet + 1} of ${ex.sets.length}` : ''}
                     </span>
-                    <PhaseChip phase={phaseOf(ex)} />
+                    <span className="flex items-center gap-2">
+                        {(warmUp ? warmedUp : allDone) && (
+                            <span className="inline-flex h-6 items-center gap-1 rounded-full bg-emerald-600 px-2.5 text-[11px] font-semibold text-white">
+                                <i className="fa-solid fa-check text-[10px]" aria-hidden="true" />
+                                Done
+                            </span>
+                        )}
+                        <PhaseChip phase={phaseOf(ex)} />
+                    </span>
                 </div>
                 <div>
                     <h3 className="text-[34px] font-normal leading-[1.05] tracking-[-0.035em] text-neutral-900">
                         {ex.name}
                     </h3>
                     {warmUp ? (
-                        <p className="mt-1.5 text-[15px] text-neutral-500">
-                            {line?.steps?.length
-                                ? 'Work through the checklist, then move on.'
-                                : 'Tick it off when you’re warm.'}
+                        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[15px] text-neutral-500">
+                            {ex.prescription && (
+                                <>
+                                    <span className="font-medium text-neutral-800">
+                                        {ex.prescription}
+                                    </span>
+                                    <span aria-hidden="true" className="text-neutral-300">
+                                        ·
+                                    </span>
+                                </>
+                            )}
+                            <span>
+                                {line?.steps?.length
+                                    ? 'Work through the checklist, then tick it off.'
+                                    : 'Tick it off when it’s done.'}
+                            </span>
                         </p>
                     ) : (
                         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[15px] text-neutral-500">
@@ -1197,6 +1290,14 @@ function ExerciseStep({
                     )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {onLater && !(warmUp ? warmedUp : allDone) && (
+                        <StepAction
+                            icon="fa-solid fa-clock-rotate-left"
+                            label="Do later"
+                            title="Busy? Leave this for now and come back to it"
+                            onClick={onLater}
+                        />
+                    )}
                     <StepAction
                         icon="fa-solid fa-right-left"
                         label="Swap"
@@ -1246,8 +1347,8 @@ function ExerciseStep({
             {!warmUp && nextSet !== -1 && (
                 <CurrentSet
                     set={ex.sets[nextSet]}
-                    fallbackWeight={nextSet > 0 ? ex.sets[nextSet - 1].weight : (prev[nextSet]?.weight != null ? String(prev[nextSet]!.weight) : '')}
-                    fallbackReps={prev[nextSet]?.reps != null ? String(prev[nextSet]!.reps) : ''}
+                    fallbackWeight={fallbackFor(ex, nextSet, lastSets).weight}
+                    fallbackReps={fallbackFor(ex, nextSet, lastSets).reps}
                     onSet={(patch) => onSet(nextSet, patch)}
                 />
             )}
@@ -1258,11 +1359,15 @@ function ExerciseStep({
                     onClick={() => onWarmUpDone(!warmedUp)}
                     aria-pressed={warmedUp}
                     className={`label-caps flex h-[52px] w-full items-center justify-center gap-2.5 transition-colors ${
-                        warmedUp ? 'bg-[#f4f4f4] text-neutral-900' : 'bg-neutral-900 text-white hover:bg-black'
+                        warmedUp
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'bg-neutral-900 text-white hover:bg-black'
                     }`}
                 >
                     <i className="fa-solid fa-check" aria-hidden="true" />
-                    {warmedUp ? 'Warm-up done' : 'Mark warm-up done'}
+                    {warmedUp
+                        ? `${easyLabel(ex)} done · tap to undo`
+                        : `Mark ${easyLabel(ex).toLowerCase()} done`}
                 </button>
             ) : (
                 <section className="flex flex-col gap-2" aria-label="Sets">
@@ -1276,7 +1381,7 @@ function ExerciseStep({
                             </span>
                         </h4>
                         <span
-                            className={`text-[13px] font-medium tabular-nums ${allDone ? 'text-neutral-900' : 'text-neutral-600'}`}
+                            className={`text-[13px] font-medium tabular-nums ${allDone ? 'text-emerald-700' : 'text-neutral-600'}`}
                         >
                             {allDone ? (
                                 <>
@@ -1306,11 +1411,11 @@ function ExerciseStep({
                             <div
                                 key={si}
                                 className={`grid ${cols} items-center gap-x-2 px-2 py-1.5 transition-colors ${
- s.done ? 'bg-[#f4f4f4] text-neutral-600' : here ? 'bg-white shadow-[inset_0_0_0_2px_#111111]' : 'bg-[#f4f4f4]'
+ s.done ? 'bg-emerald-50 text-emerald-900' : here ? 'bg-white shadow-[inset_0_0_0_2px_#111111]' : 'bg-[#f4f4f4]'
  }`}
                             >
                                 <span
-                                    className={`text-center text-sm font-medium tabular-nums ${s.done ? 'text-neutral-600' : 'text-neutral-900'}`}
+                                    className={`text-center text-sm font-medium tabular-nums ${s.done ? 'text-emerald-800' : 'text-neutral-900'}`}
                                 >
                                     {si + 1}
                                 </span>
@@ -1346,7 +1451,7 @@ function ExerciseStep({
                                     aria-label={`Set ${si + 1} weight`}
                                     value={s.weight}
                                     onChange={(e) => onSet(si, { weight: e.target.value })}
-                                    className={`${inputCls} ${s.done ? 'border-neutral-900' : 'border-neutral-400'}`}
+                                    className={`${inputCls} ${s.done ? 'border-emerald-300' : 'border-neutral-400'}`}
                                 />
                                 <input
                                     type="number"
@@ -1357,7 +1462,7 @@ function ExerciseStep({
                                     aria-label={`Set ${si + 1} reps`}
                                     value={s.reps}
                                     onChange={(e) => onSet(si, { reps: e.target.value })}
-                                    className={`${inputCls} ${s.done ? 'border-neutral-900' : 'border-neutral-400'}`}
+                                    className={`${inputCls} ${s.done ? 'border-emerald-300' : 'border-neutral-400'}`}
                                 />
                                 <button
                                     type="button"
@@ -1367,7 +1472,7 @@ function ExerciseStep({
                                         s.done ? `Untick set ${si + 1}` : `Tick off set ${si + 1}`
                                     }
                                     className={`grid h-11 w-11 place-items-center transition-colors ${
-                                        s.done ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-400 shadow-[inset_0_0_0_1px_#9e9e9e] hover:text-neutral-900'
+                                        s.done ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-white text-neutral-300 shadow-[inset_0_0_0_1px_#9e9e9e] hover:text-neutral-900'
                                     }`}
                                 >
                                     <i className="fa-solid fa-check" aria-hidden="true" />
@@ -1693,8 +1798,8 @@ function WrapUp({
                         name: ex.name,
                         phase: ex.phase,
                         progress: p,
-                        sets: isWarmUp(ex) ? undefined : sets,
-                        detail: isWarmUp(ex)
+                        sets: isEasy(ex) ? undefined : sets,
+                        detail: isEasy(ex)
                             ? p === 'all'
                                 ? 'Done'
                                 : 'Not done yet'
