@@ -998,7 +998,7 @@ export default function WorkoutLogWeightsDrawer({
                                         current!.added ? removeAdded(step) : skipExercise(step)
                                     }
                                     onSet={(si, patch) => updateSet(step, si, patch)}
-                                    onToggleSet={(si) => toggleSet(step, si)}
+                                    onToggleSet={(si) => toggleSet(step, si, fallbackFor(current!, si, lastSets))}
                                     onAddSet={() => addSet(step)}
                                     onRemoveSet={() => removeLastSet(step)}
                                 />
@@ -1217,26 +1217,28 @@ function ExerciseStep({
 
     return (
         <div className="flex flex-col gap-6">
-            <header className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-3">
-                    <span className="label-caps text-[10px] text-neutral-600 sm:text-[11px]">
-                        Exercise {number} of {total}
-                        {!warmUp && nextSet !== -1 ? ` · set ${nextSet + 1} of ${ex.sets.length}` : ''}
-                    </span>
-                    <span className="flex items-center gap-2">
+            <header className="flex flex-col gap-2">
+                {/* Main work is the default: only warm-ups and cool-downs get a label. */}
+                {phaseOf(ex) !== 'main' && (
+                    <div>
+                        <PhaseChip phase={phaseOf(ex)} />
+                    </div>
+                )}
+                <div>
+                    <div className="flex items-start justify-between gap-3">
+                        <h3
+                            className="min-w-0 text-[30px] font-normal leading-[1.05] tracking-[-0.035em] text-neutral-900"
+                            aria-label={`${ex.name}, exercise ${number} of ${total}`}
+                        >
+                            {ex.name}
+                        </h3>
                         {(warmUp ? warmedUp : allDone) && (
-                            <span className="inline-flex h-6 items-center gap-1 rounded-full bg-emerald-600 px-2.5 text-[11px] font-semibold text-white">
+                            <span className="mt-1.5 inline-flex h-7 shrink-0 items-center gap-1.5 bg-emerald-600 px-2.5 text-[12px] font-semibold text-white">
                                 <i className="fa-solid fa-check text-[10px]" aria-hidden="true" />
                                 Done
                             </span>
                         )}
-                        <PhaseChip phase={phaseOf(ex)} />
-                    </span>
-                </div>
-                <div>
-                    <h3 className="text-[34px] font-normal leading-[1.05] tracking-[-0.035em] text-neutral-900">
-                        {ex.name}
-                    </h3>
+                    </div>
                     {warmUp ? (
                         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[15px] text-neutral-500">
                             {ex.prescription && (
@@ -1289,7 +1291,7 @@ function ExerciseStep({
                         </p>
                     )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="-ml-2.5 flex flex-wrap items-center gap-0.5">
                     {onLater && !(warmUp ? warmedUp : allDone) && (
                         <StepAction
                             icon="fa-solid fa-clock-rotate-left"
@@ -1344,15 +1346,6 @@ function ExerciseStep({
                 </div>
             )}
 
-            {!warmUp && nextSet !== -1 && (
-                <CurrentSet
-                    set={ex.sets[nextSet]}
-                    fallbackWeight={fallbackFor(ex, nextSet, lastSets).weight}
-                    fallbackReps={fallbackFor(ex, nextSet, lastSets).reps}
-                    onSet={(patch) => onSet(nextSet, patch)}
-                />
-            )}
-
             {warmUp ? (
                 <button
                     type="button"
@@ -1404,7 +1397,8 @@ function ExerciseStep({
                     </div>
                     {ex.sets.map((s, si) => {
                         const here = si === nextSet
-                        const prevWeight = si > 0 ? ex.sets[si - 1].weight : ''
+                        // A blank box shows, greyed, what ticking it will record.
+                        const fill = fallbackFor(ex, si, lastSets)
                         const was = prev[si]
                         const delta = setDelta(toTodaySet(s), was)
                         return (
@@ -1447,7 +1441,7 @@ function ExerciseStep({
                                     inputMode="decimal"
                                     min={0}
                                     step="any"
-                                    placeholder={prevWeight || '—'}
+                                    placeholder={(!s.done && fill.weight) || '—'}
                                     aria-label={`Set ${si + 1} weight`}
                                     value={s.weight}
                                     onChange={(e) => onSet(si, { weight: e.target.value })}
@@ -1458,7 +1452,7 @@ function ExerciseStep({
                                     inputMode="numeric"
                                     min={0}
                                     step="1"
-                                    placeholder="—"
+                                    placeholder={(!s.done && fill.reps) || '—'}
                                     aria-label={`Set ${si + 1} reps`}
                                     value={s.reps}
                                     onChange={(e) => onSet(si, { reps: e.target.value })}
@@ -1559,8 +1553,8 @@ function DeltaTag({ n, unit }: { n: number; unit: 'kg' | 'rep' }) {
 }
 
 /**
- * Today's aim, worked out from last time: one big number to read under the
- * bar, why it's that, and one tap to put it on every set still to do.
+ * Today's aim, worked out from last time: one quiet line — the number, why,
+ * and one tap to put it on every set still to do.
  */
 function TargetCard({
     suggestion,
@@ -1573,46 +1567,37 @@ function TargetCard({
     onUse: () => void
 }) {
     return (
-        <div className="flex items-center gap-4 rounded-xl bg-white p-4">
+        <div className="flex items-center gap-3 bg-[#f7f7f7] py-2.5 pl-3.5 pr-2">
+            <i
+                className={`fa-solid ${suggestion.kind === 'up' ? 'fa-arrow-trend-up text-emerald-600' : 'fa-repeat text-neutral-500'} text-xs`}
+                aria-hidden="true"
+            />
             <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
-                    <i
-                        className={`fa-solid ${suggestion.kind === 'up' ? 'fa-arrow-trend-up text-emerald-600' : 'fa-repeat text-neutral-500'} text-[10px]`}
-                        aria-hidden="true"
-                    />
-                    {suggestion.kind === 'up' ? 'Go heavier today' : 'Same weight, more reps'}
+                <p className="text-[15px] text-neutral-900">
+                    <span className="text-neutral-500">
+                        {suggestion.kind === 'up' ? 'Try ' : 'Stay at '}
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                        {suggestion.weight} kg
+                        {suggestion.reps != null && ` × ${suggestion.reps}`}
+                    </span>
                 </p>
-                <p className="mt-1 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-neutral-900">
-                    {suggestion.weight}
-                    <span className="ml-0.5 text-base font-medium text-neutral-500">kg</span>
-                    {suggestion.reps != null && (
-                        <>
-                            <span className="mx-1.5 text-lg font-normal text-neutral-300">×</span>
-                            {suggestion.reps}
-                        </>
-                    )}
-                </p>
-                <p className="mt-1.5 text-[13px] leading-snug text-neutral-500">{suggestion.why}</p>
+                <p className="truncate text-[12px] text-neutral-500">{suggestion.why}</p>
             </div>
-            <button
-                type="button"
-                onClick={onUse}
-                disabled={filled}
-                className={`h-11 shrink-0 rounded-xl px-4 text-sm font-semibold transition-colors ${
- filled
- ? 'bg-neutral-100 text-neutral-500'
- : 'bg-neutral-900 text-white hover:bg-neutral-800'
- }`}
-            >
-                {filled ? (
-                    <>
-                        <i className="fa-solid fa-check mr-1.5 text-xs" aria-hidden="true" />
-                        Filled
-                    </>
-                ) : (
-                    'Fill sets'
-                )}
-            </button>
+            {filled ? (
+                <span className="inline-flex h-10 shrink-0 items-center gap-1.5 px-2.5 text-[13px] font-medium text-emerald-700">
+                    <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
+                    Filled
+                </span>
+            ) : (
+                <button
+                    type="button"
+                    onClick={onUse}
+                    className="h-10 shrink-0 px-3 text-[13px] font-semibold text-neutral-900 underline underline-offset-4 hover:bg-[#ebebeb]"
+                >
+                    Fill sets
+                </button>
+            )}
         </div>
     )
 }
@@ -1680,11 +1665,11 @@ function StepAction({
             onClick={onClick}
             title={title}
             aria-pressed={pressed}
-            className={`inline-flex h-9 items-center gap-2 rounded-[10px] border px-3 text-[13px] font-medium transition-colors ${
- pressed
- ? 'border-neutral-900 bg-neutral-900 text-white'
- : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
- }`}
+            className={`inline-flex h-10 items-center gap-1.5 px-2.5 text-[13px] font-medium transition-colors ${
+                pressed
+                    ? 'bg-neutral-900 text-white'
+                    : 'text-neutral-600 hover:bg-[#f4f4f4] hover:text-neutral-900'
+            }`}
         >
             <i className={`${icon} text-[11px]`} aria-hidden="true" />
             {label}
@@ -1879,64 +1864,6 @@ function WrapUp({
     )
 }
 
-
-/** The set you're on, big: weight and reps with steppers, one thumb each. */
-function CurrentSet({
-    set,
-    fallbackWeight,
-    fallbackReps,
-    onSet,
-}: {
-    set: SetDraft
-    fallbackWeight: string
-    fallbackReps: string
-    onSet: (patch: Partial<SetDraft>) => void
-}) {
-    const weight = set.weight.trim() || fallbackWeight
-    const reps = set.reps.trim() || fallbackReps
-    const bump = (v: string, by: number) => {
-        const n = Number(v || 0) + by
-        return String(Math.max(0, Math.round(n * 100) / 100))
-    }
-    const stepper = (label: string, value: string, by: number, unit: 'weight' | 'reps') => (
-        <div className="bg-[#f4f4f4] p-3">
-            <p className="text-[12px] text-neutral-600">{label}</p>
-            <div className="mt-1.5 grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
-                <button
-                    type="button"
-                    aria-label={`Less ${unit}`}
-                    onClick={() => onSet({ [unit]: bump(value, -by) } as Partial<SetDraft>)}
-                    className="h-11 bg-white text-[20px] leading-none hover:bg-neutral-100"
-                >
-                    −
-                </button>
-                <input
-                    type="number"
-                    inputMode={unit === 'weight' ? 'decimal' : 'numeric'}
-                    aria-label={label}
-                    value={unit === 'weight' ? set.weight : set.reps}
-                    placeholder={unit === 'weight' ? fallbackWeight || '—' : fallbackReps || '—'}
-                    onChange={(e) => onSet({ [unit]: e.target.value } as Partial<SetDraft>)}
-                    className="min-w-0 bg-transparent text-center text-[30px] tracking-[-0.03em] tabular-nums outline-none placeholder:text-neutral-400"
-                />
-                <button
-                    type="button"
-                    aria-label={`More ${unit}`}
-                    onClick={() => onSet({ [unit]: bump(value, by) } as Partial<SetDraft>)}
-                    className="h-11 bg-white text-[20px] leading-none hover:bg-neutral-100"
-                >
-                    +
-                </button>
-            </div>
-        </div>
-    )
-    return (
-        <div className="grid grid-cols-2 gap-2">
-            {stepper('Weight, kg', weight, 2.5, 'weight')}
-            {stepper('Reps', reps, 1, 'reps')}
-        </div>
-    )
-}
 
 /** Between sets: the set you just logged, big, on black. Nothing counts down; you tap on when ready. */
 function BetweenSets({
