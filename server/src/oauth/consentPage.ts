@@ -17,8 +17,8 @@ ul{margin:0 0 18px;padding-left:18px}label{display:block;font-size:13px;font-wei
 input[type=email],input[type=password]{width:100%;padding:10px 12px;border:1px solid #d8d5cd;border-radius:8px;font:inherit}
 .check{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px;margin:6px 0 0}
 .err{background:#fdecea;color:#8a1c12;padding:10px 12px;border-radius:8px;margin:0 0 14px;font-size:14px}
-.row{display:flex;gap:10px;margin-top:20px}button{flex:1;padding:11px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;border:1px solid #1d1d1b}
-.allow{background:#1d1d1b;color:#fff}.deny{background:#fff;color:#1d1d1b}`
+.row{display:flex;flex-direction:column-reverse;gap:10px;margin-top:20px}button{width:100%;padding:11px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;border:0}
+.allow{background:#1d1d1b;color:#fff}.deny{background:#ecebe6;color:#1d1d1b}`
 
 function layout(title: string, body: string): string {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -46,7 +46,8 @@ ${v.error ? `<div class="err">${esc(v.error)}</div>` : ''}
 <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required value="${esc(v.email ?? '')}">
 <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
 ${canWrite ? '<label class="check"><input type="checkbox" name="allow_write" value="on" checked> Allow changes as well as reading</label>' : ''}
-<div class="row"><button class="deny" type="submit" name="action" value="deny" formnovalidate>Cancel</button><button class="allow" type="submit" name="action" value="allow">Allow</button></div>
+<!-- Allow comes first so Enter in the password field allows; column-reverse shows it under Cancel. -->
+<div class="row"><button class="allow" type="submit" name="action" value="allow">Allow</button><button class="deny" type="submit" name="action" value="deny" formnovalidate>Cancel</button></div>
 </form>
 <p class="muted" style="margin-top:16px">You'll go back to ${esc(host)}. You can disconnect it any time from Profile → Access tokens.</p>`
     )
