@@ -15,6 +15,37 @@ export interface WatchDay {
     sleepMin?: number
     sleepScore?: number
     restingHr?: number
+    /** Sleep stages and time awake, minutes. */
+    deepMin?: number
+    remMin?: number
+    lightMin?: number
+    awakeMin?: number
+    /** Sleep Garmin reckoned you needed, minutes. */
+    sleepNeedMin?: number
+    /** Fell asleep / woke: minutes past midnight, wall clock. */
+    bedtime?: number
+    wakeTime?: number
+    bbCharge?: number
+    sleepResp?: number
+    /** Overnight HRV (ms), its 7-day average and the personal balanced band. */
+    hrv?: number
+    hrvWeek?: number
+    hrvLow?: number
+    hrvHigh?: number
+    hrvStatus?: string
+    readiness?: number
+    stress?: number
+    bbHigh?: number
+    bbLow?: number
+    modMin?: number
+    vigMin?: number
+    acuteLoad?: number
+    chronicLoad?: number
+    trainingStatus?: string
+    endurance?: number
+    hillScore?: number
+    /** Only on days the watch changed it. */
+    vo2max?: number
 }
 
 export type TrendMetric = 'kcal' | 'activeKcal' | 'steps' | 'sleepMin' | 'sleepScore' | 'restingHr'

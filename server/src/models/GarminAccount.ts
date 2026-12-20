@@ -21,6 +21,10 @@ export interface IGarminAccount extends Document {
     historyFrom?: string | null
     /** True once reading back ran out of Garmin data: there is nothing earlier. */
     historyComplete?: boolean
+    /** Which set of measures the stored history holds; older sets are read again. */
+    historyVersion?: number
+    /** Where a re-read stops: the earliest day already known to have data. */
+    historyFloor?: string | null
     createdAt: Date
     updatedAt: Date
 }
@@ -36,6 +40,8 @@ const garminAccountSchema = new Schema<IGarminAccount>(
         mfaExpiresAt: { type: Date, default: null },
         historyFrom: { type: String, default: null },
         historyComplete: { type: Boolean, default: false },
+        historyVersion: { type: Number, default: 1 },
+        historyFloor: { type: String, default: null },
     },
     { timestamps: true }
 )

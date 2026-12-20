@@ -82,6 +82,7 @@ export default function Library<T extends Item>({
     empty,
     pageSize = DEFAULT_PAGE_SIZE,
     action,
+    selectionActions,
 }: {
     /** Remembers the sort on this device, per library. */
     id: string
@@ -128,6 +129,8 @@ export default function Library<T extends Item>({
     pageSize?: number
     /** A button in the toolbar, at the end of the search row. Put it in `empty.actions` too. */
     action?: ReactNode
+    /** More buttons for the black selection bar, beside Delete: given the ticked ids and a way to clear the ticks. */
+    selectionActions?: (ids: string[], clear: () => void) => ReactNode
 }) {
     const toast = useToast()
     const many = plural ?? `${noun}s`
@@ -296,15 +299,21 @@ export default function Library<T extends Item>({
                     >
                         Clear
                     </button>
-                    <button
-                        type="button"
-                        disabled={deleting}
-                        onClick={() => setConfirming(true)}
-                        className={`ml-auto inline-flex h-9 items-center gap-2 bg-white px-4 text-neutral-900 hover:bg-neutral-100 disabled:opacity-50 ${CAPS}`}
-                    >
-                        <i className="fa-solid fa-trash-can text-[11px]" aria-hidden="true" />
-                        {deleting ? 'Deleting…' : `Delete ${ticked.length}`}
-                    </button>
+                    <div className="ml-auto flex items-center gap-1">
+                        {selectionActions?.(
+                            ticked.map((i) => i._id),
+                            () => setSelected(new Set())
+                        )}
+                        <button
+                            type="button"
+                            disabled={deleting}
+                            onClick={() => setConfirming(true)}
+                            className={`inline-flex h-9 items-center gap-2 bg-white px-4 text-neutral-900 hover:bg-neutral-100 disabled:opacity-50 ${CAPS}`}
+                        >
+                            <i className="fa-solid fa-trash-can text-[11px]" aria-hidden="true" />
+                            {deleting ? 'Deleting…' : `Delete ${ticked.length}`}
+                        </button>
+                    </div>
                 </div>
             ) : (
                 <p className="flex min-h-11 items-center text-[13px] text-neutral-600">

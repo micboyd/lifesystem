@@ -26,6 +26,8 @@ export interface IBodyGoals {
     weeklyRate?: number
     /** Goal body fat, as a percentage of bodyweight. */
     targetBodyFat?: number
+    /** The least they'd ever want to weigh, in kg. Coach's targets never go below it. */
+    lowestWeight?: number
 }
 
 export const SEXES = ['male', 'female'] as const
@@ -153,6 +155,7 @@ const bodyGoalsSchema = new Schema<IBodyGoals>(
         // Signed — negative for a cut — so no min bound here.
         weeklyRate: { type: Number },
         targetBodyFat: { type: Number, min: 0, max: 100 },
+        lowestWeight: { type: Number, min: 30, max: 250 },
     },
     { _id: false }
 )

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useOverlayBehavior } from './useOverlay'
 import { OverlayBackdrop, OverlayBody, OverlayCloseButton, OverlayFooter, OverlayHeader } from './overlayParts'
 
-type ModalSize = 'sm' | 'md' | 'lg'
+type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
 
 interface ModalProps {
     open: boolean
@@ -19,6 +19,7 @@ const sizeClasses: Record<ModalSize, string> = {
     sm: 'max-w-sm',
     md: 'max-w-lg',
     lg: 'max-w-2xl',
+    xl: 'max-w-4xl',
 }
 
 export default function Modal({

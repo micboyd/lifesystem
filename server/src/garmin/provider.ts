@@ -110,12 +110,28 @@ export interface GarminWorkoutProvider {
      * at most MAX_HISTORY_DAYS). Days with nothing at all are left out.
      */
     dailyHistory(from: string, to: string): Promise<HistoryPull>
+    /** Today's training status, VO2 max, zones, scores and the last 12 weeks of activities. */
+    fitnessSnapshot(today: string): Promise<FitnessSnapshot>
 }
 
 /** The longest stretch one dailyHistory call covers. */
 export const MAX_HISTORY_DAYS = 84
 
-export const HISTORY_MEASURES = ['steps', 'sleep', 'calories', 'restingHr'] as const
+export const HISTORY_MEASURES = [
+    'steps',
+    'sleep',
+    'calories',
+    'restingHr',
+    'hrv',
+    'readiness',
+    'stress',
+    'bodyBattery',
+    'intensity',
+    'load',
+    'endurance',
+    'hill',
+    'vo2max',
+] as const
 export type HistoryMeasure = (typeof HISTORY_MEASURES)[number]
 
 /** One day of watch data. A measure that's absent is unknown, not zero. */
@@ -128,6 +144,51 @@ export interface HistoryDay {
     sleepMin?: number
     sleepScore?: number
     restingHr?: number
+    /** Sleep stages and time awake, in minutes. */
+    deepMin?: number
+    remMin?: number
+    lightMin?: number
+    awakeMin?: number
+    /** How much sleep Garmin reckoned you needed that night, in minutes. */
+    sleepNeedMin?: number
+    /** Fell asleep / woke, as minutes past midnight on the wall clock. */
+    bedtime?: number
+    wakeTime?: number
+    /** Body Battery gained overnight. */
+    bbCharge?: number
+    /** Breaths a minute asleep. */
+    sleepResp?: number
+    /** Overnight HRV (ms), its 7-day average, and the personal balanced band. */
+    hrv?: number
+    hrvWeek?: number
+    hrvLow?: number
+    hrvHigh?: number
+    hrvStatus?: string
+    /** Morning training readiness, 0–100. */
+    readiness?: number
+    /** Average all-day stress, 0–100. */
+    stress?: number
+    /** Body Battery's high and low for the day. */
+    bbHigh?: number
+    bbLow?: number
+    /** Intensity minutes. */
+    modMin?: number
+    vigMin?: number
+    /** 7-day (acute) and 4-week (chronic) training load, and Garmin's status phrase. */
+    acuteLoad?: number
+    chronicLoad?: number
+    trainingStatus?: string
+    endurance?: number
+    hillScore?: number
+    /** Only on days the watch changed it. */
+    vo2max?: number
+}
+
+/** Where things stand today: what Garmin only keeps as "latest", plus recent activities. Loosely typed — it's passed through to the page. */
+export interface FitnessSnapshot {
+    today: string
+    failed: string[]
+    [part: string]: unknown
 }
 
 export interface HistoryPull {

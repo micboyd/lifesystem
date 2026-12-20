@@ -114,6 +114,16 @@ describe('walkHistory', () => {
         expect(progress().complete).toBe(true)
     })
 
+    it('a re-read for new measures stops at the known start of the data', async () => {
+        const garmin = garminSince('2026-01-01')
+        const { store, progress } = memoryStore()
+        const withFloor: HistoryStore = { ...store, progress: async () => ({ ...(await store.progress()), floor: '2026-01-01' }) }
+        await walkHistory(garmin, withFloor, TODAY)
+        expect(progress().complete).toBe(true)
+        expect(garmin.calls.every(([from]) => from >= '2026-01-01')).toBe(true)
+        expect(progress().from).toBe('2026-01-01')
+    })
+
     it('once complete, only the recent stretch is refreshed', async () => {
         const garmin = garminSince('2026-01-01')
         const { store } = memoryStore({ from: '2025-01-01', complete: true })

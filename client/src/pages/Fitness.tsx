@@ -20,7 +20,7 @@ import { LARGE_QUERY, useMediaQuery } from '../components/planner/WeekPlannerUI'
 import PlanLibrary from '../components/PlanLibrary'
 import BodyMetrics from '../components/BodyMetrics'
 import FitnessExportCenter from '../components/FitnessExportCenter'
-import FitnessStats from '../components/stats/FitnessStats'
+import FitnessCoach from '../components/coach/FitnessCoach'
 import FitnessGoals from '../components/fitnessGoals/FitnessGoals'
 import ConditioningSessionDetail from '../components/ConditioningSessionDetail'
 import ConditioningGroupsDrawer from '../components/ConditioningGroupsDrawer'
@@ -160,7 +160,7 @@ const SESSION_TEMPLATE = `[
 ]
 `
 
-const TABS = ['Planner', 'Strength', 'Conditioning', 'Plans', 'Goals', 'Stats', 'Body'] as const
+const TABS = ['Planner', 'Strength', 'Conditioning', 'Plans', 'Goals', 'Coach', 'Body'] as const
 type Tab = (typeof TABS)[number]
 
 const TAB_ICONS: Record<Tab, string> = {
@@ -169,7 +169,7 @@ const TAB_ICONS: Record<Tab, string> = {
     Conditioning: 'fa-solid fa-heart-pulse',
     Plans: 'fa-solid fa-file-lines',
     Goals: 'fa-solid fa-bullseye',
-    Stats: 'fa-solid fa-chart-column',
+    Coach: 'fa-solid fa-compass',
     Body: 'fa-solid fa-weight-scale',
 }
 
@@ -180,7 +180,9 @@ export default function Fitness() {
     // land on a tab. Read once on arrival, then dropped from the URL.
     const [searchParams, setSearchParams] = useSearchParams()
     const [tab, setTab] = useState<Tab>(
-        () => TABS.find((t) => t.toLowerCase() === searchParams.get('tab')) ?? 'Planner'
+        () =>
+            TABS.find((t) => t.toLowerCase() === searchParams.get('tab')) ??
+            (searchParams.get('tab') === 'stats' ? 'Coach' : 'Planner')
     )
     useEffect(() => {
         if (searchParams.has('tab')) setSearchParams({}, { replace: true })
@@ -227,8 +229,8 @@ export default function Fitness() {
                     />
                 ) : tab === 'Goals' ? (
                     <FitnessGoals />
-                ) : tab === 'Stats' ? (
-                    <FitnessStats onExport={() => setExportOpen(true)} />
+                ) : tab === 'Coach' ? (
+                    <FitnessCoach onExport={() => setExportOpen(true)} onOpenPlanner={() => setTab('Planner')} />
                 ) : tab === 'Body' ? (
                     <BodyMetrics />
                 ) : tab === 'Strength' ? (

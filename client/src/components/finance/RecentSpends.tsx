@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { listStarlingFlow } from '../../services/finances'
+import { Link, useLocation } from 'react-router-dom'
+import { listRows, listStarlingFlow, listStarlingSpaces } from '../../services/finances'
 import { addDays, todayKey } from '../../lib/calendar'
 import { monthOf } from '../../lib/budget'
 import { categoryLabel, shiftMonth } from '../../lib/monthStatement'
@@ -30,6 +30,24 @@ export default function RecentSpends() {
     const today = todayKey()
     const month = monthOf(today)
     const [state, setState] = useState<StarlingSpendItem[] | 'error' | null>(null)
+    // On the daily log the column narrows to the space(s) its budgets are linked to.
+    const onDailyLog = useLocation().pathname.startsWith('/finances/daily-log')
+    const [linkedSpaces, setLinkedSpaces] = useState<string[] | null>(null)
+
+    useEffect(() => {
+        if (!onDailyLog) return
+        let active = true
+        Promise.all([listRows(), listStarlingSpaces()])
+            .then(([rows, spaces]) => {
+                if (!active) return
+                const ids = new Set(rows.filter((r) => r.budgeted && r.starlingCategoryUid).map((r) => r.starlingCategoryUid))
+                setLinkedSpaces(spaces.filter((s) => ids.has(s.id)).map((s) => s.name))
+            })
+            .catch(() => active && setLinkedSpaces([]))
+        return () => {
+            active = false
+        }
+    }, [onDailyLog])
 
     useEffect(() => {
         let active = true
@@ -42,7 +60,13 @@ export default function RecentSpends() {
         }
     }, [month, today])
 
-    const spends = useMemo(() => (Array.isArray(state) ? state : []), [state])
+    const filter = onDailyLog ? linkedSpaces : null
+    const spends = useMemo(() => {
+        if (!Array.isArray(state)) return []
+        return filter ? state.filter((t) => filter.includes(t.space)) : state
+    }, [state, filter])
+    // Wait for the linked spaces on the daily log, so all payments never flash first.
+    const loading = state === null || (onDailyLog && linkedSpaces === null)
     const recent = useMemo(() => [...spends].sort((a, b) => b.time.localeCompare(a.time)).slice(0, SHOW), [spends])
     const [everyday, bills, other] = useMemo(() => splitSpend(spends), [spends])
 
@@ -56,7 +80,10 @@ export default function RecentSpends() {
                     Statement
                 </Link>
             </div>
-            {Array.isArray(state) && (
+            {filter && filter.length > 0 && (
+                <p className="mt-0.5 truncate text-[12px] text-neutral-500">From {filter.join(', ')}</p>
+            )}
+            {Array.isArray(state) && !loading && (
                 <p className="mt-1 text-[12px] text-neutral-500">
                     <span className="tabular-nums text-neutral-900">{formatMoney(everyday.total)}</span> everyday this month, plus{' '}
                     <span className="tabular-nums text-neutral-900">{formatMoney(bills.total)}</span> bills
@@ -69,10 +96,12 @@ export default function RecentSpends() {
                 </p>
             )}
 
-            {state === null ? (
+            {loading ? (
                 <p className="mt-4 text-[13px] text-neutral-500">Loading…</p>
             ) : state === 'error' ? (
                 <p className="mt-4 text-[13px] text-neutral-500">Couldn’t load your payments. Try again in a minute.</p>
+            ) : filter && filter.length === 0 ? (
+                <p className="mt-4 border-t border-hairline py-4 text-[13px] text-neutral-500">No budget on the daily log is linked to a space yet.</p>
             ) : recent.length === 0 ? (
                 <p className="mt-4 border-t border-hairline py-4 text-[13px] text-neutral-500">Nothing spent this month yet.</p>
             ) : (

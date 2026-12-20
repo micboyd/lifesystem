@@ -1,6 +1,7 @@
 /**
  * Reading the watch's whole history back from Garmin into GarminDay, for the
- * long-term trends: steps, calories burned, sleep and resting heart rate.
+ * long-term trends and the coaching page: steps, calories, sleep, resting heart
+ * rate, HRV, readiness, stress, load and Garmin's scores (see HistoryDay).
  *
  * Years of days is far more than one request can fetch inside Heroku's 30 s
  * cap, so a sync runs in the background, a stretch at a time, newest first:
@@ -101,22 +102,24 @@ export async function historyState(userId: string): Promise<HistorySyncState> {
     }
 }
 
+/** Mongo's own fields, left off what the page gets. */
+const NOT_MEASURES = '-_id -user -__v -createdAt -updatedAt'
+
 export async function storedHistory(userId: string): Promise<HistoryDay[]> {
-    const rows = await GarminDay.find({ user: userId })
-        .select('-_id date steps kcal activeKcal sleepMin sleepScore restingHr')
-        .sort({ date: 1 })
-        .lean()
+    const rows = await GarminDay.find({ user: userId }).select(NOT_MEASURES).sort({ date: 1 }).lean()
     return rows.map((r) => {
-        const day: HistoryDay = { date: r.date }
-        if (r.steps != null) day.steps = r.steps
-        if (r.kcal != null) day.kcal = r.kcal
-        if (r.activeKcal != null) day.activeKcal = r.activeKcal
-        if (r.sleepMin != null) day.sleepMin = r.sleepMin
-        if (r.sleepScore != null) day.sleepScore = r.sleepScore
-        if (r.restingHr != null) day.restingHr = r.restingHr
-        return day
+        const day: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(r)) if (v != null) day[k] = v
+        return day as unknown as HistoryDay
     })
 }
+
+/**
+ * Bumped when the history gains measures, so days already stored are read
+ * again for them. Version 2 (2026-12-20) added sleep detail, HRV, readiness,
+ * stress, Body Battery, intensity minutes, training load and Garmin's scores.
+ */
+export const HISTORY_VERSION = 2
 
 async function storeDays(userId: string, days: HistoryDay[]): Promise<void> {
     if (!days.length) return
@@ -134,7 +137,8 @@ async function storeDays(userId: string, days: HistoryDay[]): Promise<void> {
 
 /** What a sync reads and writes, so the walk can be tested without Mongo or Garmin. */
 export interface HistoryStore {
-    progress(): Promise<{ from: string | null; complete: boolean }>
+    /** `floor`, when set, is where the walk back stops: nothing earlier has data. */
+    progress(): Promise<{ from: string | null; complete: boolean; floor?: string | null }>
     saveDays(days: HistoryDay[]): Promise<void>
     saveProgress(from: string, complete: boolean): Promise<void>
 }
@@ -142,8 +146,10 @@ export interface HistoryStore {
 function mongoStore(userId: string): HistoryStore {
     return {
         async progress() {
-            const a = await GarminAccount.findOne({ user: userId }).select('historyFrom historyComplete').lean()
-            return { from: a?.historyFrom ?? null, complete: a?.historyComplete ?? false }
+            const a = await GarminAccount.findOne({ user: userId })
+                .select('historyFrom historyComplete historyFloor')
+                .lean()
+            return { from: a?.historyFrom ?? null, complete: a?.historyComplete ?? false, floor: a?.historyFloor ?? null }
         },
         saveDays: (days) => storeDays(userId, days),
         async saveProgress(from, complete) {
@@ -170,7 +176,9 @@ export async function walkHistory(
         return days.length
     }
 
-    let { from, complete } = await store.progress()
+    const progress = await store.progress()
+    let { from, complete } = progress
+    const floor = progress.floor && progress.floor > HISTORY_FLOOR ? progress.floor : HISTORY_FLOOR
     const recent = recentStretch(today)
     if (!opts.skipRecent || from === null) {
         await pull(recent)
@@ -182,7 +190,7 @@ export async function walkHistory(
 
     let empty = 0
     while (!complete && from !== null) {
-        const stretch = earlierStretch(from)
+        const stretch = earlierStretch(from, floor)
         if (!stretch) {
             complete = true
         } else {
@@ -209,8 +217,30 @@ export async function startHistorySync(
     const provider = await providerFor(userId)
     const store = mongoStore(userId)
     if (opts.restart) {
-        await GarminAccount.updateOne({ user: userId }, { $set: { historyFrom: null, historyComplete: false } })
+        await GarminAccount.updateOne(
+            { user: userId },
+            { $set: { historyFrom: null, historyComplete: false, historyFloor: null, historyVersion: HISTORY_VERSION } }
+        )
         refreshedAt.delete(userId)
+    } else {
+        // Stored days predate the newer measures: read them all again, but only
+        // back as far as data is already known to go.
+        const account = await GarminAccount.findOne({ user: userId }).select('historyVersion').lean()
+        if ((account?.historyVersion ?? 1) < HISTORY_VERSION) {
+            const earliest = await GarminDay.findOne({ user: userId }).select('date').sort({ date: 1 }).lean()
+            await GarminAccount.updateOne(
+                { user: userId },
+                {
+                    $set: {
+                        historyFrom: null,
+                        historyComplete: false,
+                        historyFloor: earliest?.date ?? null,
+                        historyVersion: HISTORY_VERSION,
+                    },
+                }
+            )
+            refreshedAt.delete(userId)
+        }
     }
     const last = refreshedAt.get(userId)
     const skipRecent = last !== undefined && Date.now() - last < REFRESH_TTL_MS

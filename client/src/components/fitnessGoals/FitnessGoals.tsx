@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
     AreaRow,
     Bar,
@@ -9,11 +9,19 @@ import {
     PageHero,
     SectionTitle,
     Tag,
+    CAPS,
     type Figure,
 } from '../Blok'
-import EmptyState from '../EmptyState'
+import Library, { type LibraryCategory, type LibraryExtraSort } from '../Library'
 import Spinner from '../Spinner'
+import Modal from '../Modal'
+import Button from '../Button'
+import DatePicker from '../DatePicker'
+import { useToast } from '../../context/ToastContext'
 import GoalDrawer from './GoalDrawer'
+import CoachGoalsDrawer from './CoachGoalsDrawer'
+import { useCoachReport } from '../coach/useCoachReport'
+import { TIER_STYLE } from '../coach/tierStyle'
 import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
 import { findGroup, useConditioningGroups } from '../../lib/conditioningGroups'
 import {
@@ -24,7 +32,12 @@ import {
     type GoalProgress,
     type GoalStatus,
 } from '../../lib/fitnessGoals'
-import { listFitnessGoals, updateFitnessGoal } from '../../services/fitnessGoals'
+import {
+    listFitnessGoals,
+    setFitnessGoalsStartDate,
+    updateFitnessGoal,
+} from '../../services/fitnessGoals'
+import { bulkDeleteFitnessGoals } from '../../services/bulkDelete'
 import { listLogs as listWorkoutLogs } from '../../services/workoutLogs'
 import { listLogs as listConditioningLogs } from '../../services/conditioningLogs'
 import { listSessions } from '../../services/conditioning'
@@ -94,10 +107,22 @@ function useGoalData(goals: FitnessGoal[] | null) {
  */
 export default function FitnessGoals() {
     const [goals, setGoals] = useState<FitnessGoal[] | null>(null)
-    const data = useGoalData(goals)
+    const loaded = useGoalData(goals)
     const groups = useConditioningGroups()
     const today = todayKey()
     const [drawer, setDrawer] = useState<{ id: string | null; editing: boolean } | null>(null)
+    const [fromCoach, setFromCoach] = useState(false)
+    // The Coach is only read when a goal needs it or the Coach drawer has been opened.
+    const [askedCoach, setAskedCoach] = useState(false)
+    const hasCoachGoals = !!goals?.some((g) => g.kind === 'coach')
+    const coach = useCoachReport(today, askedCoach || hasCoachGoals)
+    const data = useMemo(
+        (): GoalData | null =>
+            loaded && (!hasCoachGoals || coach !== undefined)
+                ? { ...loaded, coach: coach?.areas ?? null }
+                : null,
+        [loaded, coach, hasCoachGoals]
+    )
 
     useEffect(() => {
         listFitnessGoals()
@@ -168,11 +193,46 @@ export default function FitnessGoals() {
         setDrawer(null)
     }
 
+    async function removedMany(ids: string[]) {
+        await bulkDeleteFitnessGoals(ids)
+        const gone = new Set(ids)
+        setGoals((prev) => prev?.filter((g) => !gone.has(g._id)) ?? prev)
+        if (drawer?.id && gone.has(drawer.id)) setDrawer(null)
+    }
+
+    async function startedMany(ids: string[], startDate: string) {
+        const { updated, skipped, goals: fresh } = await setFitnessGoalsStartDate(ids, startDate)
+        const byId = new Map(fresh.map((g) => [g._id, g]))
+        setGoals((prev) => prev?.map((g) => byId.get(g._id) ?? g) ?? prev)
+        return { updated, skipped }
+    }
+
+    function created(made: FitnessGoal[]) {
+        setGoals((prev) => [...(prev ?? []), ...made])
+        setFromCoach(false)
+    }
+
+    const openCoach = () => {
+        setAskedCoach(true)
+        setFromCoach(true)
+    }
+
     const newGoal = (
         <BarButton solid onClick={() => setDrawer({ id: null, editing: true })}>
             New goal
         </BarButton>
     )
+    const fromCoachButton = <BarButton onClick={openCoach}>Create goals from Coach</BarButton>
+
+    // Every Coach goal's next level, on one list: the plan the goals add up to.
+    const upcoming = views
+        .filter((v) => v.goal.kind === 'coach' && v.progress.status !== 'hit' && v.progress.stages)
+        .flatMap((v) =>
+            v.progress
+                .stages!.filter((s) => s.state === 'next' || s.state === 'behind')
+                .map((s) => ({ ...s, view: v }))
+        )
+        .sort((a, b) => a.due.localeCompare(b.due))
 
     const figures: Figure[] = [
         {
@@ -195,19 +255,25 @@ export default function FitnessGoals() {
 
     return (
         <div className="flex flex-col gap-8">
-            <PageHero eyebrow="Fitness" title="Goals" actions={newGoal} />
-            <div className="-mt-5 flex sm:hidden">{newGoal}</div>
+            <PageHero eyebrow="Fitness" title="Goals" actions={fromCoachButton} />
+            <div className="-mt-5 flex flex-wrap gap-2 sm:hidden">{fromCoachButton}</div>
 
             {!goals || (goals.length > 0 && !data) ? (
                 <div className="grid place-items-center py-16">
                     <Spinner />
                 </div>
             ) : goals.length === 0 ? (
-                <EmptyState
-                    icon="fa-solid fa-bullseye"
-                    title="No goals yet"
-                    description="Set something you can measure — squat 100 kg for 5, 10 pull-ups, 5 km under 25 minutes, three sessions a week for six weeks, 100 km in a month, a resting heart rate under 55. Your logs and watch do the checking: it tells you when you're close and when you've done it."
+                <GoalLibrary
+                    views={[]}
                     action={newGoal}
+                    emptyActions={
+                        <>
+                            {newGoal}
+                            {fromCoachButton}
+                        </>
+                    }
+                    onOpen={() => {}}
+                    onDelete={removedMany}
                 />
             ) : (
                 <>
@@ -247,39 +313,53 @@ export default function FitnessGoals() {
 
                     <FigureStrip figures={figures} />
 
-                    {open.length > 0 && (
-                        <section aria-labelledby="goals-open" className="flex flex-col gap-3.5">
-                            <SectionTitle id="goals-open" size="md">
-                                Working on
+                    {upcoming.length > 0 && (
+                        <section aria-labelledby="goals-road" className="flex flex-col gap-3.5">
+                            <SectionTitle id="goals-road" size="md">
+                                Coach checkpoints
                             </SectionTitle>
                             <div className="flex flex-col gap-1.5">
-                                {open.map((v) => (
-                                    <GoalRow
-                                        key={v.goal._id}
-                                        view={v}
-                                        onOpen={() => setDrawer({ id: v.goal._id, editing: false })}
-                                    />
+                                {upcoming.map((s) => (
+                                    <AreaRow
+                                        key={s.view.goal._id + s.tier}
+                                        color={TIER_STYLE[s.tier].color}
+                                        onClick={() =>
+                                            setDrawer({ id: s.view.goal._id, editing: false })
+                                        }
+                                        className="py-3"
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block truncate font-medium">
+                                                {s.view.goal.areaTitle} reaches {s.tier}
+                                            </span>
+                                            <span className="block truncate text-[12px] text-neutral-600 sm:text-[13px]">
+                                                {s.target}
+                                                {s.steps[0] ? ` · ${s.steps[0]}` : ''}
+                                            </span>
+                                        </span>
+                                        {s.state === 'behind' ? (
+                                            <Tag tone="bad">Was due {formatDateShort(s.due)}</Tag>
+                                        ) : (
+                                            <Tag tone="grey">By {formatDateShort(s.due)}</Tag>
+                                        )}
+                                    </AreaRow>
                                 ))}
                             </div>
                         </section>
                     )}
 
-                    {hit.length > 0 && (
-                        <section aria-labelledby="goals-hit" className="flex flex-col gap-3.5">
-                            <SectionTitle id="goals-hit" size="md">
-                                Hit
-                            </SectionTitle>
-                            <div className="flex flex-col gap-1.5">
-                                {hit.map((v) => (
-                                    <GoalRow
-                                        key={v.goal._id}
-                                        view={v}
-                                        onOpen={() => setDrawer({ id: v.goal._id, editing: false })}
-                                    />
-                                ))}
-                            </div>
-                        </section>
-                    )}
+                    <section aria-labelledby="goals-list" className="flex flex-col gap-3.5">
+                        <SectionTitle id="goals-list" size="md">
+                            Your goals
+                        </SectionTitle>
+                        <GoalLibrary
+                            views={[...open, ...hit]}
+                            action={newGoal}
+                            onOpen={(id) => setDrawer({ id, editing: false })}
+                            onDelete={removedMany}
+                            onStartDate={startedMany}
+                        />
+                    </section>
                 </>
             )}
 
@@ -296,6 +376,15 @@ export default function FitnessGoals() {
                 onClose={() => setDrawer(null)}
                 onSaved={saved}
                 onDeleted={removed}
+            />
+
+            <CoachGoalsDrawer
+                open={fromCoach}
+                onClose={() => setFromCoach(false)}
+                report={coach}
+                today={today}
+                goals={goals ?? []}
+                onCreated={created}
             />
         </div>
     )
@@ -322,32 +411,218 @@ export function statusTag(p: GoalProgress) {
     return null
 }
 
-function GoalRow({ view, onOpen }: { view: GoalView; onOpen: () => void }) {
-    const { progress: p } = view
+interface GoalItem {
+    _id: string
+    name: string
+    createdAt?: string
+    updatedAt?: string
+    view: GoalView
+}
+
+const STATUS_LABEL: Record<GoalStatus, string> = {
+    close: 'Close',
+    going: 'Going',
+    none: 'Not started',
+    missed: 'Deadline passed',
+    hit: 'Hit',
+}
+
+const CATEGORIES: LibraryCategory<GoalItem>[] = [
+    { value: 'open', label: 'Working on', match: (i) => i.view.progress.status !== 'hit' },
+    ...(['close', 'missed', 'hit'] as GoalStatus[]).map((st) => ({
+        value: st,
+        label: STATUS_LABEL[st],
+        color: STATUS_COLOR[st],
+        match: (i: GoalItem) => i.view.progress.status === st,
+    })),
+]
+
+const EXTRA_SORTS: LibraryExtraSort<GoalItem>[] = [
+    {
+        value: 'closest',
+        label: 'Closest first',
+        compare: (a, b) => b.view.progress.pct - a.view.progress.pct,
+    },
+    {
+        value: 'deadline',
+        label: 'Soonest deadline',
+        compare: (a, b) =>
+            (a.view.progress.daysLeft ?? Infinity) - (b.view.progress.daysLeft ?? Infinity),
+    },
+]
+
+/**
+ * The goals as a library, like every other list in the app: tick boxes for
+ * deleting several, search, a status filter, sort and pages. "Library order"
+ * is open goals first (closest to done on top), then hit ones, newest first.
+ */
+function GoalLibrary({
+    views,
+    action,
+    emptyActions,
+    onOpen,
+    onDelete,
+    onStartDate,
+}: {
+    views: GoalView[]
+    action: ReactNode
+    emptyActions?: ReactNode
+    onOpen: (id: string) => void
+    onDelete: (ids: string[]) => Promise<void>
+    onStartDate?: (
+        ids: string[],
+        startDate: string
+    ) => Promise<{ updated: number; skipped: number }>
+}) {
+    const [moving, setMoving] = useState<{ ids: string[]; clear: () => void } | null>(null)
+    const items = useMemo(
+        (): GoalItem[] =>
+            views.map((v) => ({
+                _id: v.goal._id,
+                name: v.title,
+                createdAt: v.goal.createdAt,
+                updatedAt: v.goal.updatedAt,
+                view: v,
+            })),
+        [views]
+    )
     return (
-        <AreaRow color={STATUS_COLOR[p.status]} onClick={onOpen} className="py-3">
-            <span className="flex min-w-0 flex-col gap-2">
-                <span className="min-w-0">
-                    <span className="block truncate font-medium">{view.title}</span>
-                    <span className="block text-[12px] text-neutral-600 sm:text-[13px]">
-                        {p.status === 'hit' ? (p.hitNote ?? p.note) : p.note}
-                    </span>
-                </span>
-                {p.status !== 'hit' && (
-                    <Bar
-                        pct={p.pct}
-                        color={STATUS_COLOR[p.status]}
-                        track="bg-white"
-                        className="max-w-md"
-                    />
-                )}
-            </span>
-            <span className="flex flex-col items-end gap-1.5">
-                {p.status !== 'hit' && (
-                    <span className="text-[20px] leading-none tracking-[-0.02em]">{p.pct}%</span>
-                )}
-                {statusTag(p)}
-            </span>
-        </AreaRow>
+        <>
+            <Library
+                id="fitness-goals"
+                noun="goal"
+                items={items}
+                categories={CATEGORIES}
+                categoryLabel="Status"
+                extraSorts={EXTRA_SORTS}
+                color={(i) => STATUS_COLOR[i.view.progress.status]}
+                meta={(i) => {
+                    const p = i.view.progress
+                    return p.status === 'hit' ? (p.hitNote ?? p.note) : p.note
+                }}
+                columns={[
+                    {
+                        head: 'Progress',
+                        width: '160px',
+                        phone: true,
+                        render: (i) =>
+                            i.view.progress.status === 'hit' ? (
+                                <span className="text-neutral-600">Done</span>
+                            ) : (
+                                <span className="flex items-center gap-2.5">
+                                    <Bar
+                                        pct={i.view.progress.pct}
+                                        color={STATUS_COLOR[i.view.progress.status]}
+                                        track="bg-white"
+                                        className="flex-1"
+                                    />
+                                    <span className="tabular-nums">{i.view.progress.pct}%</span>
+                                </span>
+                            ),
+                    },
+                    { head: 'Status', width: '150px', render: (i) => statusTag(i.view.progress) },
+                ]}
+                onOpen={(i) => onOpen(i._id)}
+                onDelete={onDelete}
+                selectionActions={
+                    onStartDate &&
+                    ((ids, clear) => (
+                        <button
+                            type="button"
+                            onClick={() => setMoving({ ids, clear })}
+                            className={`inline-flex h-9 items-center gap-2 px-4 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.4)] hover:bg-white/10 ${CAPS}`}
+                        >
+                            <i className="fa-regular fa-calendar text-[11px]" aria-hidden="true" />
+                            Start date
+                        </button>
+                    ))
+                }
+                deleteNote="Their progress isn’t lost — it lives in your logs — but the goals and their hit dates go. This can’t be undone."
+                action={action}
+                empty={{
+                    title: 'No goals yet',
+                    body: 'Set something you can measure — squat 100 kg for 5, 10 pull-ups, 5 km under 25 minutes, three sessions a week for six weeks, 100 km in a month, a resting heart rate under 55. Your logs and watch do the checking: it tells you when you’re close and when you’ve done it.',
+                    actions: emptyActions ?? action,
+                }}
+            />
+            {onStartDate && (
+                <StartDateModal
+                    count={moving?.ids.length ?? 0}
+                    open={!!moving}
+                    onClose={() => setMoving(null)}
+                    onSave={async (startDate) => {
+                        const result = await onStartDate(moving!.ids, startDate)
+                        moving!.clear()
+                        setMoving(null)
+                        return result
+                    }}
+                />
+            )}
+        </>
+    )
+}
+
+/** One start date for every ticked goal. Deadlines stay where they are. */
+function StartDateModal({
+    open,
+    count,
+    onClose,
+    onSave,
+}: {
+    open: boolean
+    count: number
+    onClose: () => void
+    onSave: (startDate: string) => Promise<{ updated: number; skipped: number }>
+}) {
+    const toast = useToast()
+    const [date, setDate] = useState(todayKey())
+    const [saving, setSaving] = useState(false)
+    useEffect(() => {
+        if (open) setDate(todayKey())
+    }, [open])
+    const goals = count === 1 ? 'goal' : 'goals'
+
+    async function save() {
+        setSaving(true)
+        try {
+            const { updated, skipped } = await onSave(date)
+            toast.show(
+                skipped > 0
+                    ? `Moved ${updated} to ${formatDateShort(date)}. ${skipped} skipped — their deadline is before that.`
+                    : `${count} ${goals} now start ${formatDateShort(date)}.`,
+                'success'
+            )
+        } catch {
+            toast.show('Couldn’t change the start date. Nothing was saved — try again.')
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    return (
+        <Modal
+            open={open}
+            onClose={onClose}
+            title={`Start date for ${count} ${goals}`}
+            size="sm"
+            footer={
+                <>
+                    <Button variant="ghost" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button variant="primary" disabled={saving} onClick={() => void save()}>
+                        {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                </>
+            }
+        >
+            <div className="flex flex-col gap-2">
+                <DatePicker value={date} onChange={(v) => typeof v === 'string' && setDate(v)} />
+                <p className="text-[13px] text-neutral-600">
+                    Logs from this day on count. Deadlines don’t move, so a goal whose deadline is
+                    before this day is left as it is.
+                </p>
+            </div>
+        </Modal>
     )
 }

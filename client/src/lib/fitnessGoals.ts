@@ -2,6 +2,8 @@ import { exerciseKey } from './exerciseProgress'
 import { estimatedMax, MAX_USABLE_REPS } from './strengthTrend'
 import { isMainWork } from './phases'
 import { addDays, addMonths, formatDateShort, parseDateKey } from './calendar'
+import { readCoachGoal, type StageView } from './coachGoals'
+import type { Area } from './fitnessCoach'
 import type { ConditioningLog, FitnessGoal, FitnessGoalScope, WorkoutLog } from '../types'
 
 /**
@@ -36,6 +38,8 @@ export interface GoalData {
     runs: GoalRun[]
     /** Resting heart rate by day, from the watch. */
     restingHr: { date: string; bpm: number }[]
+    /** Today's Coach areas, for Coach goals; null when there's no Garmin Coach data. */
+    coach?: Area[] | null
 }
 
 export type GoalStatus = 'hit' | 'close' | 'going' | 'none' | 'missed'
@@ -64,6 +68,8 @@ export interface GoalProgress {
     startsIn: number | null
     /** Where the numbers come from. */
     source: string
+    /** Coach goals: each level on the way, with whether it's done, next or behind. */
+    stages?: StageView[]
 }
 
 /** At or above this share of the way, a goal is "close". */
@@ -127,6 +133,8 @@ function targetText(goal: FitnessGoal, groupName?: string): string {
         }
         case 'restingHr':
             return `Resting heart rate ${goal.bpm} bpm`
+        case 'coach':
+            return `${goal.areaTitle ?? goal.area}: ${goal.tier}${goal.targetText ? ` (${goal.targetText})` : ''}`
     }
 }
 
@@ -183,6 +191,7 @@ interface Reading {
     hitNote: string | null
     recent: { date: string; label: string }[]
     source: string
+    stages?: StageView[]
 }
 
 /** Every set of one exercise on or after `from`, oldest first. */
@@ -589,6 +598,11 @@ function readRestingHr(goal: FitnessGoal, data: GoalData): Reading {
     }
 }
 
+function readCoach(goal: FitnessGoal, data: GoalData, today: string): Reading {
+    const r = readCoachGoal(goal, data.coach, today)
+    return { ...r, recent: [], source: 'Garmin Coach' }
+}
+
 // ─── The answer ──────────────────────────────────────────────────────────────
 
 /** How a goal stands today, from the logs. */
@@ -609,7 +623,9 @@ export function goalProgress(
                   ? readFrequency(goal, data, today, groupName)
                   : goal.kind === 'total'
                     ? readTotal(goal, data, today)
-                    : readRestingHr(goal, data)
+                    : goal.kind === 'coach'
+                      ? readCoach(goal, data, today)
+                      : readRestingHr(goal, data)
 
     // A hit after the deadline is still a hit, just a late one; the stamp wins over everything.
     const hitOn = goal.achievedAt ?? reading.hitOn

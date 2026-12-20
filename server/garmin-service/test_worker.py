@@ -97,6 +97,38 @@ class FakeGarmin:
     def get_rhr_daily(self, start, end):
         return self._history(FakeGarmin.rhr)
 
+    hrv: dict | Exception = {}
+    stress: list | Exception = []
+    asked_chunks: list = []
+
+    def get_hrv_data_range(self, start, end):
+        return self._history(FakeGarmin.hrv)
+
+    def get_training_readiness_range(self, start, end):
+        return []
+
+    def get_daily_stress_stats(self, start, end):
+        FakeGarmin.asked_chunks.append((start, end))
+        return self._history(FakeGarmin.stress)
+
+    def get_daily_body_battery_stats(self, start, end):
+        return []
+
+    def get_daily_intensity_minutes_stats(self, start, end):
+        return []
+
+    def get_weekly_training_status(self, start, end):
+        return {}
+
+    def get_endurance_score(self, start, end=None, aggregation="weekly"):
+        return {}
+
+    def get_hill_score(self, start, end=None):
+        return {}
+
+    def get_max_metrics_range(self, start, end):
+        return []
+
     def get_activities_by_date(self, start, end=None):
         FakeGarmin.asked_range = (start, end)
         return FakeGarmin.activities
@@ -279,6 +311,9 @@ class WorkerTest(unittest.TestCase):
         FakeGarmin.sleep = fields.get("sleep", [])
         FakeGarmin.calories = fields.get("calories", [])
         FakeGarmin.rhr = fields.get("rhr", [])
+        FakeGarmin.hrv = fields.get("hrv", {})
+        FakeGarmin.stress = fields.get("stress", [])
+        FakeGarmin.asked_chunks = []
         try:
             return self.run_op({"op": "daily_history", "tokens": TOKENS, "from": "2026-11-07", "to": "2026-11-09"})
         finally:
@@ -316,6 +351,101 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(reply["code"], "rate_limited")
         reply = self.history(rhr=garminconnect.GarminConnectAuthenticationError("nope"))
         self.assertEqual(reply["code"], "session_expired")
+
+    def test_daily_history_reads_sleep_detail_hrv_and_stress(self):
+        reply = self.history(
+            sleep=[
+                {
+                    "calendarDate": "2026-11-07",
+                    "values": {
+                        "totalSleepTimeInSeconds": 25200,
+                        "deepTime": 3600,
+                        "remTime": 5400,
+                        "lightTime": 15000,
+                        "awakeTime": 600,
+                        "sleepNeed": 480,
+                        # 23:30 and 06:30 on the wall clock.
+                        "localSleepStartTimeInMillis": 1762471800000,
+                        "localSleepEndTimeInMillis": 1762497000000,
+                        "bodyBatteryChange": 60,
+                    },
+                }
+            ],
+            hrv={
+                "hrvSummaries": [
+                    {
+                        "calendarDate": "2026-11-08",
+                        "lastNightAvg": 44,
+                        "weeklyAvg": 41,
+                        "baseline": {"balancedLow": 31, "balancedUpper": 51},
+                        "status": "BALANCED",
+                    }
+                ]
+            },
+            stress=[{"calendarDate": "2026-11-09", "values": {"overallStressLevel": 32}}],
+        )
+        self.assertEqual(reply["result"]["failed"], [])
+        days = {d["date"]: d for d in reply["result"]["days"]}
+        sleep = days["2026-11-07"]
+        self.assertEqual((sleep["deepMin"], sleep["remMin"], sleep["awakeMin"]), (60, 90, 10))
+        self.assertEqual((sleep["bedtime"], sleep["wakeTime"]), (23 * 60 + 30, 6 * 60 + 30))
+        self.assertEqual(sleep["sleepNeedMin"], 480)
+        self.assertEqual(days["2026-11-08"]["hrv"], 44)
+        self.assertEqual((days["2026-11-08"]["hrvLow"], days["2026-11-08"]["hrvHigh"]), (31, 51))
+        self.assertEqual(days["2026-11-09"]["stress"], 32)
+
+    def test_summary_series_are_asked_for_in_28_day_pieces(self):
+        FakeGarmin.asked_chunks = []
+        rows = worker._chunked(FakeGarmin().get_daily_stress_stats, "2026-01-01", "2026-03-25")
+        self.assertEqual(rows, [])
+        self.assertEqual(
+            FakeGarmin.asked_chunks,
+            [("2026-01-01", "2026-01-28"), ("2026-01-29", "2026-02-25"), ("2026-02-26", "2026-03-25")],
+        )
+
+    def test_readiness_keeps_the_morning_score(self):
+        found = worker.history_readiness(
+            [
+                {"calendarDate": "2026-11-07", "timestampLocal": "2026-11-07T14:00:00.0", "score": 40},
+                {"calendarDate": "2026-11-07", "timestampLocal": "2026-11-07T07:10:00.0", "score": 71},
+            ]
+        )
+        self.assertEqual(found, {"2026-11-07": {"readiness": 71}})
+
+    def test_snapshot_activity_keeps_effect_and_zones(self):
+        a = worker.snap_activity(
+            {
+                "activityId": 9,
+                "activityType": {"typeKey": "running"},
+                "averageHR": 150.0,
+                "aerobicTrainingEffect": 3.3,
+                "hrTimeInZone_2": 600.0,
+                "trainingEffectLabel": "AEROBIC_BASE",
+            }
+        )
+        self.assertEqual(a["zoneS"], [0, 600, 0, 0, 0])
+        self.assertEqual(a["effect"], "AEROBIC_BASE")
+        self.assertEqual(a["aerobicTE"], 3.3)
+
+    def test_snapshot_body_keeps_scale_readings_over_typed_weights(self):
+        rows = worker.snap_body(
+            {
+                "dateWeightList": [
+                    {"calendarDate": "2026-11-29", "weight": 104000, "bodyFat": 28.6, "muscleMass": 39400, "boneMass": 6500},
+                    {"calendarDate": "2026-11-29", "weight": 104100, "bodyFat": None},
+                    {"calendarDate": "2026-12-18", "weight": 104000, "bodyFat": None},
+                    {"calendarDate": "2026-11-20", "weight": 102800, "bodyFat": 28.5},
+                ]
+            }
+        )
+        self.assertEqual(
+            rows,
+            [
+                {"date": "2026-11-20", "weightKg": 102.8, "bodyFat": 28.5},
+                {"date": "2026-11-29", "weightKg": 104.0, "bodyFat": 28.6, "muscleKg": 39.4, "boneKg": 6.5},
+                {"date": "2026-12-18", "weightKg": 104.0},
+            ],
+        )
 
     def test_daily_history_limits_the_range(self):
         reply = self.run_op({"op": "daily_history", "tokens": TOKENS, "from": "2026-01-01", "to": "2026-11-09"})

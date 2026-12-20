@@ -25,6 +25,8 @@ import {
     type FitnessGoalInput,
 } from '../../services/fitnessGoals'
 import { STATUS_COLOR, statusTag, type GoalView } from './FitnessGoals'
+import { TIER_STYLE } from '../coach/tierStyle'
+import type { StageState } from '../../lib/coachGoals'
 import type {
     ConditioningGroup,
     FitnessGoal,
@@ -218,6 +220,8 @@ function toInput(d: Draft): FitnessGoalInput | string {
         case 'restingHr':
             if (!pos(d.bpm)) return 'Give a heart rate.'
             return { ...out, bpm: Math.round(pos(d.bpm)!) }
+        case 'coach':
+            return 'Coach goals are made from the Coach.'
     }
 }
 
@@ -298,6 +302,7 @@ function GoalDetail({
     const { goal, progress: p } = view
     const [confirming, setConfirming] = useState(false)
     const [busy, setBusy] = useState(false)
+    const [pickingStart, setPickingStart] = useState(false)
 
     async function setHit(hit: boolean) {
         setBusy(true)
@@ -310,6 +315,15 @@ function GoalDetail({
                         : { achievedAt: null, achievedNote: '' }
                 )
             )
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    async function setStart(startDate: string) {
+        setBusy(true)
+        try {
+            onSaved(await updateFitnessGoal(goal._id, { startDate }))
         } finally {
             setBusy(false)
         }
@@ -348,6 +362,33 @@ function GoalDetail({
                 </div>
             )}
 
+            {goal.kind === 'coach' && p.stages && p.stages.length > 0 && (
+                <div className="flex flex-col gap-2">
+                    <p className={FIELD_LABEL}>The plan</p>
+                    <ol className="flex flex-col gap-1.5">
+                        {p.stages.map((st) => (
+                            <li
+                                key={st.tier}
+                                className={`flex flex-col gap-2 bg-[#f4f4f4] px-4 py-3.5 ${st.state === 'done' ? 'text-neutral-500' : ''}`}
+                            >
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Tag tone={TIER_STYLE[st.tier].tone}>{st.tier}</Tag>
+                                    <span className="text-[14px] font-medium">{st.target}</span>
+                                    <span className="ml-auto">{stageTag(st.state, st.due)}</span>
+                                </div>
+                                {st.state !== 'done' && st.steps.length > 0 && (
+                                    <ul className="flex list-disc flex-col gap-1 pl-5 text-[14px]">
+                                        {st.steps.map((step) => (
+                                            <li key={step}>{step}</li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            )}
+
             {!notStarted && p.recent.length > 0 && (
                 <div className="flex flex-col gap-2">
                     <p className={FIELD_LABEL}>
@@ -377,8 +418,57 @@ function GoalDetail({
 
             <dl className="flex flex-col divide-y divide-[#ededed] border-y border-[#ededed] text-[14px]">
                 {goal.name?.trim() && <DetailRow label="Target">{p.target}</DetailRow>}
-                <DetailRow label="When">{windowText(goal.startDate, goal.deadline)}</DetailRow>
+                {goal.kind === 'coach' ? (
+                    // Coach goals have no form, so their start date is changed here.
+                    <DetailRow label="Start date">
+                        {pickingStart ? (
+                            <div className="flex items-center gap-3">
+                                <div className="min-w-0 flex-1">
+                                    <DatePicker
+                                        value={goal.startDate}
+                                        maxDate={goal.deadline ?? undefined}
+                                        disabled={busy}
+                                        onChange={(v) => {
+                                            if (typeof v !== 'string') return
+                                            setPickingStart(false)
+                                            if (v !== goal.startDate) void setStart(v)
+                                        }}
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    className="shrink-0 text-[13px] font-medium text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
+                                    onClick={() => setPickingStart(false)}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex items-baseline justify-between gap-3">
+                                <span>{formatDateShort(goal.startDate)}</span>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    className="text-[13px] font-medium text-neutral-900 underline underline-offset-4 disabled:opacity-50"
+                                    onClick={() => setPickingStart(true)}
+                                >
+                                    {busy ? 'Saving…' : 'Change'}
+                                </button>
+                            </div>
+                        )}
+                    </DetailRow>
+                ) : (
+                    <DetailRow label="When">{windowText(goal.startDate, goal.deadline)}</DetailRow>
+                )}
                 <DetailRow label="Checked against">{p.source}</DetailRow>
+                {goal.kind === 'coach' && goal.fromTier && (
+                    <DetailRow label="Started at">{goal.fromTier}</DetailRow>
+                )}
+                {goal.kind === 'coach' && (
+                    <DetailRow label="Effort">
+                        {goal.pace === 'half' ? 'About half the plan' : 'All of the plan'}
+                    </DetailRow>
+                )}
                 {goal.notes && (
                     <DetailRow label="Notes">
                         <span className="whitespace-pre-wrap">{goal.notes}</span>
@@ -387,9 +477,12 @@ function GoalDetail({
             </dl>
 
             <div className="flex flex-wrap gap-2">
-                <Button variant="primary" onClick={onEdit}>
-                    Edit
-                </Button>
+                {/* Coach goals are made by the Coach; delete and make again to change one. */}
+                {goal.kind !== 'coach' && (
+                    <Button variant="primary" onClick={onEdit}>
+                        Edit
+                    </Button>
+                )}
                 {p.status !== 'hit'
                     ? !notStarted && (
                           <Button
@@ -429,6 +522,13 @@ function GoalDetail({
             />
         </div>
     )
+}
+
+function stageTag(state: StageState, due: string) {
+    if (state === 'done') return <Tag tone="done">Done</Tag>
+    if (state === 'behind') return <Tag tone="bad">Was due {formatDateShort(due)}</Tag>
+    if (state === 'next') return <Tag tone="warn">Next · by {formatDateShort(due)}</Tag>
+    return <Tag tone="grey">By {formatDateShort(due)}</Tag>
 }
 
 function GoalForm({

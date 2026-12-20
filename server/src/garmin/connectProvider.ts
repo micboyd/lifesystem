@@ -6,6 +6,7 @@
 import { toGarminWorkout } from './connectWorkout'
 import { runWorker, type WorkerRun } from './pythonWorker'
 import type {
+    FitnessSnapshot,
     ActivityBrief,
     ActivityDetail,
     DayCalories,
@@ -73,6 +74,10 @@ export class ConnectProvider implements GarminWorkoutProvider {
 
     dailyHistory(from: string, to: string) {
         return this.call<HistoryPull>('daily_history', { from, to })
+    }
+
+    fitnessSnapshot(today: string) {
+        return this.call<FitnessSnapshot>('fitness_snapshot', { today })
     }
 }
 

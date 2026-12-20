@@ -234,7 +234,7 @@ export async function updateSettings(req: AuthRequest, res: Response) {
         else unset['settings.macroGoals'] = 1
     }
 
-    // Body goals: { targetWeight, weeklyRate, targetBodyFat }, or null/'' to clear.
+    // Body goals: { targetWeight, weeklyRate, targetBodyFat, lowestWeight }, or null/'' to clear.
     // `weeklyRate` is signed (negative for a cut), so only zero is treated as
     // "no goal"; `targetWeight` must be positive and `targetBodyFat` a percentage.
     const body = req.body.bodyGoals
@@ -261,6 +261,14 @@ export async function updateSettings(req: AuthRequest, res: Response) {
             body.targetBodyFat <= 100
         )
             cleaned.targetBodyFat = body.targetBodyFat
+        // The least you'd ever want to weigh: Coach never sets a target below it.
+        if (
+            typeof body.lowestWeight === 'number' &&
+            Number.isFinite(body.lowestWeight) &&
+            body.lowestWeight >= 30 &&
+            body.lowestWeight <= 250
+        )
+            cleaned.lowestWeight = body.lowestWeight
         if (Object.keys(cleaned).length) set['settings.bodyGoals'] = cleaned
         else unset['settings.bodyGoals'] = 1
     }

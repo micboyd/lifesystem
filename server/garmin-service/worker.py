@@ -511,8 +511,225 @@ def history_sleep(rows: Any) -> dict[str, dict[str, Any]]:
             score = _positive(vals.get("overallSleepScore"))
         if score is not None:
             fields["sleepScore"] = round(score)
+        for key, src in (
+            ("deepMin", "deepTime"),
+            ("remMin", "remTime"),
+            ("lightMin", "lightTime"),
+            ("awakeMin", "awakeTime"),
+        ):
+            secs = _num(vals.get(src))
+            if secs is not None and secs >= 0:
+                fields[key] = round(secs / 60)
+        need = _positive(vals.get("sleepNeed"))
+        if need is not None:
+            fields["sleepNeedMin"] = round(need)
+        # "Local" millis are the wall clock written as if it were UTC.
+        for key, src in (("bedtime", "localSleepStartTimeInMillis"), ("wakeTime", "localSleepEndTimeInMillis")):
+            clock = _clock_minutes(vals.get(src))
+            if clock is not None:
+                fields[key] = clock
+        charge = _num(vals.get("bodyBatteryChange"))
+        if charge is not None:
+            fields["bbCharge"] = round(charge)
+        resp = _positive(vals.get("respiration"))
+        if resp is not None:
+            fields["sleepResp"] = round(resp, 1)
         out[day] = fields
     return out
+
+
+def _clock_minutes(raw: Any) -> int | None:
+    """Minutes past midnight of a wall-clock timestamp in millis."""
+    ms = _positive(raw)
+    if ms is None:
+        return None
+    from datetime import datetime, timezone
+
+    t = datetime.fromtimestamp(ms / 1000, tz=timezone.utc)
+    return t.hour * 60 + t.minute
+
+
+def _values(row: dict[str, Any]) -> dict[str, Any]:
+    """The user-summary series nest each day's figures under "values"."""
+    vals = row.get("values")
+    return vals if isinstance(vals, dict) else row
+
+
+def history_hrv(reply: Any) -> dict[str, dict[str, Any]]:
+    """Overnight HRV, its 7-day average and the personal "balanced" band."""
+    out: dict[str, dict[str, Any]] = {}
+    rows = reply.get("hrvSummaries") if isinstance(reply, dict) else None
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        day = _day_key(row.get("calendarDate"))
+        if not day:
+            continue
+        fields: dict[str, Any] = {}
+        for key, src in (("hrv", "lastNightAvg"), ("hrvWeek", "weeklyAvg")):
+            val = _positive(row.get(src))
+            if val is not None:
+                fields[key] = round(val)
+        base = row.get("baseline") if isinstance(row.get("baseline"), dict) else {}
+        for key, src in (("hrvLow", "balancedLow"), ("hrvHigh", "balancedUpper")):
+            val = _positive(base.get(src))
+            if val is not None:
+                fields[key] = round(val)
+        if isinstance(row.get("status"), str) and row["status"]:
+            fields["hrvStatus"] = row["status"]
+        if fields:
+            out[day] = fields
+    return out
+
+
+def history_readiness(rows: Any) -> dict[str, dict[str, Any]]:
+    """
+    The morning training readiness score. Garmin recalculates through the day;
+    the first one is the score you wake up to, so that one is kept.
+    """
+    first: dict[str, tuple[str, float]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        day, score = _day_key(row.get("calendarDate")), _num(row.get("score"))
+        if not day or score is None or score < 0:
+            continue
+        stamp = str(row.get("timestampLocal") or row.get("timestamp") or "")
+        if day not in first or stamp < first[day][0]:
+            first[day] = (stamp, score)
+    return {day: {"readiness": round(score)} for day, (_, score) in first.items()}
+
+
+def history_stress(rows: Any) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        day, level = _day_key(row.get("calendarDate")), _positive(_values(row).get("overallStressLevel"))
+        if day and level is not None:
+            out[day] = {"stress": round(level)}
+    return out
+
+
+def history_body_battery(rows: Any) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        day, vals = _day_key(row.get("calendarDate")), _values(row)
+        high, low = _num(vals.get("highBodyBattery")), _num(vals.get("lowBodyBattery"))
+        if not day or high is None or high <= 0:
+            continue
+        fields: dict[str, Any] = {"bbHigh": round(high)}
+        if low is not None and low >= 0:
+            fields["bbLow"] = round(low)
+        out[day] = fields
+    return out
+
+
+def history_intensity(rows: Any) -> dict[str, dict[str, Any]]:
+    """Moderate and vigorous minutes. Zero is a real answer here, so it's kept."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        day, vals = _day_key(row.get("calendarDate")), _values(row)
+        mod, vig = _num(vals.get("moderateValue")), _num(vals.get("vigorousValue"))
+        if not day or (mod is None and vig is None):
+            continue
+        out[day] = {"modMin": round(max(mod or 0, 0)), "vigMin": round(max(vig or 0, 0))}
+    return out
+
+
+def _primary_rows(report: Any) -> list[Any]:
+    """Rows keyed by device id: the primary training device's, else the longest."""
+    if not isinstance(report, dict):
+        return []
+    lists = [v for v in report.values() if isinstance(v, list)]
+    for rows in lists:
+        if any(isinstance(r, dict) and r.get("primaryTrainingDevice") for r in rows):
+            return rows
+    return max(lists, key=len, default=[])
+
+
+def history_load(reply: Any) -> dict[str, dict[str, Any]]:
+    """Acute (7-day) and chronic (4-week) training load, and Garmin's training status."""
+    out: dict[str, dict[str, Any]] = {}
+    report = reply.get("reportData") if isinstance(reply, dict) else None
+    for row in _primary_rows(report):
+        if not isinstance(row, dict):
+            continue
+        day = _day_key(row.get("calendarDate"))
+        if not day:
+            continue
+        fields: dict[str, Any] = {}
+        acute = row.get("acuteTrainingLoadDTO") if isinstance(row.get("acuteTrainingLoadDTO"), dict) else {}
+        a, c = _num(acute.get("dailyTrainingLoadAcute")), _num(acute.get("dailyTrainingLoadChronic"))
+        if a is not None and a >= 0:
+            fields["acuteLoad"] = round(a)
+        if c is not None and c >= 0:
+            fields["chronicLoad"] = round(c)
+        phrase = row.get("trainingStatusFeedbackPhrase")
+        if isinstance(phrase, str) and phrase:
+            fields["trainingStatus"] = phrase
+        if fields:
+            out[day] = fields
+    return out
+
+
+def history_endurance(reply: Any) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    groups = reply.get("groupMap") if isinstance(reply, dict) else None
+    for key, group in (groups.items() if isinstance(groups, dict) else []):
+        day = _day_key(key)
+        val = _positive(group.get("groupAverage")) if isinstance(group, dict) else None
+        if day and val is not None:
+            out[day] = {"endurance": round(val)}
+    return out
+
+
+def history_hill(reply: Any) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    rows = reply.get("hillScoreDTOList") if isinstance(reply, dict) else None
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("primaryTrainingDevice") is False:
+            continue
+        day, val = _day_key(row.get("calendarDate")), _positive(row.get("overallScore"))
+        if day and val is not None:
+            out[day] = {"hillScore": round(val)}
+    return out
+
+
+def history_vo2(rows: Any) -> dict[str, dict[str, Any]]:
+    """VO2 max on the days the watch changed it (it isn't re-sent every day)."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        gen = row.get("generic") if isinstance(row, dict) else None
+        if not isinstance(gen, dict):
+            continue
+        day = _day_key(gen.get("calendarDate"))
+        val = _positive(gen.get("vo2MaxPreciseValue")) or _positive(gen.get("vo2MaxValue"))
+        if day and val is not None:
+            out[day] = {"vo2max": round(val, 1)}
+    return out
+
+
+# Garmin's user-summary series answer at most 28 days a call.
+SUMMARY_CHUNK_DAYS = 28
+
+
+def _chunked(fetch: Any, start: str, end: str) -> list[Any]:
+    from datetime import date as _d, timedelta
+
+    rows: list[Any] = []
+    cur, last = _d.fromisoformat(start), _d.fromisoformat(end)
+    while cur <= last:
+        stop = min(cur + timedelta(days=SUMMARY_CHUNK_DAYS - 1), last)
+        got = fetch(cur.isoformat(), stop.isoformat())
+        if isinstance(got, list):
+            rows.extend(got)
+        cur = stop + timedelta(days=1)
+    return rows
 
 
 def history_calories(rows: Any) -> dict[str, dict[str, Any]]:
@@ -565,35 +782,354 @@ def op_daily_history(req: dict[str, Any]) -> dict[str, Any]:
         ("sleep", api.get_sleep_daily, history_sleep),
         ("calories", api.get_calories_daily, history_calories),
         ("restingHr", api.get_rhr_daily, history_rhr),
+        ("hrv", api.get_hrv_data_range, history_hrv),
+        ("readiness", api.get_training_readiness_range, history_readiness),
+        ("stress", lambda a, b: _chunked(api.get_daily_stress_stats, a, b), history_stress),
+        ("bodyBattery", lambda a, b: _chunked(api.get_daily_body_battery_stats, a, b), history_body_battery),
+        ("intensity", lambda a, b: _chunked(api.get_daily_intensity_minutes_stats, a, b), history_intensity),
+        ("load", api.get_weekly_training_status, history_load),
+        ("endurance", lambda a, b: api.get_endurance_score(a, b, "daily"), history_endurance),
+        ("hill", api.get_hill_score, history_hill),
+        ("vo2max", api.get_max_metrics_range, history_vo2),
     )
     days: dict[str, dict[str, Any]] = {}
     failed = []
-    for name, fetch, shape in parts:
-        try:
-            found = shape(fetch(start, end))
-        except (GarminConnectAuthenticationError, GarminConnectTooManyRequestsError):
-            raise
-        except GarminConnectConnectionError as e:
-            if getattr(getattr(e, "response", None), "status_code", None) in (401, 403, 429):
+    # A dozen-odd calls one after another would crowd the 25 s the server
+    # allows, so they go a few at a time.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [(name, shape, pool.submit(fetch, start, end)) for name, fetch, shape in parts]
+        for name, shape, future in futures:
+            try:
+                found = shape(future.result())
+            except (GarminConnectAuthenticationError, GarminConnectTooManyRequestsError):
                 raise
-            failed.append(name)
-            continue
-        except Exception:
-            failed.append(name)
-            continue
-        for day, fields in found.items():
-            if start <= day <= end:
-                days.setdefault(day, {"date": day}).update(fields)
+            except GarminConnectConnectionError as e:
+                if getattr(getattr(e, "response", None), "status_code", None) in (401, 403, 429):
+                    raise
+                failed.append(name)
+                continue
+            except Exception:
+                failed.append(name)
+                continue
+            for day, fields in found.items():
+                if start <= day <= end:
+                    days.setdefault(day, {"date": day}).update(fields)
     return {
         "result": {"days": [days[d] for d in sorted(days)], "failed": failed},
         "tokens": _dump(api),
     }
 
 
+# --- Fitness snapshot ------------------------------------------------------
+# Where things stand today, for the coaching page: the figures Garmin only
+# keeps as "latest" (training status, load balance, race predictions, zones,
+# fitness age) and the last twelve weeks of activities. Each piece is read on
+# its own, so one Garmin endpoint having a bad day leaves the rest standing.
+
+SNAPSHOT_ACTIVITY_DAYS = 84
+# Garmin's personal-record type ids for running, and what they measure.
+RUNNING_PRS = {1: "1k", 2: "mile", 3: "5k", 4: "10k", 5: "half", 6: "marathon", 7: "longestRun"}
+
+
+def _pick(src: Any, *keys: str) -> dict[str, Any]:
+    """The plain numbers and strings among `keys`, leaving out what's missing."""
+    if not isinstance(src, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k in keys:
+        v = src.get(k)
+        if isinstance(v, bool) or v is None:
+            continue
+        if isinstance(v, int | float | str):
+            out[k] = v
+    return out
+
+
+def _primary(dto_map: Any) -> dict[str, Any]:
+    """A {deviceId: dto} map's entry for the primary training device."""
+    if not isinstance(dto_map, dict):
+        return {}
+    dtos = [v for v in dto_map.values() if isinstance(v, dict)]
+    for dto in dtos:
+        if dto.get("primaryTrainingDevice"):
+            return dto
+    return dtos[0] if dtos else {}
+
+
+def snap_profile(raw: Any) -> dict[str, Any]:
+    data = raw.get("userData") if isinstance(raw, dict) else None
+    if not isinstance(data, dict):
+        return {}
+    out = _pick(data, "gender", "birthDate", "lactateThresholdHeartRate")
+    weight, height = _positive(data.get("weight")), _positive(data.get("height"))
+    if weight is not None:
+        out["weightKg"] = round(weight / 1000, 1)
+    if height is not None:
+        out["heightCm"] = round(height, 1)
+    # Garmin keeps threshold speed in tenths of a metre per second.
+    speed = _positive(data.get("lactateThresholdSpeed"))
+    if speed is not None:
+        out["thresholdSpeed"] = round(speed * 10, 3)
+    return out
+
+
+def snap_zones(raw: Any) -> dict[str, Any]:
+    rows = [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+    row = next((r for r in rows if r.get("sport") == "RUNNING"), None) or next(
+        (r for r in rows if r.get("sport") == "DEFAULT"), None
+    ) or (rows[0] if rows else None)
+    return _pick(row, "zone1Floor", "zone2Floor", "zone3Floor", "zone4Floor", "zone5Floor", "maxHeartRateUsed", "trainingMethod")
+
+
+def snap_status(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    status = _primary((raw.get("mostRecentTrainingStatus") or {}).get("latestTrainingStatusData"))
+    if status:
+        out["status"] = _pick(status, "calendarDate", "sinceDate", "trainingStatusFeedbackPhrase", "fitnessTrend")
+        out["status"]["paused"] = bool(status.get("trainingPaused"))
+        out["acute"] = _pick(
+            status.get("acuteTrainingLoadDTO"),
+            "acwrStatus",
+            "dailyAcuteChronicWorkloadRatio",
+            "dailyTrainingLoadAcute",
+            "dailyTrainingLoadChronic",
+            "minTrainingLoadChronic",
+            "maxTrainingLoadChronic",
+        )
+    balance = _primary((raw.get("mostRecentTrainingLoadBalance") or {}).get("metricsTrainingLoadBalanceDTOMap"))
+    if balance:
+        out["balance"] = _pick(
+            balance,
+            "monthlyLoadAerobicLow",
+            "monthlyLoadAerobicHigh",
+            "monthlyLoadAnaerobic",
+            "monthlyLoadAerobicLowTargetMin",
+            "monthlyLoadAerobicLowTargetMax",
+            "monthlyLoadAerobicHighTargetMin",
+            "monthlyLoadAerobicHighTargetMax",
+            "monthlyLoadAnaerobicTargetMin",
+            "monthlyLoadAnaerobicTargetMax",
+            "trainingBalanceFeedbackPhrase",
+        )
+    return out
+
+
+def snap_vo2(raw: Any) -> dict[str, Any]:
+    gen = raw.get("generic") if isinstance(raw, dict) else None
+    return _pick(gen, "calendarDate", "vo2MaxPreciseValue", "vo2MaxValue", "sport")
+
+
+def snap_endurance(raw: Any) -> dict[str, Any]:
+    dto = raw.get("enduranceScoreDTO") if isinstance(raw, dict) else None
+    out = _pick(
+        dto if isinstance(dto, dict) else raw,
+        "calendarDate",
+        "overallScore",
+        "classification",
+        "classificationLowerLimitIntermediate",
+        "classificationLowerLimitTrained",
+        "classificationLowerLimitWellTrained",
+        "classificationLowerLimitExpert",
+        "classificationLowerLimitSuperior",
+        "classificationLowerLimitElite",
+    )
+    return out
+
+
+def snap_hill(raw: Any) -> dict[str, Any]:
+    rows = raw.get("hillScoreDTOList") if isinstance(raw, dict) else None
+    row = raw if isinstance(raw, dict) and "overallScore" in raw else None
+    if row is None and isinstance(rows, list) and rows:
+        row = rows[-1]
+    return _pick(row, "calendarDate", "overallScore", "strengthScore", "enduranceScore", "hillScoreClassificationId")
+
+
+def snap_fitness_age(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {}
+    out = _pick(raw, "chronologicalAge", "fitnessAge", "achievableFitnessAge")
+    comps = raw.get("components")
+    if isinstance(comps, dict):
+        out["components"] = {
+            k: _pick(v, "value", "targetValue", "potentialAge", "priority", "improvementValue")
+            for k, v in comps.items()
+            if isinstance(v, dict)
+        }
+    return out
+
+
+def snap_readiness(raw: Any) -> dict[str, Any]:
+    rows = [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+    if isinstance(raw, dict):
+        rows = [raw]
+    if not rows:
+        return {}
+    latest = max(rows, key=lambda r: str(r.get("timestampLocal") or r.get("timestamp") or ""))
+    return _pick(
+        latest,
+        "calendarDate",
+        "timestampLocal",
+        "score",
+        "level",
+        "feedbackShort",
+        "feedbackLong",
+        "recoveryTime",
+        "sleepScore",
+        "sleepScoreFactorPercent",
+        "recoveryTimeFactorPercent",
+        "acwrFactorPercent",
+        "stressHistoryFactorPercent",
+        "hrvFactorPercent",
+        "sleepHistoryFactorPercent",
+        "hrvWeeklyAverage",
+        "acuteLoad",
+    )
+
+
+def snap_activity(a: Any) -> dict[str, Any] | None:
+    if not isinstance(a, dict) or not a.get("activityId"):
+        return None
+    out: dict[str, Any] = {
+        "activityId": str(a["activityId"]),
+        "name": str(a.get("activityName") or ""),
+        "typeKey": _type_key(a),
+        "startLocal": str(a.get("startTimeLocal") or ""),
+    }
+    for key, src in (
+        ("distanceM", "distance"),
+        ("durationS", "duration"),
+        ("movingS", "movingDuration"),
+        ("avgSpeed", "averageSpeed"),
+        ("avgHr", "averageHR"),
+        ("maxHr", "maxHR"),
+        ("cadence", "averageRunningCadenceInStepsPerMinute"),
+        ("aerobicTE", "aerobicTrainingEffect"),
+        ("anaerobicTE", "anaerobicTrainingEffect"),
+        ("load", "activityTrainingLoad"),
+        ("elevationGain", "elevationGain"),
+        ("calories", "calories"),
+        ("groundContact", "avgGroundContactTime"),
+        ("verticalRatio", "avgVerticalRatio"),
+        ("strideLength", "avgStrideLength"),
+    ):
+        val = _num(a.get(src))
+        if val is not None:
+            out[key] = round(val, 2)
+    zones = [_num(a.get(f"hrTimeInZone_{i}")) for i in range(1, 6)]
+    if any(z is not None for z in zones):
+        out["zoneS"] = [round(z or 0) for z in zones]
+    label = a.get("trainingEffectLabel")
+    if isinstance(label, str) and label:
+        out["effect"] = label
+    return out
+
+
+def snap_prs(raw: Any) -> list[dict[str, Any]]:
+    out = []
+    for p in raw if isinstance(raw, list) else []:
+        if not isinstance(p, dict) or p.get("typeId") not in RUNNING_PRS:
+            continue
+        val = _positive(p.get("value"))
+        if val is None:
+            continue
+        out.append(
+            {
+                "kind": RUNNING_PRS[p["typeId"]],
+                "value": round(val, 1),
+                "date": _day_key(p.get("prStartTimeLocalFormatted") or p.get("activityStartDateTimeLocal")),
+            }
+        )
+    return out
+
+
+def snap_body(raw: Any) -> list[dict[str, Any]]:
+    """
+    Weigh-ins, oldest first: weight, and from a smart scale (Index S2) body fat,
+    muscle and bone. A weight typed in by hand has no body fat, and stays in
+    so the latest weight is still known.
+    """
+    rows = raw.get("dateWeightList") if isinstance(raw, dict) else None
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        day, grams = _day_key(r.get("calendarDate")), _positive(r.get("weight"))
+        if not day or grams is None:
+            continue
+        row: dict[str, Any] = {"date": day, "weightKg": round(grams / 1000, 1)}
+        fat = _positive(r.get("bodyFat"))
+        if fat is not None and fat < 70:
+            row["bodyFat"] = round(fat, 1)
+        for key, src in (("muscleKg", "muscleMass"), ("boneKg", "boneMass")):
+            val = _positive(r.get(src))
+            if val is not None:
+                row[key] = round(val / 1000, 1)
+        # One a day: a scale reading beats a hand-typed weight.
+        if day not in out or ("bodyFat" in row and "bodyFat" not in out[day]):
+            out[day] = row
+    return [out[d] for d in sorted(out)][-150:]
+
+
+def op_fitness_snapshot(req: dict[str, Any]) -> dict[str, Any]:
+    """
+    Where every fitness measure stands today. A piece Garmin won't give is
+    named in `failed` and left out; a rejected session or a rate limit stops
+    the lot.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date as _d, timedelta
+
+    today = _date(req.get("today"))
+    since = (_d.fromisoformat(today) - timedelta(days=SNAPSHOT_ACTIVITY_DAYS - 1)).isoformat()
+    api = _client(req)
+    parts = {
+        "profile": (api.get_user_profile, snap_profile),
+        "zones": (api.get_heart_rate_zones, snap_zones),
+        "training": (lambda: api.get_training_status(today), snap_status),
+        "vo2max": (lambda: api.get_max_metrics_latest(today), snap_vo2),
+        "race": (api.get_race_predictions, lambda r: _pick(r, "time5K", "time10K", "timeHalfMarathon", "timeMarathon")),
+        "endurance": (lambda: api.get_endurance_score(today), snap_endurance),
+        "hill": (lambda: api.get_hill_score(today), snap_hill),
+        "fitnessAge": (lambda: api.get_fitnessage_data(today), snap_fitness_age),
+        "readiness": (lambda: api.get_training_readiness(today), snap_readiness),
+        "activities": (
+            lambda: api.get_activities_by_date(since, today),
+            lambda rows: [x for x in (snap_activity(a) for a in (rows if isinstance(rows, list) else [])) if x],
+        ),
+        "records": (api.get_personal_record, snap_prs),
+        "body": (
+            lambda: api.get_body_composition((_d.fromisoformat(today) - timedelta(days=365)).isoformat(), today),
+            snap_body,
+        ),
+    }
+    result: dict[str, Any] = {"today": today}
+    failed = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {name: (shape, pool.submit(fetch)) for name, (fetch, shape) in parts.items()}
+        for name, (shape, future) in futures.items():
+            try:
+                result[name] = shape(future.result())
+            except (GarminConnectAuthenticationError, GarminConnectTooManyRequestsError):
+                raise
+            except GarminConnectConnectionError as e:
+                if getattr(getattr(e, "response", None), "status_code", None) in (401, 403, 429):
+                    raise
+                failed.append(name)
+            except Exception:
+                failed.append(name)
+    result["failed"] = failed
+    return {"result": result, "tokens": _dump(api)}
+
+
 OPS = {
     "daily_calories": op_daily_calories,
     "daily_steps": op_daily_steps,
     "daily_history": op_daily_history,
+    "fitness_snapshot": op_fitness_snapshot,
     "list_activities": op_list_activities,
     "get_activity": op_get_activity,
     "login": op_login,

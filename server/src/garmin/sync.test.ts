@@ -52,6 +52,7 @@ function fakeGarmin() {
         dailyCalories: vi.fn(async () => []),
         dailySteps: vi.fn(async () => []),
         dailyHistory: vi.fn(async () => ({ days: [], failed: [] })),
+        fitnessSnapshot: vi.fn(async () => ({ today: '2026-01-01', failed: [] })),
     }
     return { provider, workouts, calendar }
 }

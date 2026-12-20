@@ -6,7 +6,7 @@ import Spinner from '../Spinner'
 import TrendChart from './TrendChart'
 import { longDate } from './format'
 import { PanelHeader, Surface } from './ui'
-import { useGarminHistory } from './useGarminHistory'
+import type { useGarminHistory } from './useGarminHistory'
 import { todayKey } from '../../lib/calendar'
 import {
     addDaysIso,
@@ -105,11 +105,11 @@ const MEASURES: Record<string, Measure> = {
 /**
  * The long view from the watch: calories burned, steps, sleep and resting heart
  * rate as far back as Garmin has them, each as one line of weekly (or, over
- * several years, monthly) averages. Read-only, like the rest of Stats.
+ * several years, monthly) averages. Read-only; the Coach page owns the history fetch.
  */
-export default function GarminTrendsPanel() {
+export default function GarminTrendsPanel({ history }: { history: ReturnType<typeof useGarminHistory> }) {
     const today = todayKey()
-    const { days, sync, status, failed, startError, restart } = useGarminHistory(today)
+    const { days, sync, status, failed, startError, restart } = history
     const [rangeDays, setRangeDays] = useState<number | null>(365)
     const [calories, setCalories] = useState<'kcal' | 'activeKcal'>('kcal')
 
@@ -254,7 +254,16 @@ function SyncLine({
 }
 
 function measureName(m: string): string {
-    return m === 'restingHr' ? 'resting heart rate' : m
+    const names: Record<string, string> = {
+        restingHr: 'resting heart rate',
+        hrv: 'HRV',
+        bodyBattery: 'Body Battery',
+        intensity: 'intensity minutes',
+        load: 'training load',
+        hill: 'hill score',
+        vo2max: 'VO2 max',
+    }
+    return names[m] ?? m
 }
 
 function TrendCard({

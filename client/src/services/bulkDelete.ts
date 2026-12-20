@@ -27,3 +27,4 @@ export const bulkDeleteWorkoutLogs = (ids: string[]) => bulkDelete('/workout-log
 /** Each one's linked Garmin run is released, as a single delete does. */
 export const bulkDeleteConditioningLogs = (ids: string[]) => bulkDelete('/conditioning-logs', ids)
 export const bulkDeleteWeightLogs = (ids: string[]) => bulkDelete('/weight-logs', ids)
+export const bulkDeleteFitnessGoals = (ids: string[]) => bulkDelete('/fitness-goals', ids)

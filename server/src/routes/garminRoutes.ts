@@ -19,6 +19,8 @@ import {
     listHistory,
     historySyncState,
     syncHistory,
+    coachSnapshot,
+    refreshCoachSnapshot,
 } from '../controllers/garminController'
 import { requireAuth } from '../middleware/auth'
 
@@ -49,5 +51,8 @@ router.post('/steps/pull', pullSteps)
 router.get('/history', listHistory)
 router.get('/history/state', historySyncState)
 router.post('/history/sync', syncHistory)
+
+router.get('/coach', coachSnapshot)
+router.post('/coach/refresh', refreshCoachSnapshot)
 
 export default router

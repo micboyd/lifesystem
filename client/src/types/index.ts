@@ -20,6 +20,8 @@ export interface BodyGoals {
     targetWeight?: number
     /** Goal body fat, as a percentage of bodyweight. */
     targetBodyFat?: number
+    /** The least you'd ever want to weigh, in kg. Coach's targets never go below it. */
+    lowestWeight?: number
     /**
      * Intended change per week in kilograms, signed: negative for a cut,
      * positive for a gain.
@@ -1828,10 +1830,21 @@ export interface ProgressPhoto {
 // ─── Fitness goals ───────────────────────────────────────────────────────────
 
 /** What a fitness goal measures — see server/src/models/FitnessGoal.ts. */
-export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr'] as const
+export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr', 'coach'] as const
 export type FitnessGoalKind = (typeof FITNESS_GOAL_KINDS)[number]
 export type FitnessGoalScope = 'any' | 'strength' | 'conditioning' | 'group'
 export type FitnessGoalMetric = 'sessions' | 'minutes' | 'runKm'
+/** How much of the Coach's plan a goal assumes: every session, or about half. */
+export type CoachGoalPace = 'full' | 'half'
+
+/** One level on the road to a Coach goal: what it takes, by when, and how. */
+export interface CoachGoalStage {
+    tier: 'Fair' | 'Good' | 'Excellent'
+    target: string
+    /** YYYY-MM-DD */
+    due: string
+    steps: string[]
+}
 
 export interface FitnessGoal {
     _id: string
@@ -1850,6 +1863,19 @@ export interface FitnessGoal {
     metric?: FitnessGoalMetric
     amount?: number
     bpm?: number
+    /** Coach goals: the Coach area (sleep, vo2max…), its name, and the level to reach. */
+    area?: string
+    areaTitle?: string
+    tier?: 'Fair' | 'Good' | 'Excellent'
+    /** The level it was at when the goal was made. */
+    fromTier?: 'Poor' | 'Fair' | 'Good' | 'Excellent'
+    /** What the level takes, worded by the Coach: "7h 30m a night". */
+    targetText?: string
+    /** Weeks to the level when the goal was made, at its pace: progress is how much of that is gone. */
+    startWeeks?: number
+    pace?: CoachGoalPace
+    /** The levels on the way, each with a date and the Coach's steps. */
+    process?: CoachGoalStage[]
     /** YYYY-MM-DD — logs from this day on count. */
     startDate: string
     deadline?: string | null

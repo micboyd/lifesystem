@@ -33,6 +33,8 @@ import { useNutritionToday } from '../dashboard/useNutritionToday'
 import { useBudgetToday } from '../dashboard/useBudgetToday'
 import { useSteps } from '../dashboard/useSteps'
 import { useCaloriesBurned } from '../dashboard/useCaloriesBurned'
+import { BedtimeWidget, useBedtime } from '../dashboard/BedtimeWidget'
+import type { Bedtime } from '../../lib/bedtime'
 import { CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
 import type { DaysUntilItem, Event, Part } from '../../types'
 import TodoSnapshot from '../todos/TodoSnapshot'
@@ -257,6 +259,7 @@ export default function Today() {
     const tomorrow = useYourDay(addDays(today, 1), nowMin).day
     const nutrition = useNutritionToday(today)
     const steps = useSteps(today)
+    const bed = useBedtime(today, nowMin)
     const weekAhead = useWeekAhead(today)
     const budget = useBudgetToday(today)
     const dayEvents = useDayEvents(today)
@@ -274,7 +277,11 @@ export default function Today() {
     const nowPart = day?.nowPart ?? null
     const nowIndex = nowPart ? DAY_PARTS.indexOf(nowPart) : -1
     const listed = day
-        ? mergeMeals(day.steps.filter((s) => s.kind !== 'protein' && s.kind !== 'calories' && s.kind !== 'rest'))
+        ? mergeMeals(
+              day.steps.filter(
+                  (s) => s.kind !== 'protein' && s.kind !== 'calories' && s.kind !== 'rest'
+              )
+          )
         : []
     const done = listed.filter((s) => s.state === 'done')
     const pending = listed.filter(
@@ -285,7 +292,9 @@ export default function Today() {
     )
     const goals = nutrition.goals
     // Items passed with the small Done button drop off the rest of today's page.
-    const events = upcomingEvents(dayEvents.events, today).filter((e) => !movedOn.includes(`e:${e.id}`))
+    const events = upcomingEvents(dayEvents.events, today).filter(
+        (e) => !movedOn.includes(`e:${e.id}`)
+    )
     const [next, then] = pickNextItems(
         pending.filter((s) => !movedOn.includes(s.id)),
         events
@@ -448,6 +457,8 @@ export default function Today() {
                         </Link>
                     )}
 
+                    <BedtimeWidget b={bed} nowMin={nowMin} className="lg:hidden" />
+
                     <Tomorrow
                         day={tomorrow}
                         date={addDays(today, 1)}
@@ -463,6 +474,8 @@ export default function Today() {
                     stepGoal={stepGoal}
                     budget={budget}
                     weightLogs={nutrition.weightLogs}
+                    bed={bed}
+                    nowMin={nowMin}
                 />
             </div>
             {tasks.length === 0 && day && (
@@ -626,13 +639,19 @@ const PART_HOURS: Record<DayPart, string> = {
 }
 
 /** Where an item sits in the day: its part, then any time; all-day events never come next. */
-const partOrder = (part: DayPart | 'allday' | null) => (part ? DAY_PARTS.indexOf(part as DayPart) : 3)
+const partOrder = (part: DayPart | 'allday' | null) =>
+    part ? DAY_PARTS.indexOf(part as DayPart) : 3
 
 /** The next two things: the first to-dos or timed events still ahead, by part then time. */
-function pickNextItems(steps: DayStep[], events: LaterEvent[]): [LaterItem | null, LaterItem | null] {
+function pickNextItems(
+    steps: DayStep[],
+    events: LaterEvent[]
+): [LaterItem | null, LaterItem | null] {
     const items = [
         // Any-time items sit in no slot, so they're not part of the schedule.
-        ...steps.filter((s) => s.state === 'todo' && s.part).map((s) => ({ item: stepItem(s), part: partOrder(s.part) })),
+        ...steps
+            .filter((s) => s.state === 'todo' && s.part)
+            .map((s) => ({ item: stepItem(s), part: partOrder(s.part) })),
         ...events
             .filter((e) => e.part !== 'allday')
             .map((e) => ({ item: eventItem(e), part: partOrder(e.part) })),
@@ -640,7 +659,8 @@ function pickNextItems(steps: DayStep[], events: LaterEvent[]): [LaterItem | nul
     items.sort((a, b) => a.part - b.part || a.item.rank - b.item.rank)
     const first = items[0]?.item ?? null
     // "And then" is only ever something with a set time, never an any-time to-do.
-    const then = items.slice(1).find(({ item }) => item.step?.time ?? item.event?.time)?.item ?? null
+    const then =
+        items.slice(1).find(({ item }) => item.step?.time ?? item.event?.time)?.item ?? null
     return [first, then]
 }
 
@@ -649,7 +669,12 @@ function itemMeta(item: LaterItem, part: DayPart): string {
     if (item.step) {
         const s = item.step
         const when = s.part && s.part !== part ? PART_LABEL[s.part] : !s.part ? 'Any time' : null
-        return [s.time ?? when, KIND[s.kind].area, s.minutes ? lengthLabel(s.minutes) : null, s.detail]
+        return [
+            s.time ?? when,
+            KIND[s.kind].area,
+            s.minutes ? lengthLabel(s.minutes) : null,
+            s.detail,
+        ]
             .filter(Boolean)
             .join(' · ')
     }
@@ -768,7 +793,9 @@ function NowBlock({
                     <p className="mt-1.5 text-[17px] leading-[1.2] tracking-[-0.01em] sm:text-[19px]">
                         {then.step?.title ?? then.event?.title}
                     </p>
-                    <p className="mt-1 text-[13px] text-[#bdbdbd] sm:text-[14px]">{itemMeta(then, part)}</p>
+                    <p className="mt-1 text-[13px] text-[#bdbdbd] sm:text-[14px]">
+                        {itemMeta(then, part)}
+                    </p>
                 </div>
             )}
         </section>
@@ -1134,12 +1161,16 @@ function Context({
     stepGoal,
     budget,
     weightLogs,
+    bed,
+    nowMin,
 }: {
     today: string
     steps: { date: string; steps: number }[] | null
     stepGoal: number
     budget: ReturnType<typeof useBudgetToday>
     weightLogs: { date: string; weight: number }[]
+    bed: Bedtime | null
+    nowMin: number
 }) {
     const { hasLocation, forecast } = useForecast()
     const countdowns = useCountdowns(today)
@@ -1168,98 +1199,104 @@ function Context({
     const burnedAvg = finished.length ? finished.reduce((a, b) => a + b, 0) / finished.length : null
 
     return (
-        <aside aria-label="Details" className="hidden flex-col gap-9 bg-[#f4f4f4] p-7 lg:flex">
-            {month.hasBudgets && (
-                <Link to="/finances" className="block">
-                    <p className="text-[13px] text-neutral-600">Safe to spend today</p>
-                    <p className="mt-2 text-[44px] leading-none tracking-[-0.035em]">
-                        {budget.loading ? '—' : money(month.today.safe)}
-                    </p>
-                    <p className="mt-2.5 text-[13px] text-neutral-600">
-                        {money(month.monthlyRemaining)} left for the rest of the month
-                    </p>
-                    {month.today.allowance > 0 && (
-                        <span className="mt-3 block h-1 bg-white">
-                            <span
-                                className="block h-1 bg-[#b58c93]"
-                                style={{
-                                    width: `${Math.min(100, (month.today.spent / month.today.allowance) * 100)}%`,
-                                }}
-                            />
-                        </span>
-                    )}
-                </Link>
-            )}
-
-            <div className="grid grid-cols-2 gap-6">
-                <Link to="/weather" className="block">
-                    <p className="text-[13px] text-neutral-600">Weather</p>
-                    <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
-                        {forecast ? `${Math.round(forecast.current.temperature)}°` : '—'}
-                    </p>
-                    <p className="mt-2 text-[13px] text-neutral-600">
-                        {hasLocation ? (condition ?? 'Loading…') : 'Set a location'}
-                    </p>
-                </Link>
-                <Link to="/fitness?tab=body" className="block">
-                    <p className="text-[13px] text-neutral-600">Weight, 7-day</p>
-                    <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
-                        {w7 !== null ? w7.toFixed(1) : '—'}
-                        <span className="ml-1 text-[13px] tracking-normal text-neutral-600">
-                            kg
-                        </span>
-                    </p>
-                    {w7 !== null && wPrev !== null && (
-                        <p className="mt-2 text-[13px] text-neutral-600">
-                            {w7 - wPrev <= 0 ? '−' : '+'}
-                            {Math.abs(w7 - wPrev).toFixed(1)} kg this week
+        <div className="hidden flex-col gap-6 lg:flex">
+            <aside aria-label="Details" className="flex flex-col gap-9 bg-[#f4f4f4] p-7">
+                {month.hasBudgets && (
+                    <Link to="/finances" className="block">
+                        <p className="text-[13px] text-neutral-600">Safe to spend today</p>
+                        <p className="mt-2 text-[44px] leading-none tracking-[-0.035em]">
+                            {budget.loading ? '—' : money(month.today.safe)}
                         </p>
-                    )}
-                </Link>
-            </div>
+                        <p className="mt-2.5 text-[13px] text-neutral-600">
+                            {money(month.monthlyRemaining)} left for the rest of the month
+                        </p>
+                        {month.today.allowance > 0 && (
+                            <span className="mt-3 block h-1 bg-white">
+                                <span
+                                    className="block h-1 bg-[#b58c93]"
+                                    style={{
+                                        width: `${Math.min(100, (month.today.spent / month.today.allowance) * 100)}%`,
+                                    }}
+                                />
+                            </span>
+                        )}
+                    </Link>
+                )}
 
-            <WeekBars
-                to="/walking"
-                title="Steps this week"
-                aside={`Target ${n(stepGoal)}`}
-                week={week}
-                labels={dayLetters}
-                values={values}
-                max={max}
-                goal={stepGoal}
-                unit="steps"
-                color={(v, i) => (i === 6 ? '#2f5a44' : v >= stepGoal ? '#5e8a72' : '#a9c1b3')}
-            />
-
-            {burned.values?.some((v) => v !== null) && (
-                <WeekBars
-                    to="/nutrition"
-                    title="Calories burned"
-                    aside={burnedAvg !== null ? `Avg ${n(burnedAvg)} kcal` : undefined}
-                    week={burned.week}
-                    labels={dayLetters}
-                    values={burned.values}
-                    max={Math.max(1, ...burned.values.map((v) => v ?? 0)) * 1.1}
-                    unit="kcal"
-                    note={(i) => (i === 6 ? 'so far' : null)}
-                    color={(_, i) => (i === 6 ? '#8a4f2c' : '#d2a98b')}
-                />
-            )}
-
-            {countdowns.length > 0 && (
-                <Link to="/days-until" className="grid grid-cols-3 gap-6">
-                    {countdowns.map((c) => (
-                        <div key={c.label}>
-                            <p className="text-[28px] leading-none tracking-[-0.03em]">{c.days}</p>
-                            <p className="mt-2 text-[12px] leading-[1.35] text-neutral-600">
-                                {c.days === 1 ? 'day' : 'days'} to{' '}
-                                {c.label.charAt(0).toLowerCase() + c.label.slice(1)}
+                <div className="grid grid-cols-2 gap-6">
+                    <Link to="/weather" className="block">
+                        <p className="text-[13px] text-neutral-600">Weather</p>
+                        <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
+                            {forecast ? `${Math.round(forecast.current.temperature)}°` : '—'}
+                        </p>
+                        <p className="mt-2 text-[13px] text-neutral-600">
+                            {hasLocation ? (condition ?? 'Loading…') : 'Set a location'}
+                        </p>
+                    </Link>
+                    <Link to="/fitness?tab=body" className="block">
+                        <p className="text-[13px] text-neutral-600">Weight, 7-day</p>
+                        <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
+                            {w7 !== null ? w7.toFixed(1) : '—'}
+                            <span className="ml-1 text-[13px] tracking-normal text-neutral-600">
+                                kg
+                            </span>
+                        </p>
+                        {w7 !== null && wPrev !== null && (
+                            <p className="mt-2 text-[13px] text-neutral-600">
+                                {w7 - wPrev <= 0 ? '−' : '+'}
+                                {Math.abs(w7 - wPrev).toFixed(1)} kg this week
                             </p>
-                        </div>
-                    ))}
-                </Link>
-            )}
-        </aside>
+                        )}
+                    </Link>
+                </div>
+
+                <WeekBars
+                    to="/walking"
+                    title="Steps this week"
+                    aside={`Target ${n(stepGoal)}`}
+                    week={week}
+                    labels={dayLetters}
+                    values={values}
+                    max={max}
+                    goal={stepGoal}
+                    unit="steps"
+                    color={(v, i) => (i === 6 ? '#2f5a44' : v >= stepGoal ? '#5e8a72' : '#a9c1b3')}
+                />
+
+                {burned.values?.some((v) => v !== null) && (
+                    <WeekBars
+                        to="/nutrition"
+                        title="Calories burned"
+                        aside={burnedAvg !== null ? `Avg ${n(burnedAvg)} kcal` : undefined}
+                        week={burned.week}
+                        labels={dayLetters}
+                        values={burned.values}
+                        max={Math.max(1, ...burned.values.map((v) => v ?? 0)) * 1.1}
+                        unit="kcal"
+                        note={(i) => (i === 6 ? 'so far' : null)}
+                        color={(_, i) => (i === 6 ? '#8a4f2c' : '#d2a98b')}
+                    />
+                )}
+
+                {countdowns.length > 0 && (
+                    <Link to="/days-until" className="grid grid-cols-3 gap-6">
+                        {countdowns.map((c) => (
+                            <div key={c.label}>
+                                <p className="text-[28px] leading-none tracking-[-0.03em]">
+                                    {c.days}
+                                </p>
+                                <p className="mt-2 text-[12px] leading-[1.35] text-neutral-600">
+                                    {c.days === 1 ? 'day' : 'days'} to{' '}
+                                    {c.label.charAt(0).toLowerCase() + c.label.slice(1)}
+                                </p>
+                            </div>
+                        ))}
+                    </Link>
+                )}
+            </aside>
+
+            <BedtimeWidget b={bed} nowMin={nowMin} />
+        </div>
     )
 }
 

@@ -191,7 +191,9 @@ export default function BodyMetrics() {
     }
 
     async function handleSaveGoals(next: BodyGoals) {
-        const updated = await updateSettings({ bodyGoals: next })
+        // Keep what this form doesn't edit (Coach's lowest weight).
+        const lowestWeight = user?.settings?.bodyGoals?.lowestWeight
+        const updated = await updateSettings({ bodyGoals: lowestWeight ? { ...next, lowestWeight } : next })
         updateUser(updated)
         setGoalsOpen(false)
     }

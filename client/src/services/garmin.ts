@@ -2,6 +2,7 @@ import api from './api'
 import type { ApiResponse, GarminState, WatchStep } from '../types'
 import type { DaySteps } from '../lib/steps'
 import type { WatchDay } from '../lib/garminTrends'
+import type { CoachSnapshot } from '../lib/fitnessCoach'
 
 export interface GarminStatus {
     /** Whether the server can store tokens (GARMIN_TOKEN_KEY is set). */
@@ -292,7 +293,7 @@ export interface GarminHistorySync {
     complete: boolean
     error: { code: GarminErrorCode; message: string } | null
     /** Measures Garmin didn't answer for on some stretch of the last sync. */
-    failed: ('steps' | 'sleep' | 'calories' | 'restingHr')[]
+    failed: string[]
 }
 
 /** Every stored day of watch data, and how the background sync stands. Doesn't call Garmin. */
@@ -327,4 +328,21 @@ export interface GarminRunLite {
 /** Every run kept in the app from a day on — what fitness goals read. */
 export async function listGarminRuns(from?: string): Promise<GarminRunLite[]> {
     return (await api.get<ApiResponse<GarminRunLite[]>>('/garmin/activities', { params: from ? { from } : {} })).data.data
+}
+
+// ── Coach snapshot ───────────────────────────────────────────────────────────
+
+export interface StoredCoachSnapshot {
+    snapshot: CoachSnapshot
+    fetchedAt: string
+}
+
+/** The last fitness snapshot kept on the server, or null. Doesn't call Garmin. */
+export async function getCoachSnapshot(): Promise<StoredCoachSnapshot | null> {
+    return (await api.get<ApiResponse<StoredCoachSnapshot | null>>('/garmin/coach')).data.data
+}
+
+/** Read a fresh snapshot from Garmin: training status, VO2 max, zones, scores, recent activities. */
+export async function refreshCoachSnapshot(today: string): Promise<StoredCoachSnapshot> {
+    return (await api.post<ApiResponse<StoredCoachSnapshot>>('/garmin/coach/refresh', { today })).data.data
 }

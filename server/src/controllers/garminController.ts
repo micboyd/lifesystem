@@ -16,7 +16,8 @@ import GarminActivity, { type IGarminActivity } from '../models/GarminActivity'
 import { checkActivities, linkByHand, rangeIsValid, unlinkActivity } from '../garmin/activities'
 import { pullDailyCalories, todayCalories } from '../garmin/dailyCalories'
 import { MAX_PULL_DAYS, MAX_STORED_DAYS, pullDailySteps, stepRangeIsValid, storedSteps } from '../garmin/dailySteps'
-import { historyState, startHistorySync, storedHistory } from '../garmin/history'
+import { historyState, londonToday, startHistorySync, storedHistory } from '../garmin/history'
+import GarminSnapshot from '../models/GarminSnapshot'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -280,6 +281,23 @@ export const syncHistory = handle(async (req, res) => {
         restart: restart === true,
     })
     res.json({ message: 'OK', data: state })
+})
+
+/** GET /api/garmin/coach — the last stored fitness snapshot, or null. Doesn't call Garmin. */
+export const coachSnapshot = handle(async (req, res) => {
+    const row = await GarminSnapshot.findOne({ user: req.userId }).lean()
+    res.json({ message: 'OK', data: row ? { snapshot: row.data, fetchedAt: row.fetchedAt } : null })
+})
+
+/** POST /api/garmin/coach/refresh { today? } — read a fresh snapshot from Garmin and keep it. */
+export const refreshCoachSnapshot = handle(async (req, res) => {
+    const { today } = req.body ?? {}
+    const day = typeof today === 'string' && DATE_RE.test(today) ? today : londonToday()
+    const provider = await providerFor(req.userId!)
+    const data = await provider.fitnessSnapshot(day)
+    const fetchedAt = new Date()
+    await GarminSnapshot.updateOne({ user: req.userId }, { $set: { data, fetchedAt } }, { upsert: true })
+    res.json({ message: 'OK', data: { snapshot: data, fetchedAt } })
 })
 
 /** The stored run for the browser — everything but the owner and Mongo's own fields. */
