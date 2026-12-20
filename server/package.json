@@ -21,7 +21,8 @@
         "route:demo": "tsx src/scripts/demoRoute.ts",
         "seed": "tsx src/scripts/seedUser.ts",
         "predev": "npm run build --prefix ../shared",
-        "prebuild": "npm run build --prefix ../shared"
+        "prebuild": "npm run build --prefix ../shared",
+        "dev:memory": "npm run build --prefix ../shared && tsx src/scripts/devMemory.ts"
     },
     "dependencies": {
         "@adminlife/shared": "file:../shared",

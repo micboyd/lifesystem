@@ -1,6 +1,6 @@
 # MCP server for AdminLife — Phase 1 plan
 
-Status: **approved 2026-12-19** with the decisions in §4. Phase 2 not started yet (paused). Next: §3.8 step 1, the auth foundation.
+Status: **approved 2026-12-19** with the decisions in §4. **2026-12-20:** §3.8 steps 1–2 are built, and so is the remote Streamable HTTP + OAuth server (brought forward from "later"). See §5 for what was built and where it differs from this plan. Next: deploy, then §3.8 step 3 (the small importers).
 
 Goal: replace copy-paste JSON import/export with an MCP server, so Claude reads and changes
 AdminLife data as me, through the production API, with one code path shared by the paste UI and
@@ -227,7 +227,7 @@ In order. Each step leaves the paste UI working, and each lands as its own commi
 - Reads `ADMINLIFE_API_URL` and `ADMINLIFE_TOKEN` from env. It sends `Authorization: Bearer <pat>` plus
   `X-AdminLife-Client: mcp/<version>` and `X-AdminLife-Tool: <tool name>`, which go into the audit log.
 
-**OAuth later (claude.ai remote connector)**
+**OAuth (claude.ai remote connector): built 2026-12-20, see §5**
 
 - The tools only depend on an `ApiClient` interface (`get/post` with auth already attached). The stdio build
   injects a PAT client. A later Streamable-HTTP build, hosted as `/mcp` on the same Heroku app, would inject a
@@ -303,3 +303,41 @@ A Mongoose plugin, `server/src/lib/softDelete.ts`, applied model by model:
 2. **Deletes:** real soft deletes (§3.6a) that look exactly like delete does today, plus destructive modes stay out of MCP.
 3. **`schedule_training_plan`:** not in v1.
 4. **Audit log:** every applied write, from the web UI too, tagged with its source.
+
+---
+
+## 5. Status (2026-12-20)
+
+Built, with tests:
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| PATs, scopes, rate limits, tokens UI | `lib/accessTokens.ts`, `middleware/auth.ts`, `AccessTokensCard.tsx` | Done 2026-12-19. Since then: `hasScope` / `requireScope('read'\|'write')`, and `req.auth` gained `kind: 'oauth'`. |
+| Audit on every applied write | `lib/audit.ts` | `auditWrites` middleware logs every successful write under `/api`, web included, unless the handler already logged it with a diff. Bodies are never stored. Imports log the full field-level diff. |
+| `shared/` (`@adminlife/shared`) | `shared/src` | Wired by `file:../shared`, built first in `heroku-postbuild`. The server and `mcp/` use its SDK copy through re-exports, so there's one `McpServer`. |
+| Finance end to end | `shared/src/finance`, `server/src/imports/finance.ts` | The planner was ported to Zod readers and pinned by 16 golden cases (`shared/test/golden/finance`, recorded from the old planner first). `applyFinance` is plan → ops → execute and has a dry run. The paste UI and MCP both use it. |
+| Finance read | `GET /api/export/finance-month` | `buildFinanceMonth` in shared. |
+| Soft deletes | `server/src/lib/softDelete.ts` on `FinanceEntry` | See the differences below. |
+| Remote MCP | `server/src/mcp/`, `POST /mcp` | Stateless Streamable HTTP. Tools run in-process through `inProcessApi`, with per-tool scope and rate limits and audit source `mcp` + tool name. `GET`/`DELETE /mcp` answer 405 (there are no sessions). |
+| OAuth 2.1 | `server/src/oauth/` | RFC 9728 / 8414 metadata, dynamic registration, `/authorize` consent page (AdminLife email + password), `/token` (PKCE S256 only, rotating refresh tokens), `/revoke`. Codes, clients and grants are in Mongo, hashed like PATs. Profile lists connected apps with Disconnect. |
+| Stdio MCP | `mcp/` | Fetch `ApiClient` (`ADMINLIFE_API_URL`, `ADMINLIFE_TOKEN`). Same tools. |
+| Tools | `get_finance_month`, `apply_finance_plan` | `apply_finance_plan` is a dry run unless `dry_run: false`. |
+
+Where this differs from §3:
+
+- **Soft-delete index:** §3.6a planned partial unique indexes on `deletedAt: null` plus a boot migration.
+  Instead, an upsert on the unique key revives the soft-deleted document (`$set deletedAt: null`). So
+  `FinanceEntry`'s `{user,row,month}` index and its existing data are unchanged, and no migration runs.
+  `deleteOne`/`deleteMany`/`findOneAndDelete` on the model are soft for web and MCP alike. Reads (including `.lean()` and `aggregate`) skip deleted rows. `MealPlanEntry` and `FitnessPlanEntry` don't have the plugin yet (no tool needs them yet).
+- **Transactions:** ops run in order without a transaction. If an op fails part-way, the audit entry is still
+  written, marked `failed`, with the full intended diff.
+- **OAuth audience:** OAuth access tokens only work on `/mcp`, not `/api`. `/mcp` also accepts PATs (for
+  Claude Code with a header).
+- **Dry-run scope:** `apply_finance_plan` needs `write` even for a dry run, to match `POST` needing `write` over HTTP.
+- **Tests:** they use `mongodb-memory-server` for real DB tests (soft deletes, apply, the end-to-end OAuth + MCP run),
+  but not in replica-set mode, since nothing uses transactions.
+- **Build:** the server moved to `module`/`moduleResolution: Node16` (needed for the SDK's `exports`). The Express
+  app is built in `server/src/app.ts`, and `index.ts` connects and listens.
+- **Dev:** `npm run dev:memory --prefix server` runs the API on throwaway in-memory data with a test user.
+
+Env: `OAUTH_SECRET` and `PUBLIC_BASE_URL` (see `.env.example`). Setup is in `mcp/README.md`.
