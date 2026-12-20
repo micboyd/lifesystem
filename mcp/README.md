@@ -14,6 +14,12 @@ to connect, and both use the same tools (`server/shared/src/mcp/tools.ts`):
 | --- | --- | --- |
 | `get_finance_month` | read | One month of the finance sheet: groups, rows, amounts, budgets, totals. `month` defaults to this month. |
 | `apply_finance_plan` | write | Applies a finance plan from a month onwards. **Dry run by default**: it returns every change with before/after values and the new totals. Pass `dry_run: false` to write. |
+| `get_meal_library` | read | The meal library: names, slots, macros per serving, ingredients, method. Filter by `query` or `types`. |
+| `get_nutrition_plans` | read | Nutrition Plans with the targets in force, opening targets and every dated change. `active_on` for only the Plans running that day. |
+| `get_meal_planner` | read | The planner day by day (default: this week, at most 42 days): meals per slot with status, away notes, totals, and what's left against the Plan. |
+| `plan_meals` | write | Adds meals to planner slots as planned. Only adds; a slot with an away note is refused. **Dry run by default**, with each day's totals before and after. |
+| `save_meals` | write | Adds library meals or edits them by name (only the fields given). New macros flow into days still only planned. **Dry run by default.** |
+| `adjust_plan_targets` | write | A dated target change on a Plan, kept in its history; earlier days keep their targets. **Dry run by default.** |
 
 There are no hard deletes. When a plan replaces a manual figure, that figure
 is soft-deleted (`deletedAt`) and can be put back. Every applied write goes in

@@ -1,5 +1,9 @@
 import type { FinanceApplyResult } from '../finance/changes'
 import type { FinanceMonth } from '../finance/month'
+import type { ApplyResult } from '../diff'
+import type { MealLibraryItem, MealPlanner, NutritionPlanView } from '../nutrition/read'
+import type { AdjustTargetsExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
+import type { MealSlot } from '../nutrition/state'
 
 /**
  * What the MCP tools need from AdminLife. The tools depend only on this, so
@@ -14,6 +18,14 @@ import type { FinanceMonth } from '../finance/month'
 export interface ApiClient {
     getFinanceMonth(month: string): Promise<FinanceMonth>
     applyFinancePlan(plan: unknown, opts: { dryRun: boolean }): Promise<FinanceApplyResult>
+
+    getMealLibrary(q: { query?: string; types?: MealSlot[] }): Promise<MealLibraryItem[]>
+    /** Every Plan, or only those running on `date`; statuses are relative to `date`. */
+    getNutritionPlans(q: { date: string; activeOnly: boolean }): Promise<NutritionPlanView[]>
+    getMealPlanner(q: { start: string; end: string }): Promise<MealPlanner>
+    planMeals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<PlanMealsExtra>>
+    saveMeals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<SaveMealsExtra>>
+    adjustPlanTargets(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<AdjustTargetsExtra>>
 }
 
 /** Makes the client for one call of the named tool. */

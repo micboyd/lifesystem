@@ -1,7 +1,8 @@
 import { Response } from 'express'
-import { MONTH_RE } from '@adminlife/shared'
+import { MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { readFinanceMonth } from '../imports/finance'
+import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
  * Read endpoints made for Claude and scripts (docs/mcp-plan.md §3.3): compact
@@ -16,4 +17,43 @@ export async function exportFinanceMonth(req: AuthRequest, res: Response) {
         return
     }
     res.json({ message: 'OK', data: await readFinanceMonth(req.userId!, month) })
+}
+
+const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const
+
+/** GET /api/export/meals?query=&types=lunch,dinner */
+export async function exportMeals(req: AuthRequest, res: Response) {
+    const query = typeof req.query.query === 'string' && req.query.query.trim() ? req.query.query.trim() : undefined
+    const raw = typeof req.query.types === 'string' ? req.query.types.split(',').map((t) => t.trim()).filter(Boolean) : []
+    const types = raw.filter((t): t is MealSlot => (SLOTS as readonly string[]).includes(t))
+    if (types.length !== raw.length) {
+        res.status(400).json({ message: `types must be from: ${SLOTS.join(', ')}` })
+        return
+    }
+    res.json({ message: 'OK', data: await readMealLibrary(req.userId!, { query, types }) })
+}
+
+/** GET /api/export/nutrition-plans?active_on=YYYY-MM-DD (leave out for every Plan) */
+export async function exportNutritionPlans(req: AuthRequest, res: Response) {
+    const activeOn = typeof req.query.active_on === 'string' ? req.query.active_on.trim() : ''
+    if (activeOn && !isRealDate(activeOn)) {
+        res.status(400).json({ message: 'active_on must be YYYY-MM-DD' })
+        return
+    }
+    res.json({ message: 'OK', data: await readNutritionPlans(req.userId!, { date: activeOn || ukToday(), activeOnly: !!activeOn }) })
+}
+
+/** GET /api/export/meal-planner?start=YYYY-MM-DD&end=YYYY-MM-DD (at most MAX_PLANNER_DAYS days) */
+export async function exportMealPlanner(req: AuthRequest, res: Response) {
+    const start = typeof req.query.start === 'string' ? req.query.start.trim() : ''
+    const end = typeof req.query.end === 'string' ? req.query.end.trim() : ''
+    if (!isRealDate(start) || !isRealDate(end) || end < start) {
+        res.status(400).json({ message: 'start and end (YYYY-MM-DD, end not before start) are required' })
+        return
+    }
+    if (end > addDays(start, MAX_PLANNER_DAYS - 1)) {
+        res.status(400).json({ message: `Read at most ${MAX_PLANNER_DAYS} days at once.` })
+        return
+    }
+    res.json({ message: 'OK', data: await readMealPlanner(req.userId!, { start, end }) })
 }

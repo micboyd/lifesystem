@@ -1,12 +1,14 @@
 import { Router } from 'express'
 import { listMeals, createMeal, updateMeal, deleteMeal, deleteAllMeals, bulkDeleteMeals, importMeals, lastImport, undoImport } from '../controllers/mealController'
 import { requireAuth } from '../middleware/auth'
+import { saveMealsHttp } from '../controllers/nutritionApplyController'
 
 const router = Router()
 router.use(requireAuth)
 
 router.get('/', listMeals)
 router.post('/', createMeal)
+router.post('/save', saveMealsHttp)
 router.post('/import', importMeals)
 router.get('/import/last', lastImport)
 router.delete('/import/last', undoImport)

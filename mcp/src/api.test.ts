@@ -53,3 +53,42 @@ describe('httpApi', () => {
         expect(err.message).toContain('"write" scope')
     })
 })
+
+describe('httpApi nutrition', () => {
+    const make = (status: number, body: unknown, tool: string) => {
+        const { f, calls } = fakeFetch(status, body)
+        return { api: httpApi({ baseUrl: 'https://x.test', token: 'alpat_t', version: '1', fetch: f })(tool), calls }
+    }
+
+    it('reads the library, Plans and planner from the export endpoints', async () => {
+        const lib = make(200, { data: [{ name: 'Oats' }] }, 'get_meal_library')
+        expect(await lib.api.getMealLibrary({ query: 'oat', types: ['breakfast', 'snack'] })).toEqual([{ name: 'Oats' }])
+        await lib.api.getMealLibrary({})
+        expect(lib.calls.map((c) => c.url)).toEqual(['https://x.test/api/export/meals?query=oat&types=breakfast%2Csnack', 'https://x.test/api/export/meals'])
+
+        const plans = make(200, { data: [] }, 'get_nutrition_plans')
+        await plans.api.getNutritionPlans({ date: '2026-12-20', activeOnly: false })
+        await plans.api.getNutritionPlans({ date: '2027-01-05', activeOnly: true })
+        expect(plans.calls.map((c) => c.url)).toEqual(['https://x.test/api/export/nutrition-plans', 'https://x.test/api/export/nutrition-plans?active_on=2027-01-05'])
+
+        const planner = make(200, { data: { start: '2026-12-21', end: '2026-12-27', days: [] } }, 'get_meal_planner')
+        expect((await planner.api.getMealPlanner({ start: '2026-12-21', end: '2026-12-27' })).days).toEqual([])
+        expect(planner.calls[0].url).toBe('https://x.test/api/export/meal-planner?start=2026-12-21&end=2026-12-27')
+    })
+
+    it('posts the write tools as dry runs unless told otherwise, and keeps results with errors', async () => {
+        const w = make(200, { result }, 'plan_meals')
+        await w.api.planMeals({ placements: [] }, { dryRun: true })
+        await w.api.saveMeals({ meals: [] }, { dryRun: false })
+        await w.api.adjustPlanTargets({ plan: 'Cut' }, { dryRun: true })
+        expect(w.calls.map((c) => [c.init.method, c.url])).toEqual([
+            ['POST', 'https://x.test/api/meal-plan/apply?dryRun=1'],
+            ['POST', 'https://x.test/api/meals/save'],
+            ['POST', 'https://x.test/api/nutrition-phases/adjust-targets?dryRun=1'],
+        ])
+        const bad = make(400, { message: 'No meal', result: { ...result, ok: false } }, 'plan_meals')
+        expect((await bad.api.planMeals({}, { dryRun: true })).ok).toBe(false)
+        const refused = make(403, { message: 'no write scope' }, 'save_meals')
+        await expect(refused.api.saveMeals({}, { dryRun: false })).rejects.toBeInstanceOf(ApiError)
+    })
+})

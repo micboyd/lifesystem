@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ApiError, type ApiClient } from './api'
 import { createAdminLifeMcpServer } from './server'
-import { currentMonth } from './tools'
+import { addDays, currentDate, currentMonth } from './tools'
 import type { FinanceApplyResult } from '../finance/changes'
 
 const PLAN = { month: '2027-01', groups: [{ name: 'Income', type: 'income', rows: [{ name: 'Salary', amount: 4000 }] }] }
@@ -20,6 +20,10 @@ function okResult(dryRun: boolean): FinanceApplyResult {
     }
 }
 
+function nutritionResult<S>(dryRun: boolean, extra: S) {
+    return { dryRun, ok: true, errors: [], warnings: [], summary: { created: 0, updated: 0, deleted: 0, ...extra }, changes: [] }
+}
+
 /** An in-memory ApiClient that records what each tool asked for. */
 function fakeApi(overrides: Partial<ApiClient> = {}) {
     const calls: { tool: string; method: string; args: unknown[] }[] = []
@@ -33,6 +37,30 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
             calls.push({ tool, method: 'applyFinancePlan', args: [plan, opts] })
             if (overrides.applyFinancePlan) return overrides.applyFinancePlan(plan, opts)
             return okResult(opts.dryRun)
+        },
+        async getMealLibrary(q) {
+            calls.push({ tool, method: 'getMealLibrary', args: [q] })
+            return []
+        },
+        async getNutritionPlans(q) {
+            calls.push({ tool, method: 'getNutritionPlans', args: [q] })
+            return []
+        },
+        async getMealPlanner(q) {
+            calls.push({ tool, method: 'getMealPlanner', args: [q] })
+            return { ...q, days: [] }
+        },
+        async planMeals(input, opts) {
+            calls.push({ tool, method: 'planMeals', args: [input, opts] })
+            return nutritionResult(opts.dryRun, { days: [] })
+        },
+        async saveMeals(input, opts) {
+            calls.push({ tool, method: 'saveMeals', args: [input, opts] })
+            return nutritionResult(opts.dryRun, { plannedUpdated: 0 })
+        },
+        async adjustPlanTargets(input, opts) {
+            calls.push({ tool, method: 'adjustPlanTargets', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
         },
     })
     return { factory, calls }
@@ -49,10 +77,24 @@ async function connect(factory: (tool: string) => ApiClient) {
 const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0].text)
 
 describe('AdminLife MCP tools', () => {
-    it('lists both tools with their schemas and hints', async () => {
+    it('lists every tool with its schema and hints', async () => {
         const client = await connect(fakeApi().factory)
         const { tools } = await client.listTools()
-        expect(tools.map((t) => t.name)).toEqual(['get_finance_month', 'apply_finance_plan'])
+        expect(tools.map((t) => t.name)).toEqual([
+            'get_finance_month',
+            'apply_finance_plan',
+            'get_meal_library',
+            'get_nutrition_plans',
+            'get_meal_planner',
+            'plan_meals',
+            'save_meals',
+            'adjust_plan_targets',
+        ])
+        for (const t of tools) {
+            const writes = ['apply_finance_plan', 'plan_meals', 'save_meals', 'adjust_plan_targets'].includes(t.name)
+            expect(t.annotations?.readOnlyHint).toBe(!writes)
+            if (writes) expect(t.inputSchema.properties).toHaveProperty('dry_run')
+        }
         const apply = tools.find((t) => t.name === 'apply_finance_plan')!
         expect(apply.annotations?.readOnlyHint).toBe(false)
         expect(Object.keys(apply.inputSchema.properties ?? {})).toEqual(['plan', 'dry_run'])
@@ -112,5 +154,37 @@ describe('AdminLife MCP tools', () => {
         expect(r2.isError).toBe(true)
         expect(textOf(r2)).not.toContain('mongo')
         spy.mockRestore()
+    })
+
+    it('the planner defaults to this week and refuses spans over 42 days before calling the API', async () => {
+        const { factory, calls } = fakeApi()
+        const client = await connect(factory)
+        await client.callTool({ name: 'get_meal_planner', arguments: {} })
+        expect(calls[0].args).toEqual([{ start: currentDate(), end: addDays(currentDate(), 6) }])
+        const long = await client.callTool({ name: 'get_meal_planner', arguments: { start: '2027-01-01', end: '2027-03-01' } })
+        expect(long.isError).toBe(true)
+        expect(calls).toHaveLength(1)
+    })
+
+    it('get_nutrition_plans reads every Plan unless active_on is given', async () => {
+        const { factory, calls } = fakeApi()
+        const client = await connect(factory)
+        await client.callTool({ name: 'get_nutrition_plans', arguments: {} })
+        await client.callTool({ name: 'get_nutrition_plans', arguments: { active_on: '2027-01-05' } })
+        expect(calls.map((c) => c.args[0])).toEqual([{ date: currentDate(), activeOnly: false }, { date: '2027-01-05', activeOnly: true }])
+    })
+
+    it('the nutrition write tools are dry runs unless dry_run is false', async () => {
+        const { factory, calls } = fakeApi()
+        const client = await connect(factory)
+        const placements = [{ date: '2027-01-04', slot: 'lunch', meal: 'Chicken tray' }]
+        await client.callTool({ name: 'plan_meals', arguments: { placements } })
+        await client.callTool({ name: 'save_meals', arguments: { meals: [{ name: 'Soup' }], dry_run: false } })
+        await client.callTool({ name: 'adjust_plan_targets', arguments: { plan: 'Cut', effective_from: '2027-01-04', targets: { calories: 1900 } } })
+        expect(calls).toEqual([
+            { tool: 'plan_meals', method: 'planMeals', args: [{ placements }, { dryRun: true }] },
+            { tool: 'save_meals', method: 'saveMeals', args: [{ meals: [{ name: 'Soup' }] }, { dryRun: false }] },
+            { tool: 'adjust_plan_targets', method: 'adjustPlanTargets', args: [{ plan: 'Cut', effective_from: '2027-01-04', targets: { calories: 1900 } }, { dryRun: true }] },
+        ])
     })
 })

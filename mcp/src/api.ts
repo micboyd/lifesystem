@@ -1,4 +1,14 @@
-import { ApiError, type ApiClient, type ApiClientFactory, type FinanceApplyResult, type FinanceMonth } from '@adminlife/shared'
+import {
+    ApiError,
+    type ApiClient,
+    type ApiClientFactory,
+    type ApplyResult,
+    type FinanceApplyResult,
+    type FinanceMonth,
+    type MealLibraryItem,
+    type MealPlanner,
+    type NutritionPlanView,
+} from '@adminlife/shared'
 
 /**
  * The ApiClient for the stdio build: the AdminLife REST API over HTTPS with
@@ -52,6 +62,34 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
                 if ((status === 200 || status === 400) && json.result) return json.result as FinanceApplyResult
                 throw fail(status, json)
             },
+            async getMealLibrary(q) {
+                const params = new URLSearchParams()
+                if (q.query) params.set('query', q.query)
+                if (q.types?.length) params.set('types', q.types.join(','))
+                return read<MealLibraryItem[]>(`/export/meals${params.size ? `?${params}` : ''}`)
+            },
+            async getNutritionPlans(q) {
+                return read<NutritionPlanView[]>(`/export/nutrition-plans${q.activeOnly ? `?active_on=${encodeURIComponent(q.date)}` : ''}`)
+            },
+            async getMealPlanner(q) {
+                return read<MealPlanner>(`/export/meal-planner?start=${encodeURIComponent(q.start)}&end=${encodeURIComponent(q.end)}`)
+            },
+            planMeals: (input, { dryRun }) => write('/meal-plan/apply', input, dryRun),
+            saveMeals: (input, { dryRun }) => write('/meals/save', input, dryRun),
+            adjustPlanTargets: (input, { dryRun }) => write('/nutrition-phases/adjust-targets', input, dryRun),
+        }
+
+        async function read<T>(path: string): Promise<T> {
+            const { status, json } = await call('GET', path)
+            if (status !== 200) throw fail(status, json)
+            return json.data as T
+        }
+
+        // A payload with errors comes back as a 400 that still carries the full result.
+        async function write<S>(path: string, input: unknown, dryRun: boolean): Promise<ApplyResult<S>> {
+            const { status, json } = await call('POST', `${path}${dryRun ? '?dryRun=1' : ''}`, input)
+            if ((status === 200 || status === 400) && json.result) return json.result as ApplyResult<S>
+            throw fail(status, json)
         }
     }
 }

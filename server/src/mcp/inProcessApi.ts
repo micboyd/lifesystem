@@ -1,8 +1,9 @@
-import { ApiError, MONTH_RE, TOOLS, type ApiClient, type ToolScope } from '@adminlife/shared'
+import { ApiError, MAX_PLANNER_DAYS, MONTH_RE, TOOLS, addDays, isRealDate, type ApiClient, type ToolScope } from '@adminlife/shared'
 import { hasScope, type AuthInfo } from '../middleware/auth'
 import { tokenReadLimiter, tokenWriteLimiter } from '../lib/rateLimit'
 import type { AuditContext } from '../lib/audit'
 import { applyFinance, readFinanceMonth } from '../imports/finance'
+import { applyPlanMeals, applyPlanTargets, applySaveMeals, readMealLibrary, readMealPlanner, readNutritionPlans } from '../imports/nutrition'
 
 /**
  * The ApiClient the remote MCP server's tools use: the same functions the
@@ -32,6 +33,33 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async applyFinancePlan(plan, opts) {
             admit()
             return (await applyFinance(ctx, plan, { dryRun: opts.dryRun })).result
+        },
+        async getMealLibrary(q) {
+            admit()
+            return readMealLibrary(caller.userId, q)
+        },
+        async getNutritionPlans(q) {
+            admit()
+            if (!isRealDate(q.date)) throw new ApiError(400, 'active_on must be YYYY-MM-DD')
+            return readNutritionPlans(caller.userId, q)
+        },
+        async getMealPlanner(q) {
+            admit()
+            if (!isRealDate(q.start) || !isRealDate(q.end) || q.end < q.start) throw new ApiError(400, 'start and end must be dates, end not before start')
+            if (q.end > addDays(q.start, MAX_PLANNER_DAYS - 1)) throw new ApiError(400, `Read at most ${MAX_PLANNER_DAYS} days at once.`)
+            return readMealPlanner(caller.userId, q)
+        },
+        async planMeals(input, opts) {
+            admit()
+            return applyPlanMeals(ctx, input, opts)
+        },
+        async saveMeals(input, opts) {
+            admit()
+            return applySaveMeals(ctx, input, opts)
+        },
+        async adjustPlanTargets(input, opts) {
+            admit()
+            return applyPlanTargets(ctx, input, opts)
         },
     }
 }

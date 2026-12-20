@@ -1,0 +1,31 @@
+import { Response } from 'express'
+import type { ApplyResult } from '@adminlife/shared'
+import { AuthRequest } from '../middleware/auth'
+import { contextFromRequest, type AuditContext } from '../lib/audit'
+import { applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
+
+/**
+ * The nutrition write tools over HTTP, for the stdio MCP build and scripts.
+ * `?dryRun=1` previews without writing. Same path as the in-process MCP
+ * server (imports/nutrition). A payload with errors answers 400 and still
+ * carries the full result.
+ */
+function handler(apply: (ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }) => Promise<ApplyResult<unknown>>) {
+    return async (req: AuthRequest, res: Response) => {
+        const dryRun = req.query.dryRun === '1'
+        const result = await apply(contextFromRequest(req), req.body, { dryRun })
+        if (!result.ok) {
+            res.status(400).json({ message: result.errors.map((e) => e.message).join(' '), result })
+            return
+        }
+        if (result.auditId) req.auditId = result.auditId
+        res.json({ message: dryRun ? 'Preview' : 'Applied', result })
+    }
+}
+
+/** POST /api/meal-plan/apply { placements } */
+export const planMealsHttp = handler(applyPlanMeals)
+/** POST /api/meals/save { meals } */
+export const saveMealsHttp = handler(applySaveMeals)
+/** POST /api/nutrition-phases/adjust-targets { plan, effective_from, targets, reason? } */
+export const adjustTargetsHttp = handler(applyPlanTargets)

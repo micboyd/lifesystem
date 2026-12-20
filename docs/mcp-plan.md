@@ -322,6 +322,7 @@ Built, with tests:
 | OAuth 2.1 | `server/src/oauth/` | RFC 9728 / 8414 metadata, dynamic registration, `/authorize` consent page (AdminLife email + password), `/token` (PKCE S256 only, rotating refresh tokens), `/revoke`. Codes, clients and grants are in Mongo, hashed like PATs. Profile lists connected apps with Disconnect. |
 | Stdio MCP | `mcp/` | Fetch `ApiClient` (`ADMINLIFE_API_URL`, `ADMINLIFE_TOKEN`). Same tools. |
 | Tools | `get_finance_month`, `apply_finance_plan` | `apply_finance_plan` is a dry run unless `dry_run: false`. |
+| Nutrition tools (2026-12-20) | `server/shared/src/nutrition`, `server/src/imports/nutrition.ts` | `get_meal_library`, `get_nutrition_plans`, `get_meal_planner`; writes `plan_meals`, `save_meals`, `adjust_plan_targets` (dry run by default, audited as `nutrition.*`). Pure Zod planners in shared. REST for stdio: `GET /api/export/{meals,nutrition-plans,meal-planner}`, `POST /api/meal-plan/apply`, `/api/meals/save`, `/api/nutrition-phases/adjust-targets` (`?dryRun=1`). These replace §3.3's `import_meals` / `import_nutrition_phases` for now. **No writes remove anything**, so `MealPlanEntry` still needs no soft-delete plugin: `plan_meals` only adds and refuses away-note slots. |
 
 Where this differs from §3:
 
