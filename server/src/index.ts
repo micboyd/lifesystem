@@ -43,6 +43,7 @@ import savingsTargetRoutes from './routes/savingsTargetRoutes'
 import timeboxRoutes from './routes/timeboxRoutes'
 import todoRoutes from './routes/todoRoutes'
 import accessTokenRoutes from './routes/accessTokenRoutes'
+import { auditWrites } from './lib/audit'
 import restoreRoutes from './routes/restoreRoutes'
 import totalsRoutes from './routes/totalsRoutes'
 import trainingPlanRoutes from './routes/trainingPlanRoutes'
@@ -85,6 +86,9 @@ app.use(cors({ origin: allowedOrigins, credentials: true }))
 // A pasted training plan is a whole season in one document — the bundled sample
 // is already 78 kB — so the 100 kB default is far too tight for /api/plans/import.
 app.use(express.json({ limit: '5mb' }))
+
+// Every successful write is logged (handlers with a diff log their own).
+app.use('/api', auditWrites)
 
 app.use('/api/users', userRoutes)
 app.use('/api/events', eventRoutes)

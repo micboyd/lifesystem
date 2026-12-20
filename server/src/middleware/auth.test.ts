@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import jwt from 'jsonwebtoken'
 import { hashToken } from '../lib/accessTokens'
-import { requireAuth } from './auth'
+import { hasScope, requireAuth, requireScope } from './auth'
 
 const stored = new Map<string, Record<string, unknown>>()
 const updateOne = vi.fn(() => Promise.resolve({}))
@@ -157,5 +157,36 @@ describe('requireAuth with an access token', () => {
         const { res, next } = await write()
         expect(res.statusCode).toBe(429)
         expect(next).not.toHaveBeenCalled()
+    })
+})
+
+describe('scopes', () => {
+    it('lets a session do anything and tokens only what they carry', () => {
+        expect(hasScope({ kind: 'session' }, 'write')).toBe(true)
+        expect(hasScope({ kind: 'pat', tokenId: 't', scopes: ['read'] }, 'read')).toBe(true)
+        expect(hasScope({ kind: 'pat', tokenId: 't', scopes: ['read'] }, 'write')).toBe(false)
+        expect(hasScope({ kind: 'oauth', tokenId: 't', clientId: 'c', scopes: ['read', 'write'] }, 'write')).toBe(true)
+        expect(hasScope(undefined, 'read')).toBe(false)
+    })
+
+    it('requireScope answers 403 without the scope', () => {
+        const res = makeRes()
+        const next = vi.fn()
+        requireScope('write')({ auth: { kind: 'pat', tokenId: 't', scopes: ['read'] } } as never, res as never, next)
+        expect(next).not.toHaveBeenCalled()
+        expect(res.statusCode).toBe(403)
+        const ok = vi.fn()
+        requireScope('write')({ auth: { kind: 'session' } } as never, makeRes() as never, ok)
+        expect(ok).toHaveBeenCalled()
+    })
+})
+
+describe('OAuth tokens on /api', () => {
+    it('are refused: their audience is /mcp', async () => {
+        const res = makeRes()
+        const next = vi.fn()
+        await requireAuth(makeReq({ auth: 'aloat_abc' }), res as never, next)
+        expect(next).not.toHaveBeenCalled()
+        expect(res.statusCode).toBe(401)
     })
 })

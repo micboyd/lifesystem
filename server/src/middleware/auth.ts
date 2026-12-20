@@ -10,6 +10,7 @@ import {
     tokenUnusable,
     type TokenScope,
 } from '../lib/accessTokens'
+import { isOAuthAccessToken } from '../oauth/tokens'
 import {
     tokenFailureLimiter,
     tokenReadLimiter,
@@ -18,16 +19,39 @@ import {
 } from '../lib/rateLimit'
 
 /**
- * How a request proved who it is: a browser session (the login JWT) or a
- * personal access token. Later auth kinds (OAuth for a remote MCP connector)
- * slot in here with their own scopes, and everything downstream — scope
- * checks, rate limits, the audit log — keeps working off `req.auth`.
+ * How a request proved who it is: a browser session (the login JWT), a
+ * personal access token, or an OAuth access token issued to an MCP connector
+ * (Claude). Everything downstream — scope checks, rate limits, the audit
+ * log — works off `req.auth`, so each kind is handled the same way there.
  */
-export type AuthInfo = { kind: 'session' } | { kind: 'pat'; tokenId: string; scopes: TokenScope[] }
+export type AuthInfo =
+    | { kind: 'session' }
+    | { kind: 'pat'; tokenId: string; scopes: TokenScope[] }
+    | { kind: 'oauth'; tokenId: string; clientId: string; scopes: TokenScope[] }
 
 export interface AuthRequest extends Request {
     userId?: string
     auth?: AuthInfo
+    /** Set once this request's write has been written to the audit log. */
+    auditId?: string
+}
+
+/** Whether `auth` carries `scope`. A browser session can do anything its user can. */
+export function hasScope(auth: AuthInfo | undefined, scope: TokenScope): boolean {
+    if (!auth) return false
+    if (auth.kind === 'session') return true
+    return auth.scopes.includes(scope)
+}
+
+/** Route guard: the caller's credential must carry `scope`. */
+export function requireScope(scope: TokenScope) {
+    return (req: AuthRequest, res: Response, next: NextFunction) => {
+        if (hasScope(req.auth, scope)) {
+            next()
+            return
+        }
+        res.status(403).json({ message: `This token doesn’t have the "${scope}" scope.` })
+    }
 }
 
 function tooMany(res: Response, limit: RateLimitResult, message: string) {
@@ -98,6 +122,11 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
     }
     if (isAccessToken(credential)) {
         await tokenAuth(req, res, next, credential)
+        return
+    }
+    if (isOAuthAccessToken(credential)) {
+        // OAuth tokens are issued for the MCP endpoint (their audience) only.
+        res.status(401).json({ message: 'OAuth access tokens only work on /mcp.' })
         return
     }
     try {
