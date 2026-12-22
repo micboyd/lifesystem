@@ -11,9 +11,13 @@ import {
     clearShopping,
     deleteShoppingGroup,
     setShoppingCount,
+    setShoppingPrep,
     tickShopping,
 } from '../../services/shopping'
 import { lineAmount, mergeLines, tickedKeys, trayOf } from '../../lib/shopping'
+import { listPlanEntries } from '../../services/mealPlan'
+import { addDays, todayKey } from '../../lib/calendar'
+import { mondayOf } from './NutritionPlanner'
 import { useToast } from '../../context/ToastContext'
 import type { Meal, ShoppingList } from '../../types'
 
@@ -26,15 +30,19 @@ export default function ShoppingTab({
     meals,
     list,
     onChange,
+    onOpenMeal,
 }: {
     meals: Meal[]
     list: ShoppingList
     onChange: (list: ShoppingList) => void
+    /** Open a meal in the Meals tab, its drawer showing. */
+    onOpenMeal?: (id: string, portions: number) => void
 }) {
     const toast = useToast()
     const [picking, setPicking] = useState(false)
     const [text, setText] = useState('')
     const [clearing, setClearing] = useState(false)
+    const [quick, setQuick] = useState<'confirm' | 'busy' | null>(null)
 
     const byId = useMemo(() => new Map(meals.map((m) => [m._id, m])), [meals])
     const making = list.groups.filter((g) => g.kind === 'meal' || g.kind === 'box')
@@ -50,6 +58,34 @@ export default function ShoppingTab({
         fn()
             .then(onChange)
             .catch(() => toast.show('Could not update the shopping list.', 'danger'))
+    }
+
+    /**
+     * Quick shopping list: the list's meals become this week's planner (Mon–Sun),
+     * one portion per planned slot — skipped ones and away notes left out.
+     * Typed-in things stay.
+     */
+    async function quickList() {
+        setQuick('busy')
+        try {
+            const from = mondayOf(todayKey())
+            const to = addDays(from, 6)
+            const counts = new Map<string, number>()
+            for (const e of await listPlanEntries(from, to)) {
+                if (!e.meal || e.away || e.status === 'skipped') continue
+                counts.set(e.meal, (counts.get(e.meal) ?? 0) + 1)
+            }
+            if (counts.size === 0) {
+                toast.show('Nothing’s planned this week yet.', 'info')
+                return
+            }
+            onChange(await setShoppingPrep(from, to, [...counts].map(([id, count]) => ({ id, count }))))
+            toast.show(`Shopping list made from this week’s ${plural(counts.size, 'meal')}.`, 'success')
+        } catch {
+            toast.show('Could not make the shopping list.', 'danger')
+        } finally {
+            setQuick(null)
+        }
     }
 
     const line = (l: (typeof lines)[number]) => {
@@ -91,6 +127,9 @@ export default function ShoppingTab({
                 actions={
                     <>
                         {list.groups.length > 0 && <BarButton onClick={() => setClearing(true)}>Start again</BarButton>}
+                        <BarButton disabled={quick === 'busy'} onClick={() => (making.length > 0 ? setQuick('confirm') : void quickList())}>
+                            Quick shopping list
+                        </BarButton>
                         <BarButton solid onClick={() => setPicking(true)}>
                             Add a meal
                         </BarButton>
@@ -113,17 +152,36 @@ export default function ShoppingTab({
                             {making.map((g) => {
                                 const meal = g.ref ? byId.get(g.ref) : undefined
                                 const tray = trayOf(g)
-                                return (
-                                    <li key={g.id} className="flex min-h-14 items-center gap-3 bg-[#f4f4f4] py-2 pl-3.5 pr-2">
+                                const open = meal && onOpenMeal ? () => onOpenMeal(meal._id, g.count) : undefined
+                                const label = (
+                                    <>
                                         {meal?.types[0] && <CategoryIcon type={meal.types[0]} size="sm" />}
                                         <span className="min-w-0 flex-1">
-                                            <span className="line-clamp-2 text-[15px] leading-snug text-neutral-900">{g.name}</span>
+                                            <span className={`line-clamp-2 text-[15px] leading-snug text-neutral-900 ${open ? 'underline-offset-4 group-hover:underline' : ''}`}>
+                                                {g.name}
+                                            </span>
                                             <span className="block truncate text-[12px] text-neutral-500">
                                                 {plural(g.count, 'portion')}
                                                 {tray ? ` · tray makes ${tray}` : ''}
                                                 {g.ingredients.length === 0 ? ' · no ingredients' : ''}
                                             </span>
                                         </span>
+                                    </>
+                                )
+                                return (
+                                    <li key={g.id} className="flex min-h-14 items-center gap-3 bg-[#f4f4f4] py-2 pl-3.5 pr-2">
+                                        {open ? (
+                                            <button
+                                                type="button"
+                                                onClick={open}
+                                                aria-label={`Open ${g.name} in Meals`}
+                                                className="group flex min-w-0 flex-1 items-center gap-3 text-left"
+                                            >
+                                                {label}
+                                            </button>
+                                        ) : (
+                                            <span className="flex min-w-0 flex-1 items-center gap-3">{label}</span>
+                                        )}
                                         <CountStepper
                                             name={g.name}
                                             value={g.count}
@@ -224,6 +282,15 @@ export default function ShoppingTab({
                     setPicking(false)
                     run(() => addToShopping('meal', meal._id, 1))
                 }}
+            />
+
+            <ConfirmModal
+                open={quick === 'confirm'}
+                title="Make it from this week?"
+                message="Swaps the meals on the list for everything on this week’s planner. Things you typed in stay."
+                confirmLabel="Make list"
+                onClose={() => setQuick(null)}
+                onConfirm={() => void quickList()}
             />
 
             <ConfirmModal

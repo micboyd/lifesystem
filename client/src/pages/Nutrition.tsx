@@ -57,13 +57,24 @@ export default function Nutrition() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    // A meal handed over from the Planner's drawer, opened once the Meals tab shows.
+    // A meal handed over from the Planner's drawer or the Shopping list, opened
+    // once the Meals tab shows. From the Shopping list, Meals offers a way back
+    // until you move tabs yourself.
     const [openMealId, setOpenMealId] = useState<string | null>(null)
+    const [openPortions, setOpenPortions] = useState<number | undefined>()
+    const [backTo, setBackTo] = useState<Tab | null>(null)
     const clearOpenMeal = useCallback(() => setOpenMealId(null), [])
-    const openMeal = useCallback((id: string) => {
+    /** `portions`: what the recipe's counter starts at (the Shopping list's count). */
+    const openMeal = useCallback((id: string, from: Tab | null = null, portions?: number) => {
         setOpenMealId(id)
+        setOpenPortions(portions)
+        setBackTo(from)
         setTab('Meals')
     }, [])
+    const goTo = (t: Tab) => {
+        setBackTo(null)
+        setTab(t)
+    }
 
     const [meals, setMeals] = useState<Meal[]>([])
     const [loading, setLoading] = useState(true)
@@ -78,7 +89,7 @@ export default function Nutrition() {
         <ModuleLayout
             asideLabel="Meals"
             sectionsLabel="Nutrition"
-            sections={TABS.map((t) => ({ label: t, icon: TAB_ICONS[t], active: t === tab, onClick: () => setTab(t) }))}
+            sections={TABS.map((t) => ({ label: t, icon: TAB_ICONS[t], active: t === tab, onClick: () => goTo(t) }))}
         >
             <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
                 {loading && tab !== 'Plans' ? (
@@ -86,11 +97,19 @@ export default function Nutrition() {
                         <Spinner />
                     </div>
                 ) : tab === 'Planner' ? (
-                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => setTab('Shopping list')} onOpenMeal={openMeal} />
+                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => goTo('Shopping list')} onOpenMeal={(id) => openMeal(id)} />
                 ) : tab === 'Meals' ? (
-                    <MealLibrary meals={meals} onChanged={reloadMeals} onShop={shopping.add} openMealId={openMealId} onOpened={clearOpenMeal} />
+                    <MealLibrary
+                        meals={meals}
+                        onChanged={reloadMeals}
+                        onShop={shopping.add}
+                        openMealId={openMealId}
+                        openPortions={openPortions}
+                        onOpened={clearOpenMeal}
+                        back={backTo === 'Shopping list' ? { label: 'Back to shopping list', onClick: () => goTo('Shopping list') } : undefined}
+                    />
                 ) : tab === 'Shopping list' ? (
-                    <ShoppingTab meals={meals} list={shopping.list} onChange={shopping.setList} />
+                    <ShoppingTab meals={meals} list={shopping.list} onChange={shopping.setList} onOpenMeal={(id, portions) => openMeal(id, 'Shopping list', portions)} />
                 ) : (
                     <PhasesTab openPhaseId={openPhaseId} onOpened={clearOpenPhase} />
                 )}

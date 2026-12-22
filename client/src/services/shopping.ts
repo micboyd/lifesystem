@@ -24,3 +24,10 @@ export const deleteShoppingGroup = (id: string) => list(api.delete(`/shopping/gr
 export const tickShopping = (name: string, done: boolean) => list(api.post('/shopping/tick', { name, done }))
 
 export const clearShopping = (onlyDone: boolean) => list(api.post('/shopping/clear', { onlyDone }))
+
+/**
+ * The list's meals become exactly `meals` (counted, for the days from–to);
+ * typed-in things stay. A meal that's new or needs more comes out of the basket.
+ */
+export const setShoppingPrep = (from: string, to: string, meals: { id: string; count: number }[]) =>
+    list(api.put('/shopping/prep', { from, to, extras: [], meals }))

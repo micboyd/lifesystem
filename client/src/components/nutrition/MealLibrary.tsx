@@ -11,7 +11,7 @@ import ConfirmModal from '../ConfirmModal'
 import JsonImportPanel from '../JsonImportPanel'
 import { StatStrip, NoteBlock } from '../session/SessionUI'
 import { FIELD_LABEL } from '../fieldStyles'
-import { BarButton, PageHero } from '../Blok'
+import { BackLink, BarButton, PageHero } from '../Blok'
 import { BoxParts, CATEGORY, MacroBar, MacroLegend, caloriesFromMacros } from './mealUi'
 import { fmt, kcal } from './format'
 import { type ShopKind } from './ShoppingList'
@@ -47,7 +47,7 @@ const mealKind = (meal: Meal) =>
 
 /** Drawer state: viewing a meal, adding a new one, or editing an existing one. */
 type Drawered =
-    | { mode: 'view'; meal: Meal }
+    | { mode: 'view'; meal: Meal; portions?: number }
     | { mode: 'create'; type: MealType | null }
     | { mode: 'edit'; meal: Meal }
     | null
@@ -62,19 +62,25 @@ export default function MealLibrary({
     onChanged,
     onShop,
     openMealId,
+    openPortions,
     onOpened,
+    back,
 }: {
     meals: Meal[]
     onChanged: () => Promise<void>
     onShop: (kind: ShopKind, id: string, name: string, batchOf?: number | null) => void
     /** A meal to open on arrival — set when coming from the Planner. */
     openMealId?: string | null
+    /** The handed-over meal's recipe opens at this many portions (the Shopping list's count). */
+    openPortions?: number
     onOpened?: () => void
+    /** Where you came from (the Shopping list), shown as "← Back to …" on the page and in the drawer. */
+    back?: { label: string; onClick: () => void }
 }) {
     // The tab mounts afresh when the Planner hands a meal over, so open it straight away.
     const [drawer, setDrawer] = useState<Drawered>(() => {
         const meal = openMealId ? meals.find((m) => m._id === openMealId) : undefined
-        return meal ? { mode: 'view', meal } : null
+        return meal ? { mode: 'view', meal, portions: openPortions } : null
     })
     useEffect(() => {
         if (openMealId) onOpened?.()
@@ -160,6 +166,11 @@ export default function MealLibrary({
 
     return (
         <>
+            {back && (
+                <BackLink onClick={back.onClick} className="mb-4">
+                    {back.label}
+                </BackLink>
+            )}
             <PageHero
                 eyebrow={`${meals.length} ${meals.length === 1 ? 'meal' : 'meals'}${trays ? ` · ${trays} batch ${trays === 1 ? 'tray' : 'trays'}` : ''}`}
                 title="Meals"
@@ -206,6 +217,7 @@ export default function MealLibrary({
 
             <MealViewDrawer
                 meal={drawer?.mode === 'view' ? drawer.meal : null}
+                portions={drawer?.mode === 'view' ? drawer.portions : undefined}
                 onClose={() => setDrawer(null)}
                 onEdit={(meal) => setDrawer({ mode: 'edit', meal })}
                 onDuplicate={async (meal) => {
@@ -214,6 +226,7 @@ export default function MealLibrary({
                 }}
                 onDelete={setDeleting}
                 onShop={(meal) => onShop('meal', meal._id, meal.name, meal.batchOf)}
+                back={back}
             />
 
 
@@ -281,6 +294,8 @@ function MealViewDrawer({
     onDuplicate,
     onDelete,
     onShop,
+    back,
+    portions,
 }: {
     meal: Meal | null
     onClose: () => void
@@ -288,6 +303,8 @@ function MealViewDrawer({
     onDuplicate: (meal: Meal) => Promise<void>
     onDelete: (meal: Meal) => void
     onShop: (meal: Meal) => void
+    back?: { label: string; onClick: () => void }
+    portions?: number
 }) {
     // Retain the last meal while the drawer animates closed.
     const [view, setView] = useState<Meal | null>(meal)
@@ -322,7 +339,12 @@ function MealViewDrawer({
                 )
             }
         >
-            {m && <MealDetail meal={m} />}
+            {back && (
+                <BackLink onClick={back.onClick} className="mb-5">
+                    {back.label}
+                </BackLink>
+            )}
+            {m && <MealDetail meal={m} startPortions={portions} />}
         </Drawer>
     )
 }
@@ -333,12 +355,20 @@ function MealViewDrawer({
  * ingredients make (one serving, or a tray's boxes) and scales every amount.
  * "Start cooking" opens the recipe full screen, at the portions set here.
  */
-export function MealDetail({ meal }: { meal: Pick<Meal, 'name' | 'types' | 'macros' | 'ingredients' | 'batchOf' | 'box' | 'method' | 'notes'> }) {
+export function MealDetail({
+    meal,
+    startPortions,
+}: {
+    meal: Pick<Meal, 'name' | 'types' | 'macros' | 'ingredients' | 'batchOf' | 'box' | 'method' | 'notes'>
+    /** Where the counter starts, if not at the batch size — opened from the Shopping list, its count. */
+    startPortions?: number
+}) {
     const tray = isTray(meal) ? meal.batchOf! : null
     const base = basePortions(meal)
-    const [portions, setPortions] = useState(base)
+    const start = startPortions ?? base
+    const [portions, setPortions] = useState(start)
     // A different meal in the same drawer starts again from its own batch size.
-    useEffect(() => setPortions(base), [base, meal])
+    useEffect(() => setPortions(start), [start, meal])
     const [cooking, setCooking] = useState(false)
     const ingredients = scaleIngredients(meal.ingredients ?? [], base, portions)
     const method = meal.method ?? []

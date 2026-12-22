@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useInvalidate } from '../../context/DataSyncContext'
@@ -126,6 +126,33 @@ function longDate(key: string): string {
 }
 
 const n = (x: number) => Math.round(x).toLocaleString('en-GB')
+
+/** A grey pulsing block standing in for a figure that's still loading. */
+function Skel({ className = '', style }: { className?: string; style?: CSSProperties }) {
+    return (
+        <span
+            aria-hidden="true"
+            style={style}
+            className={`block animate-pulse bg-[#e9e9e9] ${className}`}
+        />
+    )
+}
+
+/** Tile placeholders for a count section (Tomorrow, This week) while it loads. */
+function TilesSkeleton({ title, tiles, grid }: { title: string; tiles: number; grid: string }) {
+    return (
+        <section aria-busy="true" aria-label={`${title}, loading`} className="mt-2 sm:mt-6">
+            <h2 className="mb-3.5 text-[24px] font-normal leading-[1.1] tracking-[-0.025em] sm:text-[30px]">
+                {title}
+            </h2>
+            <div className={`grid gap-1.5 ${grid}`}>
+                {Array.from({ length: tiles }, (_, i) => (
+                    <Skel key={i} className="h-[76px] bg-[#f4f4f4] sm:h-[88px]" />
+                ))}
+            </div>
+        </section>
+    )
+}
 const money = (x: number) =>
     `£${x.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -207,7 +234,11 @@ function useWeekAhead(today: string) {
                 events: new Set(events.map((e) => `${e._id}|${e.startDate}`)).size,
                 walks: walks.length,
                 // One meal per slot per day, however many foods are in it.
-                meals: new Set(meals.filter((m) => !m.away && m.slot !== 'snack').map((m) => `${m.date}|${m.slot}`)).size,
+                meals: new Set(
+                    meals
+                        .filter((m) => !m.away && m.slot !== 'snack')
+                        .map((m) => `${m.date}|${m.slot}`)
+                ).size,
             })
         })
         return () => {
@@ -232,7 +263,11 @@ function useForecast() {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key])
-    return { hasLocation: !!location, forecast: result?.key === key ? result.forecast : null }
+    return {
+        hasLocation: !!location,
+        loading: !!key && result?.key !== key,
+        forecast: result?.key === key ? result.forecast : null,
+    }
 }
 
 function useCountdowns(today: string) {
@@ -242,11 +277,12 @@ function useCountdowns(today: string) {
             .then(setItems)
             .catch(() => setItems([]))
     }, [])
-    return (items ?? [])
+    const list = (items ?? [])
         .map((i) => ({ label: i.label, days: daysUntil(i.targetDate, today) }))
         .filter((i) => i.days >= 0)
         .sort((a, b) => a.days - b.days)
         .slice(0, 3)
+    return { loading: items === null, list }
 }
 
 // ─── The page ────────────────────────────────────────────────────────────────
@@ -313,7 +349,14 @@ export default function Today() {
                         {firstName ? `, ${firstName}` : ''}.
                     </h1>
                 </div>
-                {day && day.total > 0 && <Progress day={day} />}
+                {!day ? (
+                    <div aria-hidden="true" className="w-full sm:w-[360px]">
+                        <Skel className="mb-2 hidden h-[15px] w-40 sm:block" />
+                        <Skel className="h-2.5 w-full" />
+                    </div>
+                ) : (
+                    day.total > 0 && <Progress day={day} />
+                )}
             </div>
 
             <div className="mt-5 grid grid-cols-1 items-start gap-6 sm:mt-9 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -332,20 +375,32 @@ export default function Today() {
                         figures={[
                             {
                                 label: 'Protein',
-                                value: n(nutrition.eaten.protein),
+                                value: nutrition.loading ? (
+                                    <Skel className="h-[24px] w-16 sm:h-[32px]" />
+                                ) : (
+                                    n(nutrition.eaten.protein)
+                                ),
                                 unit: goals?.protein ? `of ${n(goals.protein)} g` : 'g',
                                 pct: goals?.protein
                                     ? (nutrition.eaten.protein / goals.protein) * 100
-                                    : undefined,
+                                    : nutrition.loading
+                                      ? 0
+                                      : undefined,
                                 color: '#8a6440',
                             },
                             {
                                 label: 'Calories',
-                                value: n(nutrition.eaten.calories),
+                                value: nutrition.loading ? (
+                                    <Skel className="h-[24px] w-20 sm:h-[32px]" />
+                                ) : (
+                                    n(nutrition.eaten.calories)
+                                ),
                                 unit: goals?.calories ? `of ${n(goals.calories)}` : 'kcal',
                                 pct: goals?.calories
                                     ? (nutrition.eaten.calories / goals.calories) * 100
-                                    : undefined,
+                                    : nutrition.loading
+                                      ? 0
+                                      : undefined,
                                 color:
                                     goals?.calories && nutrition.eaten.calories > goals.calories
                                         ? '#8e3b46'
@@ -353,7 +408,14 @@ export default function Today() {
                             },
                             {
                                 label: 'Steps',
-                                value: todaySteps !== null ? n(todaySteps) : '—',
+                                value:
+                                    steps.days === null ? (
+                                        <Skel className="h-[24px] w-20 sm:h-[32px]" />
+                                    ) : todaySteps !== null ? (
+                                        n(todaySteps)
+                                    ) : (
+                                        '—'
+                                    ),
                                 unit: `of ${n(stepGoal)}`,
                                 pct: todaySteps !== null ? (todaySteps / stepGoal) * 100 : 0,
                                 color: '#4f7a63',
@@ -443,18 +505,28 @@ export default function Today() {
                     </section>
 
                     {/* Phones: safe to spend as one line; the full context panel sits beside on desktop. */}
-                    {!budget.loading && budget.summary.hasBudgets && (
-                        <Link
-                            to="/finances"
+                    {budget.loading && !budget.summary.hasBudgets ? (
+                        <div
+                            aria-hidden="true"
                             className="flex items-baseline justify-between gap-4 lg:hidden"
                         >
-                            <span className="text-[13px] text-neutral-600">
-                                Safe to spend today
-                            </span>
-                            <span className="text-[26px] tracking-[-0.03em]">
-                                {money(budget.summary.today.safe)}
-                            </span>
-                        </Link>
+                            <Skel className="h-[13px] w-32" />
+                            <Skel className="h-[26px] w-24" />
+                        </div>
+                    ) : (
+                        budget.summary.hasBudgets && (
+                            <Link
+                                to="/finances"
+                                className="flex items-baseline justify-between gap-4 lg:hidden"
+                            >
+                                <span className="text-[13px] text-neutral-600">
+                                    Safe to spend today
+                                </span>
+                                <span className="text-[26px] tracking-[-0.03em]">
+                                    {money(budget.summary.today.safe)}
+                                </span>
+                            </Link>
+                        )
                     )}
 
                     <BedtimeWidget b={bed} nowMin={nowMin} className="lg:hidden" />
@@ -474,6 +546,7 @@ export default function Today() {
                     stepGoal={stepGoal}
                     budget={budget}
                     weightLogs={nutrition.weightLogs}
+                    weightLoading={nutrition.loading}
                     bed={bed}
                     nowMin={nowMin}
                 />
@@ -1042,7 +1115,7 @@ function StepItem({ step, onTick }: { step: DayStep; onTick: (id: string) => voi
 
 /** Tomorrow at a glance: one tile per area with just a count — "Fitness, 3 sessions". */
 function Tomorrow({ day, date, events }: { day: YourDay | null; date: string; events: number }) {
-    if (!day) return null
+    if (!day) return <TilesSkeleton title="Tomorrow" tiles={4} grid="grid-cols-2 sm:grid-cols-4" />
     const live = day.steps.filter((s) => s.state !== 'handled')
     const count = (kind: StepKind) => live.filter((s) => s.kind === kind).length
     // Meals are one step per food; count the meals (breakfast, lunch…) instead.
@@ -1100,7 +1173,8 @@ function Tomorrow({ day, date, events }: { day: YourDay | null; date: string; ev
 
 /** The week to come (the seven days after today) in a few plain counts, styled like Tomorrow. */
 function ThisWeek({ today, counts }: { today: string; counts: ReturnType<typeof useWeekAhead> }) {
-    if (!counts) return null
+    if (!counts)
+        return <TilesSkeleton title="This week" tiles={4} grid="grid-cols-2 sm:grid-cols-4" />
     const from = addDays(today, 1)
     const to = addDays(today, 7)
     const tiles = [
@@ -1161,6 +1235,7 @@ function Context({
     stepGoal,
     budget,
     weightLogs,
+    weightLoading,
     bed,
     nowMin,
 }: {
@@ -1169,10 +1244,11 @@ function Context({
     stepGoal: number
     budget: ReturnType<typeof useBudgetToday>
     weightLogs: { date: string; weight: number }[]
+    weightLoading: boolean
     bed: Bedtime | null
     nowMin: number
 }) {
-    const { hasLocation, forecast } = useForecast()
+    const { hasLocation, loading: weatherLoading, forecast } = useForecast()
     const countdowns = useCountdowns(today)
     const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
     const values = week.map((d) => steps?.find((x) => x.date === d)?.steps ?? 0)
@@ -1201,6 +1277,13 @@ function Context({
     return (
         <div className="hidden flex-col gap-6 lg:flex">
             <aside aria-label="Details" className="flex flex-col gap-9 bg-[#f4f4f4] p-7">
+                {budget.loading && !month.hasBudgets && (
+                    <div aria-hidden="true">
+                        <Skel className="h-[13px] w-32 bg-white/70" />
+                        <Skel className="mt-2 h-[44px] w-48 bg-white/70" />
+                        <Skel className="mt-2.5 h-[13px] w-56 bg-white/70" />
+                    </div>
+                )}
                 {month.hasBudgets && (
                     <Link to="/finances" className="block">
                         <p className="text-[13px] text-neutral-600">Safe to spend today</p>
@@ -1227,20 +1310,34 @@ function Context({
                     <Link to="/weather" className="block">
                         <p className="text-[13px] text-neutral-600">Weather</p>
                         <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
-                            {forecast ? `${Math.round(forecast.current.temperature)}°` : '—'}
+                            {weatherLoading ? (
+                                <Skel className="h-[32px] w-14 bg-white/70" />
+                            ) : forecast ? (
+                                `${Math.round(forecast.current.temperature)}°`
+                            ) : (
+                                '—'
+                            )}
                         </p>
                         <p className="mt-2 text-[13px] text-neutral-600">
-                            {hasLocation ? (condition ?? 'Loading…') : 'Set a location'}
+                            {!hasLocation
+                                ? 'Set a location'
+                                : weatherLoading
+                                  ? 'Loading…'
+                                  : (condition ?? 'Unavailable')}
                         </p>
                     </Link>
                     <Link to="/fitness?tab=body" className="block">
                         <p className="text-[13px] text-neutral-600">Weight, 7-day</p>
-                        <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
-                            {w7 !== null ? w7.toFixed(1) : '—'}
-                            <span className="ml-1 text-[13px] tracking-normal text-neutral-600">
-                                kg
-                            </span>
-                        </p>
+                        {weightLoading ? (
+                            <Skel className="mt-2 h-[32px] w-20 bg-white/70" />
+                        ) : (
+                            <p className="mt-2 text-[32px] leading-none tracking-[-0.03em]">
+                                {w7 !== null ? w7.toFixed(1) : '—'}
+                                <span className="ml-1 text-[13px] tracking-normal text-neutral-600">
+                                    kg
+                                </span>
+                            </p>
+                        )}
                         {w7 !== null && wPrev !== null && (
                             <p className="mt-2 text-[13px] text-neutral-600">
                                 {w7 - wPrev <= 0 ? '−' : '+'}
@@ -1257,12 +1354,26 @@ function Context({
                     week={week}
                     labels={dayLetters}
                     values={values}
+                    loading={steps === null}
                     max={max}
                     goal={stepGoal}
                     unit="steps"
                     color={(v, i) => (i === 6 ? '#2f5a44' : v >= stepGoal ? '#5e8a72' : '#a9c1b3')}
                 />
 
+                {burned.values === null && (
+                    <WeekBars
+                        to="/nutrition"
+                        title="Calories burned"
+                        week={burned.week}
+                        labels={dayLetters}
+                        values={burned.week.map(() => null)}
+                        loading
+                        max={1}
+                        unit="kcal"
+                        color={() => ''}
+                    />
+                )}
                 {burned.values?.some((v) => v !== null) && (
                     <WeekBars
                         to="/nutrition"
@@ -1278,9 +1389,19 @@ function Context({
                     />
                 )}
 
-                {countdowns.length > 0 && (
+                {countdowns.loading && (
+                    <div aria-hidden="true" className="grid grid-cols-3 gap-6">
+                        {[0, 1, 2].map((i) => (
+                            <div key={i}>
+                                <Skel className="h-[28px] w-10 bg-white/70" />
+                                <Skel className="mt-2 h-[12px] w-full bg-white/70" />
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {countdowns.list.length > 0 && (
                     <Link to="/days-until" className="grid grid-cols-3 gap-6">
-                        {countdowns.map((c) => (
+                        {countdowns.list.map((c) => (
                             <div key={c.label}>
                                 <p className="text-[28px] leading-none tracking-[-0.03em]">
                                     {c.days}
@@ -1317,6 +1438,7 @@ function WeekBars({
     unit,
     note,
     color,
+    loading = false,
 }: {
     to: string
     title: string
@@ -1324,6 +1446,8 @@ function WeekBars({
     week: string[]
     labels: string[]
     values: (number | null)[]
+    /** Still fetching: pulsing placeholder bars, no tooltips. */
+    loading?: boolean
     max: number
     /** A dashed line across at the target, when there is one. */
     goal?: number
@@ -1344,6 +1468,42 @@ function WeekBars({
         document.addEventListener('pointerdown', close)
         return () => document.removeEventListener('pointerdown', close)
     }, [active])
+
+    if (loading) {
+        return (
+            <Link to={to} className="block" aria-busy="true" aria-label={`${title}, loading`}>
+                <p className="flex justify-between text-[13px] text-neutral-600">
+                    <span>{title}</span>
+                    {aside && <span>{aside}</span>}
+                </p>
+                <div
+                    aria-hidden="true"
+                    className="mt-4 grid h-[110px] grid-cols-7 items-end gap-1.5"
+                >
+                    {week.map((d, i) => (
+                        <Skel
+                            key={d}
+                            className="bg-white/70"
+                            style={{ height: `${[45, 60, 35, 70, 50, 65, 40][i]}%` }}
+                        />
+                    ))}
+                </div>
+                <div
+                    aria-hidden="true"
+                    className="mt-2 grid grid-cols-7 gap-1.5 text-center text-[11px] text-neutral-600"
+                >
+                    {labels.map((d, i) => (
+                        <span
+                            key={week[i]}
+                            className={i === 6 ? 'font-medium text-neutral-900' : ''}
+                        >
+                            {d}
+                        </span>
+                    ))}
+                </div>
+            </Link>
+        )
+    }
 
     return (
         <Link to={to} className="block">
