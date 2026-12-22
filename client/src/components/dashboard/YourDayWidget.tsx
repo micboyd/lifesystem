@@ -139,7 +139,7 @@ export default function YourDayWidget({
     glance,
 }: {
     date: string
-    /** More figures for the summary strip, after protein and calories (Home adds steps). */
+    /** More figures for the summary strip, after the meals count (Home adds steps). */
     glance?: ReactNode
     /** Cards to sit beside the plan on wide screens (Home passes steps and weather). */
     aside?: ReactNode
@@ -240,7 +240,7 @@ export default function YourDayWidget({
                         to="/perfect-day"
                     />
                 )}
-                <Targets day={day} nutrition={nutrition} />
+                <Targets nutrition={nutrition} />
                 {glance}
             </div>
 
@@ -292,43 +292,35 @@ function Title() {
     )
 }
 
-/** Protein to reach and calories to stay within, each a figure and a hairline bar. */
-function Targets({ day, nutrition }: { day: YourDay; nutrition: NutritionToday }) {
-    const goals = nutrition.goals
-    const meters = [
-        { kind: 'protein' as const, label: 'Protein', icon: 'fa-solid fa-drumstick-bite', value: nutrition.eaten.protein, goal: goals?.protein, unit: ' g' },
-        { kind: 'calories' as const, label: 'Calories', icon: 'fa-solid fa-bowl-food', value: nutrition.eaten.calories, goal: goals?.calories, unit: '' },
-    ].flatMap((m) => {
-        const step = day.steps.find((s) => s.kind === m.kind)
-        return step && m.goal ? [{ ...m, goal: m.goal, state: step.state }] : []
-    })
+/** The day's meals as a count — how many are planned and how many eaten, no macros. */
+function Targets({ nutrition }: { nutrition: NutritionToday }) {
+    const meals = nutrition.entries.filter((e) => !e.away)
+    const total = meals.length
+    const eaten = meals.filter((e) => e.status === 'eaten').length
+    const left = meals.filter((e) => e.status === 'planned').length
+    const word = (k: number) => (k === 1 ? 'meal' : 'meals')
+    const note =
+        total === 0
+            ? 'Nothing planned'
+            : eaten === 0
+              ? `${total} ${word(total)} planned`
+              : left === 0
+                ? 'All done'
+                : `${left} ${word(left)} to go`
     return (
-        <>
-            {meters.map((m) => (
-                <GlanceMetric
-                    key={m.kind}
-                    label={m.label}
-                    value={Math.round(m.value).toLocaleString('en-GB')}
-                    goal={`${Math.round(m.goal).toLocaleString('en-GB')}${m.unit}`}
-                    share={m.value / m.goal}
-                    bar={m.state === 'over' ? 'bg-danger' : 'bg-orange-500'}
-                    icon={m.icon}
-                    iconTone="text-orange-600"
-                    note={targetNote(m.kind, m.value, m.goal, m.unit)}
-                    noteTone={m.state === 'over' ? 'text-danger' : m.state === 'done' ? 'text-success' : 'text-neutral-600'}
-                    to="/nutrition"
-                />
-            ))}
-        </>
+        <GlanceMetric
+            label="Meals"
+            value={String(eaten)}
+            goal={String(total)}
+            share={total ? eaten / total : 0}
+            bar="bg-orange-500"
+            icon="fa-solid fa-bowl-food"
+            iconTone="text-orange-600"
+            note={note}
+            noteTone={total > 0 && left === 0 ? 'text-success' : 'text-neutral-600'}
+            to="/nutrition"
+        />
     )
-}
-
-/** Protein says how much is still to get; calories how much is left, or how far over. */
-function targetNote(kind: 'protein' | 'calories', value: number, goal: number, unit: string): string {
-    const n = (x: number) => Math.round(x).toLocaleString('en-GB')
-    const gap = goal - value
-    if (kind === 'protein') return gap <= goal * 0.05 ? 'Target hit' : `${n(gap)}${unit} to go`
-    return gap < 0 ? `${n(-gap)} over` : `${n(gap)} left`
 }
 
 // ── Next up ──────────────────────────────────────────────────────────────────
