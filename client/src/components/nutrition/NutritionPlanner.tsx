@@ -188,11 +188,14 @@ export default function NutritionPlanner({
     settingsGoals,
     onMealsChanged,
     onShopping,
+    onOpenMeal,
 }: {
     /** A meal was saved to the library from here — reload it. */
     onMealsChanged?: () => void
     /** Open the Shopping list tab. */
     onShopping?: () => void
+    /** Open a library meal in the Meals tab (ingredients, recipe…). */
+    onOpenMeal?: (id: string) => void
     meals: Meal[]
     settingsGoals?: MacroGoals
 }) {
@@ -997,6 +1000,13 @@ export default function NutritionPlanner({
                     copyEntry(e)
                 }}
                 onClose={() => setDetail(null)}
+                onOpenMeal={
+                    onOpenMeal &&
+                    ((id) => {
+                        setDetail(null)
+                        onOpenMeal(id)
+                    })
+                }
                 onToggle={handleToggle}
                 onSkip={handleSkip}
                 onRemove={(id) => {
@@ -2039,10 +2049,13 @@ function PlannedMealDrawer({
     meal,
     onCopy,
     onClose,
+    onOpenMeal,
     onToggle,
     onSkip,
     onRemove,
 }: {
+    /** Open its library meal in the Meals tab. */
+    onOpenMeal?: (mealId: string) => void
     /** Copy it, to paste into another slot or day. */
     onCopy: (entry: MealPlanEntry) => void
     entry: MealPlanEntry | null
@@ -2192,6 +2205,16 @@ function PlannedMealDrawer({
                         <NoteBlock icon="fa-regular fa-note-sticky" title="Notes">
                             {viewMeal.notes}
                         </NoteBlock>
+                    )}
+                    {viewMeal && onOpenMeal && (
+                        <Button
+                            variant="ghost"
+                            icon="fa-solid fa-book-open"
+                            onClick={() => onOpenMeal(viewMeal._id)}
+                            className="self-start"
+                        >
+                            Open in Meals
+                        </Button>
                     )}
                     {e.meal && !viewMeal && (
                         <p className="text-xs text-neutral-500">

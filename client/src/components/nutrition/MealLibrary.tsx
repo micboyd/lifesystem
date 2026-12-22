@@ -61,12 +61,24 @@ export default function MealLibrary({
     meals,
     onChanged,
     onShop,
+    openMealId,
+    onOpened,
 }: {
     meals: Meal[]
     onChanged: () => Promise<void>
     onShop: (kind: ShopKind, id: string, name: string, batchOf?: number | null) => void
+    /** A meal to open on arrival — set when coming from the Planner. */
+    openMealId?: string | null
+    onOpened?: () => void
 }) {
-    const [drawer, setDrawer] = useState<Drawered>(null)
+    // The tab mounts afresh when the Planner hands a meal over, so open it straight away.
+    const [drawer, setDrawer] = useState<Drawered>(() => {
+        const meal = openMealId ? meals.find((m) => m._id === openMealId) : undefined
+        return meal ? { mode: 'view', meal } : null
+    })
+    useEffect(() => {
+        if (openMealId) onOpened?.()
+    }, [openMealId, onOpened])
     const [importing, setImporting] = useState(false)
     const [deleting, setDeleting] = useState<Meal | null>(null)
 

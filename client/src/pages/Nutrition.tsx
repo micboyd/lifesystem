@@ -57,6 +57,14 @@ export default function Nutrition() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
+    // A meal handed over from the Planner's drawer, opened once the Meals tab shows.
+    const [openMealId, setOpenMealId] = useState<string | null>(null)
+    const clearOpenMeal = useCallback(() => setOpenMealId(null), [])
+    const openMeal = useCallback((id: string) => {
+        setOpenMealId(id)
+        setTab('Meals')
+    }, [])
+
     const [meals, setMeals] = useState<Meal[]>([])
     const [loading, setLoading] = useState(true)
     const reloadMeals = useCallback(() => listMeals().then(setMeals), [])
@@ -78,9 +86,9 @@ export default function Nutrition() {
                         <Spinner />
                     </div>
                 ) : tab === 'Planner' ? (
-                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => setTab('Shopping list')} />
+                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => setTab('Shopping list')} onOpenMeal={openMeal} />
                 ) : tab === 'Meals' ? (
-                    <MealLibrary meals={meals} onChanged={reloadMeals} onShop={shopping.add} />
+                    <MealLibrary meals={meals} onChanged={reloadMeals} onShop={shopping.add} openMealId={openMealId} onOpened={clearOpenMeal} />
                 ) : tab === 'Shopping list' ? (
                     <ShoppingTab meals={meals} list={shopping.list} onChange={shopping.setList} />
                 ) : (
