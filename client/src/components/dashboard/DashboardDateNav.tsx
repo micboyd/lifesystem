@@ -1,4 +1,5 @@
 import DatePicker, { type DatePickerValue } from '../DatePicker'
+import { ArrowButton, BarButton } from '../Blok'
 import { addDays, todayKey } from '../../lib/calendar'
 import { useMediaQuery } from '../planner/WeekPlannerUI'
 
@@ -22,44 +23,24 @@ export default function DashboardDateNav({ date, onChange }: Props) {
         // One tidy full-width row on phones: left-packing these wrapped "Today"
         // onto a line of its own, which read as a mistake.
         <div className="flex w-full items-center gap-2 lg:w-auto">
-            <button
-                type="button"
-                onClick={() => onChange(addDays(date, -1))}
-                aria-label="Previous day"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-neutral-300 text-neutral-900 transition-colors hover:border-neutral-900 lg:h-10 lg:w-10"
-            >
-                <i className="fa-solid fa-chevron-left text-xs" aria-hidden="true" />
-            </button>
+            <ArrowButton dir="prev" label="Previous day" onClick={() => onChange(addDays(date, -1))} />
 
-            <div className="min-w-0 flex-1 lg:w-auto lg:flex-none">
-                <DatePicker
-                    value={date}
-                    clearable={false}
-                    compact={narrow}
-                    displayLabel={narrow ? shortLabel(date) : undefined}
-                    onChange={(v: DatePickerValue) => {
-                        if (typeof v === 'string' && v) onChange(v)
-                    }}
-                />
-            </div>
+            <DatePicker
+                value={date}
+                clearable={false}
+                look="button"
+                displayLabel={narrow ? shortLabel(date) : undefined}
+                className="min-w-0 flex-1 lg:flex-none"
+                onChange={(v: DatePickerValue) => {
+                    if (typeof v === 'string' && v) onChange(v)
+                }}
+            />
 
-            <button
-                type="button"
-                onClick={() => onChange(addDays(date, 1))}
-                aria-label="Next day"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-neutral-300 text-neutral-900 transition-colors hover:border-neutral-900 lg:h-10 lg:w-10"
-            >
-                <i className="fa-solid fa-chevron-right text-xs" aria-hidden="true" />
-            </button>
+            <ArrowButton dir="next" label="Next day" onClick={() => onChange(addDays(date, 1))} />
 
-            <button
-                type="button"
-                onClick={() => onChange(todayKey())}
-                disabled={isToday}
-                className="h-11 shrink-0 whitespace-nowrap border border-neutral-300 px-3.5 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-900 transition-colors hover:border-neutral-900 disabled:opacity-40 lg:h-10"
-            >
+            <BarButton line onClick={() => onChange(todayKey())} disabled={isToday} className="shrink-0">
                 Today
-            </button>
+            </BarButton>
         </div>
     )
 }

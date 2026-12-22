@@ -244,6 +244,7 @@ export default function FitnessCoach({
                       weighIns: libraries?.weighIns,
                       lowestWeight: user?.settings?.bodyGoals?.lowestWeight,
                       trainingAge: user?.settings?.timelineQuiz?.trainingAge,
+                      wakeTime: user?.settings?.wakeTime,
                   })
                 : null,
         [history.days, snap.stored, today, user?.settings, libraries?.weighIns]
@@ -1197,7 +1198,7 @@ function GuideRow({ day: d }: { day: GuideDay }) {
                 {d.bedtime && (
                     <span>
                         <i className="fa-solid fa-moon mr-1.5 text-[11px] text-neutral-500" aria-hidden="true" />
-                        Asleep by {d.bedtime}
+                        In bed by {d.bedtime}
                     </span>
                 )}
                 <span>

@@ -1,8 +1,10 @@
 /**
- * Tonight's bedtime, worked back from the time you get up:
- *   in bed = up − sleep you need − time awake in the night − time to fall asleep.
- * Sleep need and time awake come from the watch; the wake time from settings,
- * else the usual time the watch saw you wake. Pure — the clock is passed in.
+ * Tonight's bedtime, kept simple on purpose, and the one rule every page uses
+ * (Today's widget and the Coach):
+ *   asleep by = up − the sleep you need, rounded down to a quarter hour;
+ *   in bed by = 30 minutes before that.
+ * Sleep need comes from the watch; the wake time from settings, else the usual
+ * time the watch saw you wake. Pure — the clock is passed in.
  */
 import type { WatchDay } from './garminTrends'
 import { addDaysIso } from './garminTrends'
@@ -20,8 +22,6 @@ export interface Bedtime {
     wakeFrom: 'settings' | 'watch' | 'default'
     needMin: number
     needFrom: 'watch' | 'default'
-    /** Average time awake in the night, minutes (0 with no watch data). */
-    awakeMin: number
     fallAsleepMin: number
     /** When the watch says you fell asleep last night, if it knows. */
     lastNight: number | null
@@ -69,10 +69,7 @@ export function bedtime(
     const usualWake = mean(nums('wakeTime'))
     const wake = setWake ?? (usualWake !== null ? Math.round(usualWake) : 7 * 60)
 
-    // Waking in the night is part of the time in bed; a bad night or two shouldn't swing it far.
-    const awakeMin = Math.min(60, Math.round(mean(nums('awakeMin')) ?? 0))
-
-    const asleepBy = wrap(roundDown5(wake - needMin - awakeMin))
+    const asleepBy = wrap(roundDown15(wake - needMin))
     const inBed = wrap(asleepBy - fallAsleepMin)
 
     const lastNight = recent.find((d) => d.date === today)?.bedtime ?? null
@@ -89,14 +86,13 @@ export function bedtime(
         wakeFrom: setWake !== null ? 'settings' : usualWake !== null ? 'watch' : 'default',
         needMin,
         needFrom: latestNeed !== undefined ? 'watch' : 'default',
-        awakeMin,
         fallAsleepMin,
         lastNight: typeof lastNight === 'number' ? wrap(lastNight) : null,
         minutesToBed,
     }
 }
 
-/** Round down to five minutes, so bedtime errs early: 22:07 → 22:05. */
-function roundDown5(m: number) {
-    return Math.floor(m / 5) * 5
+/** Round down to a quarter hour, so bedtime is an easy number and errs early: 23:10 → 23:00. */
+function roundDown15(m: number) {
+    return Math.floor(m / 15) * 15
 }

@@ -13,6 +13,7 @@
  */
 import type { TrendPoint } from './garminTrends'
 import { addDaysIso, weekStart, type WatchDay } from './garminTrends'
+import { bedtime, type Bedtime } from './bedtime'
 
 // ─── Snapshot shape (as the server's worker writes it) ────────────────────────
 
@@ -226,8 +227,8 @@ export interface CoachReport {
     today: TodayPlan | null
     /** Today's to-do list: advice only. */
     tasks: DailyTask[]
-    /** Bedtimes as minutes past midnight (after midnight counts on, e.g. 00:30 = 1470): usual, and the goal. */
-    sleepPlan: { usual: number; goal: number } | null
+    /** Tonight's bedtime, the same one Today's widget shows (lib/bedtime). */
+    sleepPlan: Bedtime | null
     /** Steps a day to aim for. */
     stepGoal: number
     areas: Area[]
@@ -334,7 +335,6 @@ export function raceTime(s: number): string {
 }
 
 const whole = (v: number) => Math.round(v).toLocaleString('en-GB')
-const roundTo = (v: number, step: number) => Math.round(v / step) * step
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const shortDate = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`
@@ -431,6 +431,8 @@ interface Ctx {
     lowest: number | null
     /** Lean mass a month they can add while holding weight, by training age. */
     musclePerMonth: number
+    /** Tonight's bedtime: the one simple rule Today's widget uses too. */
+    bed: Bedtime
 }
 
 /** Realistic muscle gain a month while eating about maintenance, by how long you've lifted. */
@@ -650,18 +652,19 @@ function sleepArea(c: Ctx): Area {
     const deepPct = total ? (100 * staged.reduce((a, d) => a + d.deepMin!, 0)) / total : null
     const remPct = total ? (100 * staged.reduce((a, d) => a + d.remMin!, 0)) / total : null
     const short = need - asleep
-    const bedFor = (t: number) => clock(roundTo((bed ?? 23 * 60) - (t - asleep), 15))
-    const goalBed = bedFor(need)
-    const wakeAt = wake !== null ? clock(roundTo(wake, 15)) : null
+    const inBed = clock(c.bed.inBed)
+    const asleepBy = clock(c.bed.asleepBy)
+    const wakeAt = clock(c.bed.wake)
+    const tonight = `Be in bed by ${inBed} to be asleep by ${asleepBy}.`
+    const lateBy = bed !== null ? bed - lateClock(c.bed.asleepBy) : 0
 
     const actions: string[] = []
-    if (short > 15)
-        actions.push(`Go to sleep 15 minutes earlier every few days, until you’re asleep by ${goalBed}. Right now it’s usually ${clock(bed ?? 0)}.`)
+    if (short > 15 || lateBy > 15) actions.push(`${tonight} Right now you usually fall asleep at ${clock(bed ?? 0)}.`)
+    else actions.push(tonight)
     if (spread !== null && spread > 40) actions.push('Go to bed at the same time every night, weekends too.')
     if (awake !== null && awake > 30) actions.push('No coffee after 2pm and no alcohol before bed. You wake up a lot in the night.')
     if (remPct !== null && remPct < 18) actions.push('Don’t cut your mornings short. Dream sleep (REM) happens at the end of the night.')
     if (deepPct !== null && deepPct < 13) actions.push('Finish hard workouts at least 3 hours before bed.')
-    if (!actions.length) actions.push('Keep doing what you’re doing.')
 
     const lv = ladderOf({
         value: asleep,
@@ -673,24 +676,22 @@ function sleepArea(c: Ctx): Area {
             Excellent: { met: (score ?? 85) >= 85 && (spread ?? 0) <= 30, weeks: 6, text: 'same bedtime every night' },
         },
         steps: {
-            Fair: [
-                `Go to sleep 15 minutes earlier every 4 days, until you’re asleep by ${bedFor(need - 60)}.`,
-                wakeAt ? `Get up at ${wakeAt} every day, weekends too.` : 'Get up at the same time every day.',
-                'Charge your phone outside the bedroom.',
-            ],
-            Good: [`Keep going until you’re asleep by ${bedFor(need - 30)}.`, 'No screens for 30 minutes before bed.', 'No coffee after 2pm.'],
+            Fair: [tonight, `Get up at ${wakeAt} every day, weekends too.`, 'Charge your phone outside the bedroom.'],
+            Good: [`In bed by ${inBed}, every night.`, 'No screens for 30 minutes before bed.', 'No coffee after 2pm.'],
             Excellent: [
-                `Be asleep by ${bedFor(need - 10)} every night for 2 weeks.`,
+                `In bed by ${inBed} every night for 2 weeks.`,
                 'Keep your bedroom cool and dark.',
                 'No alcohol on weeknights.',
             ],
             Keep: ['Same bedtime and wake-up time, every day.'],
         },
-        assumption: 'Going to sleep 15 minutes earlier every 4 days.',
+        assumption: `Being in bed by ${inBed} most nights.`,
     })
 
     const prev = mean(values(between(c.days, addDaysIso(c.today, -41), addDaysIso(c.today, -14)), 'sleepMin'))
     const facts: Fact[] = [
+        { label: 'Tonight', value: `In bed ${inBed}, asleep ${asleepBy}, up ${wakeAt}` },
+        { label: 'How it’s worked out', value: `${wakeAt} up − ${hm(c.bed.needMin)} sleep = asleep by ${asleepBy}, then 30 min to drop off` },
         { label: 'Average sleep (2 weeks)', value: hm(asleep) },
         { label: 'Sleep you need', value: hm(need) },
     ]
@@ -1673,16 +1674,6 @@ function todayPlan(c: Ctx, areas: Area[]): TodayPlan | null {
     }
 }
 
-/** Usual bedtime and the one that gives you your full sleep need, from the last 2 weeks. */
-function sleepPlanOf(c: Ctx): CoachReport['sleepPlan'] {
-    const recent = between(c.days, addDaysIso(c.today, -13), c.today)
-    const asleep = mean(values(recent, 'sleepMin'))
-    const need = mean(values(recent, 'sleepNeedMin')) ?? 480
-    const bed = mean(values(recent, 'bedtime').map(lateClock))
-    if (asleep === null || bed === null) return null
-    return { usual: roundTo(bed, 15), goal: roundTo(bed - Math.max(0, need - asleep), 15) }
-}
-
 export interface DailyTask {
     key: string
     icon: string
@@ -1694,22 +1685,13 @@ export interface DailyTask {
 function dailyTasks(c: Ctx, areas: Area[], plan: TodayPlan | null, stepGoal: number): DailyTask[] {
     const by = Object.fromEntries(areas.map((a) => [a.key, a])) as Record<AreaKey, Area>
     const tasks: DailyTask[] = []
-    const recent = between(c.days, addDaysIso(c.today, -13), c.today)
-    const asleep = mean(values(recent, 'sleepMin'))
-    const need = mean(values(recent, 'sleepNeedMin')) ?? 480
-    const beds = values(recent, 'bedtime').map(lateClock)
-    const bed = mean(beds)
-    if (asleep !== null && bed !== null) {
-        const goal = roundTo(bed - (need - asleep), 15)
-        // One small step at a time: 15 minutes earlier than usual, never past the goal.
-        const tonight = need - asleep > 15 ? Math.max(goal, roundTo(bed - 15, 15)) : roundTo(bed, 15)
-        tasks.push({
-            key: 'sleep',
-            icon: 'fa-solid fa-moon',
-            text: `Be asleep by ${clock(tonight)}`,
-            detail: tonight > goal ? `15 minutes earlier than usual. Your goal is ${clock(goal)}.` : `That gives you the ${hm(need)} you need.`,
-        })
-    }
+    // Same bedtime as Today's widget.
+    tasks.push({
+        key: 'sleep',
+        icon: 'fa-solid fa-moon',
+        text: `In bed by ${clock(c.bed.inBed)}`,
+        detail: `To be asleep by ${clock(c.bed.asleepBy)}: ${hm(c.bed.needMin)} of sleep before you get up at ${clock(c.bed.wake)}.`,
+    })
     if (plan) tasks.push({ key: 'train', icon: 'fa-solid fa-person-running', text: plan.short, detail: plan.call === 'rest' ? plan.why : plan.session })
     tasks.push({ key: 'steps', icon: 'fa-solid fa-shoe-prints', text: `Walk ${whole(stepGoal)} steps`, detail: 'A 10-minute walk after each meal gets you most of the way.' })
     const tired = plan?.call === 'rest' || plan?.call === 'easy'
@@ -1749,6 +1731,8 @@ export function buildCoachReport(
         /** The least you'd want to weigh, kg. */
         lowestWeight?: number
         trainingAge?: keyof typeof MUSCLE_PER_MONTH
+        /** Wake time from settings ("06:30"), for tonight's bedtime. */
+        wakeTime?: string | null
     } = {}
 ): CoachReport {
     const sorted = [...days].sort((a, b) => (a.date < b.date ? -1 : 1))
@@ -1768,6 +1752,7 @@ export function buildCoachReport(
         ].sort((a, b) => (a.date < b.date ? -1 : 1)),
         lowest: opts.lowestWeight ?? null,
         musclePerMonth: MUSCLE_PER_MONTH[opts.trainingAge ?? 'intermediate'],
+        bed: bedtime(sorted, today, 12 * 60, opts.wakeTime),
     }
     const stepGoal = opts.stepGoal ?? 10_000
     const built: Record<AreaKey, Area> = {
@@ -1795,7 +1780,7 @@ export function buildCoachReport(
     return {
         today: plan,
         tasks: days.length ? dailyTasks(c, areas, plan, stepGoal) : [],
-        sleepPlan: sleepPlanOf(c),
+        sleepPlan: days.length ? c.bed : null,
         stepGoal,
         areas,
         priorities,

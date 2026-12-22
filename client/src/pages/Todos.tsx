@@ -76,7 +76,7 @@ export default function Todos() {
                         value={date}
                         onChange={(v) => typeof v === 'string' && setDate(v)}
                         displayLabel="Go to a day"
-                        compact
+                        look="button"
                         clearable={false}
                     />
                     <BarButton to={`/calendar?view=day&date=${date}`} arrow>

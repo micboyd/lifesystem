@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { guideWeek, summarise } from './guideWeek'
 import type { CoachReport } from './fitnessCoach'
+import { bedtime } from './bedtime'
 import type { WeekSlot, WeekSuggestions } from './weeklyWorkouts'
 
 // Sunday 20 Dec: the week runs Sun 20 → Sat 26.
@@ -26,7 +27,7 @@ function week(slots: WeekSlot[], alsoPlanned: WeekSuggestions['alsoPlanned'] = [
     return { from: TODAY, to: '2026-12-26', slots, alsoPlanned, note: '' }
 }
 
-function report(call: 'rest' | 'push' | null = null, sleepPlan: CoachReport['sleepPlan'] = { usual: 25 * 60, goal: 23 * 60 + 30 }): CoachReport {
+function report(call: 'rest' | 'push' | null = null, sleepPlan: CoachReport['sleepPlan'] = bedtime([], TODAY, 12 * 60, '07:00')): CoachReport {
     return {
         today: call ? ({ call } as CoachReport['today']) : null,
         tasks: [],
@@ -78,11 +79,9 @@ describe('guideWeek', () => {
         expect(g[1].note).toBe('Rest day, so you’re fresh for tomorrow.')
     })
 
-    it('bedtime moves 15 minutes earlier, then another 15 every 4 days, never past the goal', () => {
+    it('bedtime is the same every night, the time to be in bed', () => {
         const g = guideWeek(week([]), report(), TODAY)
-        expect(g.map((d) => d.bedtime)).toEqual(['00:45', '00:45', '00:45', '00:45', '00:30', '00:30', '00:30'])
-        const close = guideWeek(week([]), report(null, { usual: 23 * 60 + 45, goal: 23 * 60 + 30 }), TODAY)
-        expect(close.map((d) => d.bedtime)).toEqual(Array(7).fill('23:30'))
+        expect(g.map((d) => d.bedtime)).toEqual(Array(7).fill('22:30'))
         expect(guideWeek(week([]), report(null, null), TODAY)[0].bedtime).toBeNull()
     })
 

@@ -3,7 +3,7 @@ import DropdownMenu, { type MenuEntry } from '../DropdownMenu'
 import Modal from '../Modal'
 import DatePicker from '../DatePicker'
 import Spinner from '../Spinner'
-import { BarButton, CAPS, DoneTick } from '../Blok'
+import { BarButton, CAPS, CONTROL_H, DoneTick } from '../Blok'
 import { useToast } from '../../context/ToastContext'
 import { useUndoDelete } from '../../context/UndoDeleteContext'
 import { useDataVersion, useInvalidate } from '../../context/DataSyncContext'
@@ -52,6 +52,21 @@ function parseLines(text: string): { text: string; child: boolean }[] {
             text: line.trim().replace(/^([-*•]|\[ \]|\d+[.)])\s+/, ''),
         }))
         .filter((l) => l.text)
+}
+
+/** `ids` plus everything nested under them, within `list`. */
+function withBranches(list: Todo[], ids: string[]): string[] {
+    const out = new Set(ids)
+    let grew = true
+    while (grew) {
+        grew = false
+        for (const t of list)
+            if (t.parent && out.has(t.parent) && !out.has(t._id)) {
+                out.add(t._id)
+                grew = true
+            }
+    }
+    return [...out]
 }
 
 interface Props {
@@ -129,7 +144,7 @@ export default function TodoDayList({
         async (fn: () => Promise<unknown>, done?: string) => {
             try {
                 await fn()
-                if (done) toast.show(done)
+                if (done) toast.show(done, 'success')
             } catch {
                 toast.error('That didn’t save. Try again.')
             } finally {
@@ -144,6 +159,11 @@ export default function TodoDayList({
     const open = items.filter((t) => !t.done).length
     const doneCount = items.length - open
     const openRoots = tree.filter((n) => !n.done)
+    // Top-level items only: a sub-item comes along with its parent.
+    const overdueRoots = useMemo(
+        () => buildTree(overdue).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+        [overdue]
+    )
 
     // ── Actions ──
 
@@ -177,7 +197,8 @@ export default function TodoDayList({
             label: nodes.length === 1 ? nodes[0].text : `${nodes.length} items`,
         })
         toast.show(
-            nodes.length === 1 ? 'Copied. Paste it on any day.' : `${nodes.length} items copied.`
+            nodes.length === 1 ? 'Copied. Paste it on any day.' : `${nodes.length} items copied.`,
+            'success'
         )
     }
 
@@ -231,16 +252,46 @@ export default function TodoDayList({
         void run(() => deleted)
     }
 
+    /**
+     * Move items (with their branches) to `target`. Each item is judged by the
+     * day it actually sits on, not the list on screen, so "Bring to today" on
+     * today's list works for items left on earlier days. Offers Undo, which puts
+     * each item back on the day it came from.
+     */
     function moveTo(ids: string[], target: string, openOnly = false) {
         setMoveIds(null)
-        if (target === date) return
+        const from = new Map<string, string>()
+        for (const t of [...items, ...overdue]) if (ids.includes(t._id)) from.set(t._id, t.date)
+        const moving = ids.filter((id) => from.has(id) && from.get(id) !== target)
+        if (moving.length === 0) return
+
+        // Off the screen straight away: the banner and list don't wait on the server.
+        const gone = new Set([...withBranches(items, moving), ...withBranches(overdue, moving)])
+        if (target !== date) setItems((prev) => prev.filter((t) => !gone.has(t._id)))
+        setOverdue((prev) => prev.filter((t) => !gone.has(t._id)))
+
         void run(async () => {
-            const moved = await moveTodos(ids, target, openOnly)
+            const moved = await moveTodos(moving, target, openOnly)
+            if (moved === 0) return
             const label = dayLabel(target, today)
             const where = ['Today', 'Tomorrow', 'Yesterday'].includes(label)
                 ? label.toLowerCase()
                 : label
-            toast.show(`Moved ${moved === 1 ? '1 item' : `${moved} items`} to ${where}.`)
+            const toastId = toast.showAction({
+                message: `Moved ${moved === 1 ? '1 item' : `${moved} items`} to ${where}.`,
+                actionLabel: 'Undo',
+                onAction: () => {
+                    toast.dismissAction(toastId)
+                    void run(async () => {
+                        const byDay = new Map<string, string[]>()
+                        for (const id of moving) {
+                            const d = from.get(id)!
+                            byDay.set(d, [...(byDay.get(d) ?? []), id])
+                        }
+                        for (const [d, list] of byDay) await moveTodos(list, d)
+                    }, 'Moved back.')
+                },
+            })
         })
     }
 
@@ -493,50 +544,63 @@ export default function TodoDayList({
                 )}
             </div>
 
-            {/* Left over from earlier days. */}
-            {isToday && showOverdue && overdue.length > 0 && (
-                <div className="mt-3 bg-[#f4e9da] px-4 py-3 text-[#7a4e14]">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {/* Left over from earlier days: bring them on to today, all or one by one. */}
+            {isToday && showOverdue && overdueRoots.length > 0 && (
+                <div className="mt-3 bg-[#f4e9da] text-[#7a4e14]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2 pl-4 pr-2">
                         <p className="flex-1 text-[14px]">
-                            {overdue.length} left over from earlier days
+                            {overdueRoots.length === 1
+                                ? '1 to-do left over from an earlier day'
+                                : `${overdueRoots.length} to-dos left over from earlier days`}
                         </p>
-                        <button
-                            type="button"
-                            onClick={() => setShowOverdueList((v) => !v)}
-                            className="text-[13px] underline underline-offset-4"
-                        >
-                            {showOverdueList ? 'Hide' : 'Show'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() =>
-                                moveTo(
-                                    overdue.map((t) => t._id),
-                                    today
-                                )
-                            }
-                            className={`${CAPS} h-9 bg-[#7a4e14] px-3 text-white hover:bg-[#5e3c0f]`}
-                        >
-                            Bring to today
-                        </button>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowOverdueList((v) => !v)}
+                                aria-expanded={showOverdueList}
+                                className={`${CAPS} ${CONTROL_H} px-[18px] shadow-[inset_0_0_0_1px_#7a4e14] hover:bg-[#ecdcc6]`}
+                            >
+                                {showOverdueList ? 'Hide' : 'Show'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => moveTo(overdueRoots.map((t) => t._id), today)}
+                                className={`${CAPS} ${CONTROL_H} bg-[#7a4e14] px-[18px] text-white hover:bg-[#5e3c0f]`}
+                            >
+                                Bring all to today
+                            </button>
+                        </div>
                     </div>
                     {showOverdueList && (
-                        <ul className="mt-2 flex flex-col gap-1 text-[14px]">
-                            {overdue.map((t) => (
-                                <li key={t._id} className="flex items-baseline gap-3">
-                                    <span className="w-24 shrink-0 text-[12px] opacity-80">
-                                        {dayLabel(t.date, today)}
-                                    </span>
-                                    <span className="min-w-0 flex-1 truncate">{t.text}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => moveTo([t._id], today)}
-                                        className="shrink-0 text-[12px] underline underline-offset-4"
+                        <ul className="flex flex-col border-t border-[#7a4e14]/20">
+                            {overdueRoots.map((t) => {
+                                const subs = branchIds(t).length - 1
+                                return (
+                                    <li
+                                        key={t._id}
+                                        className="flex min-h-11 items-center gap-3 border-b border-[#7a4e14]/10 pl-4 pr-2 last:border-b-0"
                                     >
-                                        Bring
-                                    </button>
-                                </li>
-                            ))}
+                                        <span className={`${CAPS} w-20 shrink-0 text-[10px] opacity-80`}>
+                                            {dayLabel(t.date, today)}
+                                        </span>
+                                        <span className="min-w-0 flex-1 truncate text-[14px]">
+                                            {t.text}
+                                            {subs > 0 && (
+                                                <span className="ml-2 text-[12px] opacity-70">
+                                                    +{subs} sub-item{subs > 1 ? 's' : ''}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => moveTo([t._id], today)}
+                                            className={`${CAPS} h-9 shrink-0 px-3 hover:bg-[#ecdcc6]`}
+                                        >
+                                            Bring
+                                        </button>
+                                    </li>
+                                )
+                            })}
                         </ul>
                     )}
                 </div>

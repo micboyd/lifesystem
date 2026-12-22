@@ -109,7 +109,7 @@ export function ArrowButton({ dir, label, onClick }: { dir: 'prev' | 'next'; lab
             type="button"
             aria-label={label}
             onClick={onClick}
-            className="grid h-11 w-11 place-items-center bg-[#f4f4f4] hover:bg-[#ebebeb] lg:h-10 lg:w-10"
+            className="grid h-11 w-11 shrink-0 place-items-center bg-[#f4f4f4] hover:bg-[#ebebeb] lg:h-10 lg:w-10"
         >
             <i className={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'} text-[12px]`} aria-hidden="true" />
         </button>

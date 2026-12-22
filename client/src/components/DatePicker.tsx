@@ -54,6 +54,12 @@ interface DatePickerProps {
     clearable?: boolean
     /** Drop the calendar icon and chevron, for a trigger squeezed into a row of buttons on a phone. */
     compact?: boolean
+    /**
+     * `field` (default) looks like every other form field. `button` looks like
+     * a BarButton (outline, small caps, sized to its label), for a picker that
+     * sits in a row of buttons rather than in a form.
+     */
+    look?: 'field' | 'button'
     className?: string
 }
 
@@ -180,8 +186,10 @@ export default function DatePicker({
     displayLabel,
     clearable = true,
     compact = false,
+    look = 'field',
     className = '',
 }: DatePickerProps) {
+    const asButton = look === 'button'
     const isRange = mode === 'range'
     const isMonth = precision === 'month'
     // The grid a month-precision picker lives in — it never drills down to days.
@@ -570,50 +578,74 @@ export default function DatePicker({
         return date >= startOfMonth(vStart) && date <= startOfMonth(vEnd)
     }
 
-    const triggerClasses = [
-        // Same height, radius and focus as every other field (fieldStyles).
-        'group flex h-11 w-full items-center gap-3 rounded-xl border bg-white pl-3.5 pr-3 text-[15px] lg:h-10 outline-none focus-visible:outline-none transition-[border-color,box-shadow] duration-150',
-        open
-            ? 'border-neutral-900 shadow-[inset_0_0_0_1px_#111111]'
-            : 'border-neutral-400 hover:border-neutral-900 focus-visible:border-neutral-900 focus-visible:shadow-[inset_0_0_0_1px_#111111]',
-        disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-    ].join(' ')
+    const triggerClasses = asButton
+        ? [
+              // Same as BarButton's outline look (Blok), so it sits in a row of them.
+              'inline-flex w-full h-11 lg:h-10 items-center justify-center gap-2.5 whitespace-nowrap px-[18px] text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-900 shadow-[inset_0_0_0_1px_#111111] outline-none transition-colors duration-150',
+              open ? 'bg-neutral-100' : 'hover:bg-neutral-100',
+              disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
+          ].join(' ')
+        : [
+              // Same height, radius, type and focus as every other field (fieldStyles).
+              'group flex h-11 w-full items-center gap-3 rounded-lg border bg-white pl-3.5 pr-3 text-[15px] lg:h-10 outline-none focus-visible:outline-none transition-[border-color,box-shadow] duration-150',
+              open
+                  ? 'border-neutral-900 shadow-[inset_0_0_0_1px_#111111]'
+                  : 'border-neutral-400 hover:border-neutral-900 focus-visible:border-neutral-900 focus-visible:shadow-[inset_0_0_0_1px_#111111]',
+              disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+          ].join(' ')
+    // A button says what it does even before a date is picked ("Set a target date").
+    const label = asButton
+        ? (displayLabel ?? (hasValue ? triggerLabel : placeholder))
+        : hasValue
+          ? (displayLabel ?? triggerLabel)
+          : placeholder
 
     return (
-        <div ref={containerRef} className={`relative ${className}`}>
+        <div ref={containerRef} className={`relative ${asButton ? 'inline-block' : ''} ${className}`}>
             {/* Trigger */}
             <button
                 ref={triggerRef}
                 type="button"
                 onClick={toggle}
                 disabled={disabled}
+                aria-haspopup="dialog"
+                aria-expanded={open}
                 className={triggerClasses}
             >
-                {!compact && (
-                    <i
-                        className="fa-regular fa-calendar shrink-0 text-sm text-neutral-500"
-                        aria-hidden="true"
-                    />
-                )}
-                <span
-                    className={`min-w-0 flex-1 truncate ${compact ? 'text-center' : 'text-left'} ${hasValue ? 'font-semibold text-neutral-900' : 'font-normal text-neutral-500'}`}
-                >
-                    {hasValue ? (displayLabel ?? triggerLabel) : placeholder}
-                </span>
-                {hasValue && clearable && !disabled ? (
-                    <span
-                        onClick={clearValue}
-                        role="button"
-                        aria-label="Clear"
-                        className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-neutral-300 transition-colors duration-150 hover:bg-neutral-200 hover:text-neutral-600"
-                    >
-                        <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
-                    </span>
-                ) : compact ? null : (
-                    <i
-                        className={`fa-solid fa-chevron-down shrink-0 text-[11px] text-neutral-300 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-                        aria-hidden="true"
-                    />
+                {asButton ? (
+                    <>
+                        <i className="fa-regular fa-calendar text-[12px]" aria-hidden="true" />
+                        <span>{label}</span>
+                    </>
+                ) : (
+                    <>
+                        {!compact && (
+                            <i
+                                className="fa-regular fa-calendar shrink-0 text-sm text-neutral-500"
+                                aria-hidden="true"
+                            />
+                        )}
+                        <span
+                            className={`min-w-0 flex-1 truncate ${compact ? 'text-center' : 'text-left'} ${hasValue ? 'text-neutral-900' : 'text-neutral-500'}`}
+                        >
+                            {label}
+                        </span>
+                        {hasValue && clearable && !disabled ? (
+                            <span
+                                onClick={clearValue}
+                                role="button"
+                                aria-label="Clear"
+                                className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-neutral-300 transition-colors duration-150 hover:bg-neutral-200 hover:text-neutral-600"
+                            >
+                                <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
+                            </span>
+                        ) : compact ? null : (
+                            <i
+                                className={`fa-solid fa-chevron-down shrink-0 text-[11px] text-neutral-300 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                                aria-hidden="true"
+                            />
+                        )}
+                    </>
                 )}
             </button>
 
@@ -785,6 +817,20 @@ export default function DatePicker({
                             <i className="fa-regular fa-calendar-check" aria-hidden="true" />
                             {isMonth ? 'This month' : 'Today'}
                         </button>
+                        {/* The button look has no "x" on its trigger, so clearing lives here. */}
+                        {asButton && clearable && hasValue && !disabled && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    clearValue(e)
+                                    setOpen(false)
+                                }}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium text-neutral-600 transition-colors duration-150 hover:bg-neutral-100 hover:text-neutral-900"
+                            >
+                                <i className="fa-solid fa-xmark" aria-hidden="true" />
+                                Clear
+                            </button>
+                        )}
                     </div>
                 </div>,
                     document.body

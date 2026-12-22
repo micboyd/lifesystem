@@ -206,13 +206,9 @@ export function guideWeek(week: WeekSuggestions, report: CoachReport, today: str
         })
     }
 
-    // Bedtime: 15 minutes earlier than usual, a further 15 every 4 days, never past the goal.
+    // Bedtime: the same every night, as Today's widget gives it.
     const sp = report.sleepPlan
-    const bedFor = (i: number) => {
-        if (!sp) return null
-        if (sp.usual - sp.goal <= 0) return clock(sp.usual)
-        return clock(Math.max(sp.goal, sp.usual - 15 - 15 * Math.floor(i / 4)))
-    }
+    const bed = sp ? clock(sp.inBed) : null
 
     return dates.map((date, i) => {
         const items = days[i]
@@ -235,7 +231,7 @@ export function guideWeek(week: WeekSuggestions, report: CoachReport, today: str
             day: String(Number(date.slice(8, 10))),
             isToday: i === 0,
             items,
-            bedtime: bedFor(i),
+            bedtime: bed,
             steps: report.stepGoal,
             note,
             changed: items.some((x) => x.change !== 'keep'),

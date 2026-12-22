@@ -13,14 +13,14 @@ const night = (date: string, extra: Partial<WatchDay> = {}): WatchDay => ({
 })
 
 describe('bedtime', () => {
-    it('works back from the wake setting: need, time awake, 30 min to fall asleep', () => {
-        const b = bedtime([night(today)], today, 12 * 60, '06:30')
-        // 06:30 − 8 h − 20 min = 22:10 asleep; in bed 21:40.
-        expect(clockLabel(b.asleepBy)).toBe('22:10')
-        expect(clockLabel(b.inBed)).toBe('21:40')
+    it('works back from the wake setting: up − sleep need, then 30 min to fall asleep', () => {
+        const b = bedtime([night(today)], today, 12 * 60, '07:00')
+        // 07:00 − 8 h = 23:00 asleep; in bed 22:30. Time awake in the night doesn't move it.
+        expect(clockLabel(b.asleepBy)).toBe('23:00')
+        expect(clockLabel(b.inBed)).toBe('22:30')
         expect(b.wakeFrom).toBe('settings')
         expect(b.needFrom).toBe('watch')
-        expect(b.minutesToBed).toBe(9 * 60 + 40)
+        expect(b.minutesToBed).toBe(10 * 60 + 30)
         expect(clockLabel(b.lastNight!)).toBe('23:10')
     })
 
@@ -43,11 +43,11 @@ describe('bedtime', () => {
         expect(b.needFrom).toBe('default')
     })
 
-    it('caps time awake at an hour and rounds bedtime down to five minutes', () => {
+    it('rounds bedtime down to a quarter hour', () => {
         const b = bedtime([night(today, { awakeMin: 90, sleepNeedMin: 473 })], today, 600, '07:00')
-        expect(b.awakeMin).toBe(60)
-        // 07:00 − 7 h 53 − 60 = 22:07 → 22:05.
-        expect(clockLabel(b.asleepBy)).toBe('22:05')
+        // 07:00 − 7 h 53 = 23:07 → 23:00.
+        expect(clockLabel(b.asleepBy)).toBe('23:00')
+        expect(clockLabel(b.inBed)).toBe('22:30')
     })
 
     it('says how long ago bedtime passed, through midnight until you wake', () => {

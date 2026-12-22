@@ -42,6 +42,7 @@ export function useCoachReport(today: string, enabled: boolean): CoachReport | n
             weighIns: raw.weighIns,
             lowestWeight: user?.settings?.bodyGoals?.lowestWeight,
             trainingAge: user?.settings?.timelineQuiz?.trainingAge,
+            wakeTime: user?.settings?.wakeTime,
         })
     }, [raw, today, user?.settings])
 }

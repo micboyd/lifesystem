@@ -16,6 +16,7 @@ import {
     weekly,
     type CoachSnapshot,
 } from './fitnessCoach'
+import { bedtime, clockLabel } from './bedtime'
 
 const TODAY = '2026-12-20'
 
@@ -142,7 +143,7 @@ describe('buildCoachReport', () => {
         expect(s.tier).toBe('Poor')
         expect(s.value).toBe('6h 30m')
         expect(s.headline).toBe('You sleep 1h 30m less than you need.')
-        expect(s.actions[0]).toMatch(/^Go to sleep 15 minutes earlier every few days, until you’re asleep by \d\d:\d\d\./)
+        expect(s.actions[0]).toMatch(/^Be in bed by \d\d:\d\d to be asleep by \d\d:\d\d\. Right now you usually fall asleep at/)
         expect(s.actions).toContain('Go to bed at the same time every night, weekends too.')
     })
 
@@ -200,11 +201,16 @@ describe('buildCoachReport', () => {
     it('daily to-do: bedtime, today’s workout, steps, and the habits that matter now', () => {
         const keys = report.tasks.map((t) => t.key)
         expect(keys.slice(0, 3)).toEqual(['sleep', 'train', 'steps'])
-        expect(report.tasks[0].text).toMatch(/^Be asleep by \d\d:\d\d$/)
+        expect(report.tasks[0].text).toMatch(/^In bed by \d\d:\d\d$/)
+        // The same bedtime Today's widget shows.
+        const withWake = buildCoachReport(DAYS, SNAP, TODAY, { wakeTime: '07:00' })
+        const b = bedtime(DAYS, TODAY, 12 * 60, '07:00')
+        expect(withWake.tasks[0].text).toBe(`In bed by ${clockLabel(b.inBed)}`)
+        expect(withWake.tasks[0].detail).toContain(`asleep by ${clockLabel(b.asleepBy)}`)
         expect(report.tasks[1].text).toBe('Rest: a gentle walk at most')
         expect(report.tasks[2].text).toBe('Walk 10,000 steps')
         expect(keys).toEqual(['sleep', 'train', 'steps', 'alcohol', 'food'])
-        expect(report.tasks[0].detail).toMatch(/^15 minutes earlier than usual\./)
+        expect(report.tasks[0].detail).toMatch(/^To be asleep by \d\d:\d\d: /)
     })
 
     it('priorities are the three most urgent areas that need work', () => {

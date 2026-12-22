@@ -202,7 +202,7 @@ export default function GoalPage() {
                         }
                         displayLabel={goal.targetDate ? 'Change target date' : 'Set a target date'}
                         placeholder="No deadline"
-                        compact
+                        look="button"
                     />
                     <DropdownMenu
                         align="right"

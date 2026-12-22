@@ -112,9 +112,8 @@ export function BedtimeWidget({ b, nowMin, className = '' }: { b: Bedtime | null
             </div>
 
             <p className="mt-4 text-[13px] leading-[1.45] text-[#c9cfe0]">
-                {span(b.fallAsleepMin)} to drop off, asleep by {clockLabel(b.asleepBy)} for{' '}
-                {b.needFrom === 'watch' ? 'the' : 'a guessed'} {span(b.needMin)} you need
-                {b.awakeMin > 0 && <>, plus {span(b.awakeMin)} you’re usually awake in the night</>}.
+                {span(b.fallAsleepMin)} to drop off, asleep by {clockLabel(b.asleepBy)}: that gives you{' '}
+                {b.needFrom === 'watch' ? 'the' : 'a guessed'} {span(b.needMin)} of sleep you need.
                 {b.wakeFrom !== 'settings' && (
                     <span className="text-[#9aa3bb]">
                         {' '}
