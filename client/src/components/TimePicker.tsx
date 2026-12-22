@@ -363,11 +363,11 @@ export default function TimePicker({
                 className={triggerClasses}
             >
                 <i
-                    className="fa-solid fa-clock shrink-0 text-sm text-neutral-500"
+                    className="fa-regular fa-clock shrink-0 text-sm text-neutral-500"
                     aria-hidden="true"
                 />
                 <span
-                    className={`flex-1 text-left whitespace-nowrap ${hasValue ? 'font-semibold text-neutral-900' : 'font-normal text-neutral-500'}`}
+                    className={`flex-1 text-left whitespace-nowrap ${hasValue ? 'text-neutral-900' : 'text-neutral-500'}`}
                 >
                     {hasValue ? formatDisplay(current!, use12Hour) : placeholder}
                 </span>
@@ -376,13 +376,13 @@ export default function TimePicker({
                         onClick={clearValue}
                         role="button"
                         aria-label="Clear"
-                        className="-mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-neutral-300 sm:mr-0 sm:h-5 sm:w-5 transition-colors hover:bg-neutral-200 hover:text-neutral-600"
+                        className="-mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-neutral-400 sm:mr-0 sm:h-5 sm:w-5 transition-colors hover:bg-neutral-200 hover:text-neutral-600"
                     >
                         <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
                     </span>
                 ) : (
                     <i
-                        className={`fa-solid fa-chevron-down shrink-0 text-[11px] text-neutral-300 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                        className={`fa-solid fa-chevron-down shrink-0 text-[11px] text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
                         aria-hidden="true"
                     />
                 )}
@@ -394,7 +394,7 @@ export default function TimePicker({
                     ref={menuRef}
                     style={shift ? { transform: `translateX(${shift}px)` } : undefined}
                     className={[
-                        'absolute top-full z-50 mt-2 max-w-[calc(100vw-1rem)] rounded-2xl bg-white shadow-xl ring-1 ring-neutral-900/[0.06]',
+                        'absolute top-full z-50 mt-1 max-w-[calc(100vw-1rem)] border border-neutral-900 bg-white',
                         align === 'right' ? 'right-0' : 'left-0',
                         use12Hour ? 'w-72' : 'w-60',
                     ].join(' ')}
@@ -552,15 +552,15 @@ export default function TimePicker({
                         <button
                             type="button"
                             onClick={selectNow}
-                            className="inline-flex items-center gap-1.5 rounded-[10px] px-3 h-10 sm:h-8 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+                            className="inline-flex h-10 items-center gap-1.5 px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:h-8"
                         >
-                            <i className="fa-solid fa-clock text-[11px]" aria-hidden="true" />
+                            <i className="fa-regular fa-clock" aria-hidden="true" />
                             Now
                         </button>
                         <button
                             type="button"
                             onClick={() => setOpen(false)}
-                            className="rounded-full px-3 py-2.5 sm:py-1.5 text-xs font-semibold text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+                            className="inline-flex h-10 items-center gap-1.5 px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:h-8"
                         >
                             Done
                         </button>

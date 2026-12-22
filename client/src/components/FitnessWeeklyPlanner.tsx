@@ -3500,18 +3500,9 @@ function WeekHero3({
                 }
             />
             {/* Phones: step weeks from under the title. */}
-            <div className="-ml-3 -mt-1 flex items-center sm:hidden">
-                {(['prev', 'next'] as const).map((dir) => (
-                    <button
-                        key={dir}
-                        type="button"
-                        aria-label={dir === 'prev' ? 'Previous week' : 'Next week'}
-                        onClick={() => onStep(dir === 'prev' ? -1 : 1)}
-                        className="grid h-11 w-11 place-items-center text-neutral-700 hover:text-neutral-900"
-                    >
-                        <i className={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'} text-[13px]`} aria-hidden="true" />
-                    </button>
-                ))}
+            <div className="-mt-1 flex items-center gap-1.5 sm:hidden">
+                <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
+                <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
                 {!isThisWeek && (
                     <button
                         type="button"

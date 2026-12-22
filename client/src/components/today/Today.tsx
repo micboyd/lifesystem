@@ -207,7 +207,7 @@ function useWeekAhead(today: string) {
                 events: new Set(events.map((e) => `${e._id}|${e.startDate}`)).size,
                 walks: walks.length,
                 // One meal per slot per day, however many foods are in it.
-                meals: new Set(meals.filter((m) => !m.away).map((m) => `${m.date}|${m.slot}`)).size,
+                meals: new Set(meals.filter((m) => !m.away && m.slot !== 'snack').map((m) => `${m.date}|${m.slot}`)).size,
             })
         })
         return () => {

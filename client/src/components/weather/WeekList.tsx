@@ -52,7 +52,7 @@ export default function WeekList({
                             </span>
 
                             <i
-                                className="fa-solid fa-chevron-right hidden text-xs text-neutral-300 sm:block"
+                                className="fa-solid fa-chevron-right hidden shrink-0 text-[11px] text-neutral-400 sm:block"
                                 aria-hidden="true"
                             />
                         </button>

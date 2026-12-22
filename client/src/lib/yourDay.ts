@@ -44,7 +44,7 @@ export const isTask = (s: DayStep) => s.state !== 'handled' && s.state !== 'info
 export interface DayStep {
     id: string
     kind: StepKind
-    /** When in the day; null for what runs all day (targets, snacks, any-time habits). */
+    /** When in the day; null for what runs all day (targets, any-time habits). */
     part: DayPart | null
     title: string
     detail: string | null
@@ -115,11 +115,10 @@ export interface YourDayInputs {
 const MORNING_START = 5 * 60
 const PART_ENDS: Record<Exclude<DayPart, 'evening'>, number> = { morning: 12 * 60, afternoon: 17 * 60 }
 
-/** Snacks have no part of the day — they sit with the any-time things, not as a fixed meal. */
+/** The main meals only: snacks never show on the dashboard. */
 const SLOTS: { slot: MealType; label: string; part: DayPart | null }[] = [
     { slot: 'breakfast', label: 'Breakfast', part: 'morning' },
     { slot: 'lunch', label: 'Lunch', part: 'afternoon' },
-    { slot: 'snack', label: 'Snack', part: null },
     { slot: 'dinner', label: 'Dinner', part: 'evening' },
 ]
 

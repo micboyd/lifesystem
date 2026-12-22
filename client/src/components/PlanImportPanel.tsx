@@ -1,3 +1,4 @@
+import { BackLink } from './Blok'
 import { useState } from 'react'
 import Textarea from './Textarea'
 import { Card } from './Card'
@@ -493,14 +494,9 @@ export default function PlanImportPanel({
     return (
         <div className="flex flex-col gap-6">
             <div>
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-neutral-500 transition-colors hover:text-neutral-900"
-                >
-                    <i className="fa-solid fa-arrow-left text-xs" aria-hidden="true" />
+                <BackLink onClick={onBack} className="mb-3">
                     Back to plans
-                </button>
+                </BackLink>
                 <h2 className="text-xl font-bold tracking-tight text-neutral-950">Import a plan</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     Paste a plan document below. Anything it names that your libraries do not have

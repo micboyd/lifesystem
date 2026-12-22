@@ -1,3 +1,4 @@
+import { BackLink } from './Blok'
 import { useState, type ReactNode } from 'react'
 import Textarea from './Textarea'
 import { parseJsonc } from '../lib/jsonc'
@@ -206,14 +207,9 @@ export default function JsonImportPanel({
     return (
         <div className="flex flex-col gap-6">
             <div>
-                <button
-                    type="button"
-                    onClick={reconciling ? () => setConflicts([]) : onBack}
-                    className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-neutral-500 transition-colors hover:text-neutral-900"
-                >
-                    <i className="fa-solid fa-arrow-left text-xs" aria-hidden="true" />
+                <BackLink onClick={reconciling ? () => setConflicts([]) : onBack} className="mb-3">
                     {reconciling ? 'Back to paste' : 'Back to library'}
-                </button>
+                </BackLink>
                 <h2 className="text-xl font-bold tracking-tight text-neutral-950">{heading}</h2>
                 <p className="mt-1 text-sm text-neutral-500">{description}</p>
                 {toolbar && <div className="mt-4">{toolbar}</div>}

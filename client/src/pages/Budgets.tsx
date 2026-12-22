@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Input from '../components/Input'
 import Spinner from '../components/Spinner'
-import { FigureStrip, PageHero, Tag } from '../components/Blok'
+import { ArrowButton, BackLink, FigureStrip, PageHero, Tag } from '../components/Blok'
 import EmptyState from '../components/EmptyState'
 import Modal from '../components/Modal'
 import Drawer from '../components/Drawer'
@@ -848,14 +848,9 @@ function RemovedTransactionsDrawer({
             {(live.length > 0 || archived.length > 0) && (
                 <div className="mb-3 flex items-center justify-between gap-2">
                     {viewingArchive ? (
-                        <button
-                            type="button"
-                            onClick={() => setShowArchive(false)}
-                            className="flex items-center gap-1.5 text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-900"
-                        >
-                            <i className="fa-solid fa-arrow-left text-[10px]" aria-hidden="true" />
+                        <BackLink onClick={() => setShowArchive(false)}>
                             Removed transactions
-                        </button>
+                        </BackLink>
                     ) : live.length > 0 ? (
                         <button
                             type="button"
@@ -1885,13 +1880,7 @@ export default function Budgets() {
                         </button>
                     )}
 
-                    <button
-                        type="button"
-                        onClick={goToPrevWeek}
-                        className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 transition-colors hover:bg-[#ebebeb] lg:h-10 lg:w-10"
-                    >
-                        <i className="fa-solid fa-chevron-left text-xs" aria-hidden="true" />
-                    </button>
+                    <ArrowButton dir="prev" label="Previous week" onClick={goToPrevWeek} />
 
                     <div className="text-center">
                         <p className="text-sm font-bold text-neutral-900">{monthLabel} — Week {weekNum}</p>
@@ -1900,13 +1889,7 @@ export default function Budgets() {
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={goToNextWeek}
-                        className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 transition-colors hover:bg-[#ebebeb] lg:h-10 lg:w-10"
-                    >
-                        <i className="fa-solid fa-chevron-right text-xs" aria-hidden="true" />
-                    </button>
+                    <ArrowButton dir="next" label="Next week" onClick={goToNextWeek} />
 
                     {!isCurrentWeek && (
                         <button

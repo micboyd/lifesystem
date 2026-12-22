@@ -80,7 +80,7 @@ export default function LocationPicker({
                     type="button"
                     onClick={useMyLocation}
                     disabled={locating || saving}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-neutral-200 px-3.5 text-[13px] font-medium text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50"
+                    className="inline-flex h-11 items-center gap-2 bg-[#f4f4f4] px-[18px] text-[13px] font-medium text-neutral-900 transition-colors hover:bg-[#ebebeb] disabled:opacity-40 lg:h-10"
                 >
                     <i
                         className={locating ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-location-crosshairs text-sky-500'}

@@ -54,7 +54,7 @@ import MonthView from '../components/calendar/MonthView'
 import MonthFlags from '../components/calendar/MonthFlags'
 import AlcoholTab, { alcoholEventsInMonth } from '../components/calendar/AlcoholTab'
 import MonthNoteEditor from '../components/calendar/MonthNoteEditor'
-import { ArrowButton, BarButton, Eyebrow } from '../components/Blok'
+import { ArrowButton, BackLink, BarButton, Eyebrow, IconButton } from '../components/Blok'
 import CalendarFilterBar from '../components/calendar/CalendarFilterBar'
 import HiddenCalendarDots from '../components/calendar/HiddenCalendarDots'
 import Drawer from '../components/Drawer'
@@ -728,14 +728,9 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
             <div className="flex flex-wrap items-end gap-x-8 gap-y-4 border-b border-hairline px-5 pb-7 pt-8 sm:px-10">
                 <div className="min-w-0">
                     {view === 'Day' && (
-                        <button
-                            type="button"
-                            onClick={() => setView(backView)}
-                            className="mb-3 inline-flex items-center gap-2 text-[13px] font-medium text-neutral-600 transition-colors hover:text-neutral-950"
-                        >
-                            <i className="fa-solid fa-arrow-left text-[11px]" aria-hidden="true" />
+                        <BackLink onClick={() => setView(backView)} className="mb-3">
                             Back to {backView === 'Month' ? formatMonthYear(focusDate) : focusDate.slice(0, 4)}
-                        </button>
+                        </BackLink>
                     )}
                     <Eyebrow>{eyebrow}</Eyebrow>
                     <div className="mt-2 flex items-center gap-5">
@@ -761,24 +756,17 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                         </BarButton>
                     )}
                     {!isToday && (
-                        <BarButton onClick={() => setFocusDate(todayKey())} className="!border-neutral-300">
+                        <BarButton onClick={() => setFocusDate(todayKey())}>
                             Today
                         </BarButton>
                     )}
                     {view === 'Year' && (
-                        <BarButton onClick={() => setShowPastMonths((v) => !v)} className="!border-neutral-300">
+                        <BarButton onClick={() => setShowPastMonths((v) => !v)}>
                             {showPastMonths ? 'Hide past months' : 'Past months'}
                         </BarButton>
                     )}
                     <CalendarFilterBar onChanged={reload} />
-                    <button
-                        type="button"
-                        aria-label="Export calendar"
-                        onClick={() => setExportOpen(true)}
-                        className="grid h-11 w-11 lg:h-10 lg:w-10 place-items-center border border-neutral-300 hover:border-neutral-900"
-                    >
-                        <i className="fa-solid fa-download text-[13px]" aria-hidden="true" />
-                    </button>
+                    <IconButton icon="fa-solid fa-download" label="Export calendar" onClick={() => setExportOpen(true)} />
                     <div role="group" aria-label="View" className="inline-flex border border-neutral-900">
                         {VIEWS.map((v) => (
                             <button

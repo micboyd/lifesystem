@@ -294,7 +294,7 @@ function Title() {
 
 /** The day's meals as a count — how many are planned and how many eaten, no macros. */
 function Targets({ nutrition }: { nutrition: NutritionToday }) {
-    const meals = nutrition.entries.filter((e) => !e.away)
+    const meals = nutrition.entries.filter((e) => !e.away && e.slot !== 'snack')
     const total = meals.length
     const eaten = meals.filter((e) => e.status === 'eaten').length
     const left = meals.filter((e) => e.status === 'planned').length

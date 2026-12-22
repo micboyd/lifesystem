@@ -1,4 +1,4 @@
-import { ArrowButton, BarButton, FigureStrip, PageHero } from '../components/Blok'
+import { ArrowButton, BackLink, BarButton, FigureStrip, PageHero } from '../components/Blok'
 import type {
     BudgetExclusion,
     BudgetSpend,
@@ -1273,14 +1273,9 @@ function DayModal({
             ) : panel === 'list' ? (
                 // ── Transactions view ──
                 <div className="flex flex-col gap-4">
-                    <button
-                        type="button"
-                        onClick={() => setPanel('log')}
-                        className="flex items-center gap-1.5 self-start text-sm font-medium text-neutral-500 transition-colors hover:text-neutral-900"
-                    >
-                        <i className="fa-solid fa-chevron-left text-[11px]" aria-hidden="true" />
+                    <BackLink onClick={() => setPanel('log')}>
                         Back
-                    </button>
+                    </BackLink>
 
                     {dayTx.length === 0 ? (
                         <p className="rounded-xl bg-[#f4f4f4] px-4 py-8 text-center text-sm text-neutral-500">
@@ -1505,7 +1500,7 @@ function DayModal({
                                 <span className="ml-1.5 text-neutral-500">({dayTx.length})</span>
                             )}
                         </span>
-                        <i className="fa-solid fa-chevron-right text-xs text-neutral-500" aria-hidden="true" />
+                        <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
                     </button>
                 </div>
             )}
@@ -2038,7 +2033,7 @@ export default function BudgetCalendar() {
                 const atStart = !!(financeStartMonth && month <= financeStartMonth)
                 const controls = (
                     <>
-                        <ArrowButton dir="prev" label="Previous month" onClick={() => !atStart && setMonth((m) => addMonths(m, -1))} />
+                        <ArrowButton dir="prev" label="Previous month" disabled={atStart} onClick={() => !atStart && setMonth((m) => addMonths(m, -1))} />
                         <ArrowButton dir="next" label="Next month" onClick={() => setMonth((m) => addMonths(m, 1))} />
                         {month !== currentMonth() && <BarButton onClick={() => setMonth(currentMonth())}>This month</BarButton>}
                     </>

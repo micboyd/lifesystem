@@ -747,10 +747,7 @@ export default function NutritionPlanner({
                         {board && (
                             <span className="mr-2 flex items-center gap-2">
                                 {!isThisWeek && (
-                                    <BarButton
-                                        onClick={() => setAnchor(today)}
-                                        className="!border-neutral-300"
-                                    >
+                                    <BarButton onClick={() => setAnchor(today)}>
                                         This week
                                     </BarButton>
                                 )}
@@ -1182,7 +1179,7 @@ function NutritionWeekHero({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {!isThisWeek && (
-                        <BarButton onClick={() => onPick(today)} className="!border-neutral-300">
+                        <BarButton onClick={() => onPick(today)}>
                             This week
                         </BarButton>
                     )}

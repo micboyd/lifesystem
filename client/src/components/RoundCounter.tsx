@@ -98,7 +98,7 @@ export default function RoundCounter({
                             type="button"
                             onClick={() => onChange?.(Math.min(target, done + 1))}
                             disabled={complete}
-                            className="h-11 shrink-0 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 active:bg-neutral-100 disabled:opacity-40"
+                            className="h-11 shrink-0 bg-[#f4f4f4] px-4 text-sm font-medium text-neutral-900 transition-colors hover:bg-[#ebebeb] active:bg-[#e2e2e2] disabled:opacity-40"
                         >
                             +1 {one}
                         </button>

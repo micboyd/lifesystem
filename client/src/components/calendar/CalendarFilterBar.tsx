@@ -81,10 +81,11 @@ export default function CalendarFilterBar({ onChanged }: { onChanged: () => void
                     aria-haspopup="true"
                     aria-expanded={open}
                     className={[
-                        'inline-flex h-11 lg:h-10 shrink-0 items-center gap-2.5 whitespace-nowrap border px-3.5 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors',
+                        // BarButton's grey look; black while open or filtering.
+                        'inline-flex h-11 lg:h-10 shrink-0 items-center gap-2.5 whitespace-nowrap px-[18px] text-[11px] font-medium uppercase tracking-[0.12em] transition-colors',
                         open || activeFilters
-                            ? 'border-neutral-900 bg-neutral-900 text-white'
-                            : 'border-neutral-300 bg-white text-neutral-900 hover:border-neutral-900',
+                            ? 'bg-neutral-900 text-white'
+                            : 'bg-[#f4f4f4] text-neutral-900 hover:bg-[#ebebeb]',
                     ].join(' ')}
                 >
                     Filters

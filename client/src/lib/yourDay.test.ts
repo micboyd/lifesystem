@@ -133,9 +133,9 @@ describe('yourDay', () => {
         expect(d).toMatchObject({ done: 2, total: 3 })
     })
 
-    it('puts snacks with the any-time things, behind a meal due now for next', () => {
+    it('leaves snacks out — only breakfast, lunch and dinner show', () => {
         const d = yourDay(inputs({ nowMin: 13 * 60, meals: [meal('lunch'), meal('snack')] }))
-        expect(step(d, 'meal-snack')).toMatchObject({ title: 'Snack', part: null })
+        expect(d.steps.some((s) => s.id === 'meal-snack')).toBe(false)
         expect(d.next?.id).toBe('meal-lunch')
     })
 

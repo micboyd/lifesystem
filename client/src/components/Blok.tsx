@@ -102,19 +102,100 @@ export function BarButton({
     )
 }
 
-/** Square previous / next arrows. */
-export function ArrowButton({ dir, label, onClick }: { dir: 'prev' | 'next'; label: string; onClick: () => void }) {
+/**
+ * The one square icon button: soft grey fill, no border, the same height as a
+ * BarButton. `sm` (40px on phones, 32px above) is for inside popovers. Exported as a
+ * class string too, for triggers that have to be a raw element.
+ */
+export const ICON_BUTTON =
+    'grid shrink-0 place-items-center bg-[#f4f4f4] text-neutral-900 transition-colors hover:bg-[#ebebeb] active:bg-[#e2e2e2] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#f4f4f4]'
+export const ICON_BUTTON_SIZE = { md: CONTROL_SQ, sm: 'h-10 w-10 sm:h-8 sm:w-8' } as const
+
+export function IconButton({
+    icon,
+    label,
+    onClick,
+    size = 'md',
+    disabled,
+    className = '',
+}: {
+    /** Font Awesome class string, e.g. "fa-solid fa-download". */
+    icon: string
+    label: string
+    onClick?: () => void
+    size?: 'md' | 'sm'
+    disabled?: boolean
+    className?: string
+}) {
     return (
         <button
             type="button"
             aria-label={label}
+            title={label}
             onClick={onClick}
-            className="grid h-11 w-11 shrink-0 place-items-center bg-[#f4f4f4] hover:bg-[#ebebeb] lg:h-10 lg:w-10"
+            disabled={disabled}
+            className={`${ICON_BUTTON} ${ICON_BUTTON_SIZE[size]} ${className}`}
         >
-            <i className={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'} text-[12px]`} aria-hidden="true" />
+            <i className={`${icon} text-[12px]`} aria-hidden="true" />
         </button>
     )
 }
+
+/** Square previous / next arrows: the only prev/next control in the app. */
+export function ArrowButton({
+    dir,
+    label,
+    onClick,
+    disabled,
+    size = 'md',
+}: {
+    dir: 'prev' | 'next'
+    label: string
+    onClick: () => void
+    disabled?: boolean
+    size?: 'md' | 'sm'
+}) {
+    return (
+        <IconButton
+            icon={`fa-solid ${dir === 'prev' ? 'fa-chevron-left' : 'fa-chevron-right'}`}
+            label={label}
+            onClick={onClick}
+            disabled={disabled}
+            size={size}
+        />
+    )
+}
+
+/** "← Back to …" above a page or panel title. */
+export function BackLink({
+    children,
+    to,
+    onClick,
+    className = '',
+}: {
+    children: ReactNode
+    to?: string
+    onClick?: () => void
+    className?: string
+}) {
+    const cls = `inline-flex items-center gap-2 self-start text-[13px] font-medium text-neutral-600 transition-colors hover:text-neutral-900 ${className}`
+    const inner = (
+        <>
+            <i className="fa-solid fa-arrow-left text-[11px]" aria-hidden="true" />
+            {children}
+        </>
+    )
+    return to ? (
+        <Link to={to} className={cls}>
+            {inner}
+        </Link>
+    ) : (
+        <button type="button" onClick={onClick} className={cls}>
+            {inner}
+        </button>
+    )
+}
+
 
 export function Eyebrow({ children, className = '' }: { children: ReactNode; className?: string }) {
     return <p className={`${CAPS} text-neutral-600 ${className}`}>{children}</p>

@@ -566,6 +566,7 @@ export default function Finances() {
                             <ArrowButton
                                 dir="prev"
                                 label="Previous month"
+                                disabled={!!(financeStartMonth && month <= financeStartMonth)}
                                 onClick={() => {
                                     if (!(financeStartMonth && month <= financeStartMonth)) setMonth((m) => addMonths(m, -1))
                                 }}
@@ -583,6 +584,7 @@ export default function Finances() {
                     <ArrowButton
                         dir="prev"
                         label="Previous month"
+                        disabled={!!(financeStartMonth && month <= financeStartMonth)}
                         onClick={() => {
                             if (!(financeStartMonth && month <= financeStartMonth)) setMonth((m) => addMonths(m, -1))
                         }}

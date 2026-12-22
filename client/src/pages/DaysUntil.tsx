@@ -366,7 +366,7 @@ export default function DaysUntil() {
                                         Fills in the name and date from an existing event
                                     </span>
                                 </span>
-                                <i className="fa-solid fa-chevron-right text-[11px] text-neutral-300" aria-hidden="true" />
+                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
                             </button>
                         )}
 

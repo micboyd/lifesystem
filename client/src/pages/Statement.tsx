@@ -339,13 +339,13 @@ function MonthHeader({ nav, status }: { nav: MonthNav; status: ReactNode }) {
                 actions={
                     <>
                         <ArrowButton dir="prev" label="Previous month" onClick={nav.onPrev} />
-                        <ArrowButton dir="next" label="Next month" onClick={() => !nav.nextDisabled && nav.onNext()} />
+                        <ArrowButton dir="next" label="Next month" disabled={nav.nextDisabled} onClick={() => !nav.nextDisabled && nav.onNext()} />
                     </>
                 }
             />
             <div className="mt-4 flex gap-2 sm:hidden">
                 <ArrowButton dir="prev" label="Previous month" onClick={nav.onPrev} />
-                <ArrowButton dir="next" label="Next month" onClick={() => !nav.nextDisabled && nav.onNext()} />
+                <ArrowButton dir="next" label="Next month" disabled={nav.nextDisabled} onClick={() => !nav.nextDisabled && nav.onNext()} />
                 <span className="self-center text-[13px] text-neutral-600">{status}</span>
             </div>
         </div>

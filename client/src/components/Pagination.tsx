@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import { buildPageItems, clampPage, type PageItem } from '../lib/pagination'
+import { ICON_BUTTON } from './Blok'
 
 interface PaginationProps {
     page: number
@@ -40,14 +41,10 @@ export default function Pagination({
         go(moves[e.key])
     }
 
+    // The app's one prev/next look (Blok ArrowButton), kept as a slot so it
+    // shrinks with the page numbers on the narrowest phones.
     const arrowClass = (enabled: boolean) =>
-        [
-            SLOT,
-            'border border-neutral-300',
-            enabled
-                ? 'text-neutral-600 hover:bg-neutral-50'
-                : 'cursor-not-allowed text-neutral-300',
-        ].join(' ')
+        [SLOT, ICON_BUTTON, enabled ? '' : 'cursor-not-allowed'].join(' ')
 
     const renderItem = (item: PageItem) => {
         if (item.kind === 'gap') {
@@ -101,7 +98,7 @@ export default function Pagination({
                 onClick={() => go(current - 1)}
                 className={arrowClass(current > 1)}
             >
-                <i className="fa-solid fa-chevron-left text-xs" aria-hidden="true" />
+                <i className="fa-solid fa-chevron-left text-[12px]" aria-hidden="true" />
             </button>
 
             {/* Phones: no siblings, so seven slots fit a 375px screen without wrapping. */}
@@ -117,7 +114,7 @@ export default function Pagination({
                 onClick={() => go(current + 1)}
                 className={arrowClass(current < pageCount)}
             >
-                <i className="fa-solid fa-chevron-right text-xs" aria-hidden="true" />
+                <i className="fa-solid fa-chevron-right text-[12px]" aria-hidden="true" />
             </button>
         </nav>
     )

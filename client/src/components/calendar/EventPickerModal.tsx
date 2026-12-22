@@ -38,7 +38,7 @@ export default function EventPickerModal({ events, onClose, onSelect }: Props) {
                                 </span>
                             </span>
                             <i
-                                className="fa-solid fa-chevron-right text-xs text-neutral-300"
+                                className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400"
                                 aria-hidden="true"
                             />
                         </button>

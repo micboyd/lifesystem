@@ -248,7 +248,7 @@ export default function Profile() {
                                         Choose what counts on Your day, and on which days
                                     </p>
                                 </div>
-                                <i className="fa-solid fa-chevron-right text-xs text-neutral-300" aria-hidden="true" />
+                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
                             </Link>
 
                             <Link
@@ -264,7 +264,7 @@ export default function Profile() {
                                         Add people's birthdays to appear on your calendar
                                     </p>
                                 </div>
-                                <i className="fa-solid fa-chevron-right text-xs text-neutral-300" aria-hidden="true" />
+                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
                             </Link>
 
                             <Link
@@ -280,7 +280,7 @@ export default function Profile() {
                                         Count the days since a milestone, habit or fresh start
                                     </p>
                                 </div>
-                                <i className="fa-solid fa-chevron-right text-xs text-neutral-300" aria-hidden="true" />
+                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
                             </Link>
 
                             <Link
@@ -296,7 +296,7 @@ export default function Profile() {
                                         Count down to a trip, deadline or milestone
                                     </p>
                                 </div>
-                                <i className="fa-solid fa-chevron-right text-xs text-neutral-300" aria-hidden="true" />
+                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
                             </Link>
                         </CardBody>
                     </Card>

@@ -133,7 +133,7 @@ function RowList({ rows }: { rows: SummaryRow[] }) {
                             >
                                 {body}
                                 <i
-                                    className="fa-solid fa-chevron-right self-center text-[11px] text-neutral-300"
+                                    className="fa-solid fa-chevron-right self-center shrink-0 text-[11px] text-neutral-400"
                                     aria-hidden="true"
                                 />
                             </button>

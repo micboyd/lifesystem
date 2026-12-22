@@ -4,6 +4,7 @@ import Container from '../components/Container'
 import Button from '../components/Button'
 import Input from '../components/Input'
 import Spinner from '../components/Spinner'
+import { ArrowButton } from '../components/Blok'
 import {
     listGroups,
     listRows,
@@ -119,7 +120,7 @@ function SubItemRow({ item, onSave, onDelete, onTogglePaid }: SubItemRowProps) {
                 type="button"
                 onClick={() => onTogglePaid(item._id, !item.paid)}
                 aria-label={item.paid ? 'Mark unpaid' : 'Mark paid'}
-                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition-colors ${item.paid ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-neutral-300 hover:border-emerald-400'}`}
+                className={`grid h-[18px] w-[18px] shrink-0 place-items-center border transition-colors ${item.paid ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-400 bg-white hover:border-neutral-900'}`}
             >
                 {item.paid && <i className="fa-solid fa-check text-[9px]" aria-hidden="true" />}
             </button>
@@ -374,29 +375,19 @@ export default function FinanceBreakdown() {
                     {/* Month navigator — recurring rows only */}
                     {isRecurring && (
                         <div className="mb-8 flex items-center gap-3">
-                            <button
-                                type="button"
+                            <ArrowButton
+                                dir="prev"
+                                label="Previous month"
                                 onClick={() => setMonth((m) => addMonths(m, -1))}
-                                className="grid h-9 w-9 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
-                            >
-                                <i
-                                    className="fa-solid fa-chevron-left text-sm"
-                                    aria-hidden="true"
-                                />
-                            </button>
+                            />
                             <span className="min-w-[160px] text-center text-base font-medium text-neutral-900">
                                 {formatMonth(month)}
                             </span>
-                            <button
-                                type="button"
+                            <ArrowButton
+                                dir="next"
+                                label="Next month"
                                 onClick={() => setMonth((m) => addMonths(m, 1))}
-                                className="grid h-9 w-9 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
-                            >
-                                <i
-                                    className="fa-solid fa-chevron-right text-sm"
-                                    aria-hidden="true"
-                                />
-                            </button>
+                            />
                             {month !== currentMonth() && (
                                 <button
                                     type="button"

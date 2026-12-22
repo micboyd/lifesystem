@@ -327,7 +327,7 @@ function AreaRow({
             </div>
             <Score value={score} className="text-[22px]" />
             <i
-                className="fa-solid fa-chevron-right text-[11px] text-neutral-500"
+                className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400"
                 aria-hidden="true"
             />
         </button>

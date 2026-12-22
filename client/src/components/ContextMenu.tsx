@@ -72,7 +72,7 @@ export default function ContextMenu({ x, y, items, onClose }: ContextMenuProps) 
             style={{ left: pos.left, top: pos.top }}
             onMouseDown={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
-            className="fixed z-[100] min-w-48 rounded-xl bg-white p-1 shadow-lg ring-1 ring-hairline"
+            className="fixed z-[100] min-w-48 border border-neutral-900 bg-white p-1"
         >
             {items.map((item, i) =>
                 item === 'divider' ? (

@@ -10,6 +10,7 @@ import {
     type ReactNode,
 } from 'react'
 import { addDays, parseDateKey, WEEKDAYS_LONG, MONTHS } from '../../lib/calendar'
+import { ICON_BUTTON, ICON_BUTTON_SIZE } from '../Blok'
 
 /**
  * The building blocks shared by the week planners (Fitness and Nutrition): a
@@ -395,11 +396,13 @@ export function HeroIconButton({
             title={label}
             onClick={onClick}
             disabled={disabled}
-            className={`grid h-11 w-11 shrink-0 place-items-center transition-colors lg:h-10 lg:w-10 disabled:opacity-60 ${
- primary ? 'bg-neutral-900 text-white hover:bg-black' : 'bg-[#f4f4f4] bg-white text-neutral-900 hover:bg-[#ebebeb]'
- }`}
+            className={
+                primary
+                    ? 'grid h-11 w-11 shrink-0 place-items-center bg-neutral-900 text-white transition-colors hover:bg-black disabled:opacity-40 lg:h-10 lg:w-10'
+                    : `${ICON_BUTTON} ${ICON_BUTTON_SIZE.md}`
+            }
         >
-            <i className={`${icon} text-xs`} aria-hidden="true" />
+            <i className={`${icon} text-[12px]`} aria-hidden="true" />
         </button>
     )
 }
@@ -423,14 +426,14 @@ export function HeroButton({
 }) {
     const soft = useSoftHero()
     void soft
-    const look = primary ? 'bg-neutral-900 text-white hover:bg-black' : 'border border-neutral-300 bg-white text-neutral-900 hover:border-neutral-900'
+    const look = primary ? 'bg-neutral-900 text-white hover:bg-black' : 'bg-[#f4f4f4] text-neutral-900 hover:bg-[#ebebeb]'
     return (
         <button
             type="button"
             onClick={onClick}
             disabled={disabled}
             aria-label={iconOnlyOnPhone && typeof children === 'string' ? children : undefined}
-            className={`inline-flex h-11 items-center gap-2 whitespace-nowrap px-4 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors disabled:opacity-60 lg:h-10 ${look}`}
+            className={`inline-flex h-11 items-center gap-2 whitespace-nowrap px-4 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors disabled:opacity-40 lg:h-10 ${look}`}
         >
             <i className={`${icon} text-xs`} aria-hidden="true" />
             {iconOnlyOnPhone ? <span className="hidden sm:inline">{children}</span> : children}

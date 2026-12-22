@@ -7,6 +7,7 @@ import {
     type MouseEvent as ReactMouseEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { ArrowButton } from './Blok'
 
 export interface DateRange {
     start: string
@@ -635,13 +636,13 @@ export default function DatePicker({
                                 onClick={clearValue}
                                 role="button"
                                 aria-label="Clear"
-                                className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-neutral-300 transition-colors duration-150 hover:bg-neutral-200 hover:text-neutral-600"
+                                className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-neutral-400 transition-colors duration-150 hover:bg-neutral-200 hover:text-neutral-600"
                             >
                                 <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
                             </span>
                         ) : compact ? null : (
                             <i
-                                className={`fa-solid fa-chevron-down shrink-0 text-[11px] text-neutral-300 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                                className={`fa-solid fa-chevron-down shrink-0 text-[11px] text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
                                 aria-hidden="true"
                             />
                         )}
@@ -661,14 +662,7 @@ export default function DatePicker({
                 >
                     {/* Header nav */}
                     <div className="mb-3 flex items-center justify-between gap-2">
-                        <button
-                            type="button"
-                            onClick={goPrev}
-                            aria-label="Previous"
-                            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-neutral-200 text-neutral-500 sm:h-8 sm:w-8 transition-colors duration-150 hover:border-neutral-300 hover:bg-neutral-50"
-                        >
-                            <i className="fa-solid fa-chevron-left text-xs" aria-hidden="true" />
-                        </button>
+                        <ArrowButton dir="prev" label="Previous" onClick={goPrev} size="sm" />
                         <button
                             type="button"
                             onClick={cycleHeaderView}
@@ -677,14 +671,7 @@ export default function DatePicker({
                         >
                             {headerLabel}
                         </button>
-                        <button
-                            type="button"
-                            onClick={goNext}
-                            aria-label="Next"
-                            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-neutral-200 text-neutral-500 sm:h-8 sm:w-8 transition-colors duration-150 hover:border-neutral-300 hover:bg-neutral-50"
-                        >
-                            <i className="fa-solid fa-chevron-right text-xs" aria-hidden="true" />
-                        </button>
+                        <ArrowButton dir="next" label="Next" onClick={goNext} size="sm" />
                     </div>
 
                     {/* Days view */}
@@ -812,7 +799,7 @@ export default function DatePicker({
                         <button
                             type="button"
                             onClick={goToday}
-                            className="inline-flex items-center gap-1.5 rounded-[10px] px-3 h-8 text-xs font-medium text-neutral-600 transition-colors duration-150 hover:bg-neutral-100 hover:text-neutral-900"
+                            className="inline-flex h-10 items-center gap-1.5 px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:h-8"
                         >
                             <i className="fa-regular fa-calendar-check" aria-hidden="true" />
                             {isMonth ? 'This month' : 'Today'}
@@ -825,7 +812,7 @@ export default function DatePicker({
                                     clearValue(e)
                                     setOpen(false)
                                 }}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium text-neutral-600 transition-colors duration-150 hover:bg-neutral-100 hover:text-neutral-900"
+                                className="inline-flex h-10 items-center gap-1.5 px-3 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:h-8"
                             >
                                 <i className="fa-solid fa-xmark" aria-hidden="true" />
                                 Clear

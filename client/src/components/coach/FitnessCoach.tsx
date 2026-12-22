@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FIELD_BASE, FIELD_IDLE } from '../fieldStyles'
 import { Link } from 'react-router-dom'
 import Drawer from '../Drawer'
 import EmptyState from '../EmptyState'
@@ -1025,7 +1026,7 @@ function RateButton({
             disabled={disabled}
             aria-label={label}
             title={disabled ? 'Nothing further that way in your library' : undefined}
-            className="h-9 whitespace-nowrap bg-white px-3 text-[13px] text-neutral-900 shadow-[inset_0_0_0_1px_#d4d4d4] hover:shadow-[inset_0_0_0_1px_#111111] disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-9 whitespace-nowrap bg-[#f4f4f4] px-3 text-[13px] text-neutral-900 transition-colors hover:bg-[#ebebeb] disabled:cursor-not-allowed disabled:opacity-40"
         >
             {children}
         </button>
@@ -1079,7 +1080,7 @@ function LowestWeightField() {
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     placeholder="e.g. 90"
-                    className="h-11 w-28 bg-white px-3 text-[15px] shadow-[inset_0_0_0_1px_#d4d4d4] focus:shadow-[inset_0_0_0_1px_#111111] focus:outline-none lg:h-10"
+                    className={`h-11 w-28 px-3 lg:h-10 ${FIELD_BASE} ${FIELD_IDLE}`}
                 />
                 <span className="text-[14px] text-neutral-600">kg</span>
                 <BarButton solid onClick={() => void save()} disabled={busy || !valid || !changed}>

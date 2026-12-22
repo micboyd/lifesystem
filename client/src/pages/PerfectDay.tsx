@@ -1,6 +1,5 @@
-import { PageHero } from '../components/Blok'
+import { BackLink, PageHero } from '../components/Blok'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import Container from '../components/Container'
 import Button from '../components/Button'
 import Checkbox from '../components/Checkbox'
@@ -18,7 +17,7 @@ import type { HabitDef, PerfectDaySelection } from '../types'
 
 /**
  * Perfect day: tick what Your day counts, and on which weekdays — a weigh-in
- * on Mondays only, no snack on rest days — and which foods never count, so a
+ * on Mondays only — and which foods never count, so a
  * flat white with breakfast isn't one more thing to tick.
  */
 
@@ -65,7 +64,6 @@ const FIXED_GROUPS: { title: string; rows: Row[] }[] = [
         rows: [
             { key: mealKey('breakfast'), label: 'Breakfast', detail: 'Each meal planned in the slot.', icon: 'fa-solid fa-mug-saucer' },
             { key: mealKey('lunch'), label: 'Lunch', detail: 'Each meal planned in the slot.', icon: 'fa-solid fa-bowl-food' },
-            { key: mealKey('snack'), label: 'Snacks', detail: 'Each snack planned that day.', icon: 'fa-solid fa-apple-whole' },
             { key: mealKey('dinner'), label: 'Dinner', detail: 'Each meal planned in the slot.', icon: 'fa-solid fa-utensils' },
         ],
     },
@@ -167,10 +165,9 @@ export default function PerfectDay() {
 
     return (
         <Container as="main" className="py-8 sm:py-10">
-            <Link to="/profile" className="mb-4 inline-flex items-center gap-2 text-[13px] text-neutral-500 hover:text-neutral-900">
-                <i className="fa-solid fa-arrow-left text-[11px]" aria-hidden="true" />
+            <BackLink to="/profile" className="mb-4">
                 Profile
-            </Link>
+            </BackLink>
             <div className="mb-6 sm:mb-8">
                 <PageHero phone eyebrow="The template Today is measured against" title="Perfect day" actions={<><Button onClick={save} disabled={saving || !groups}>
                     {saving ? 'Saving…' : 'Save'}

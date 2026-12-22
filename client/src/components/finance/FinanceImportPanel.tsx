@@ -1,3 +1,4 @@
+import { BackLink } from '../Blok'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Textarea from '../Textarea'
@@ -152,14 +153,9 @@ export default function FinanceImportPanel() {
     return (
         <div className="flex flex-col gap-6">
             <div>
-                <button
-                    type="button"
-                    onClick={() => navigate('/finances')}
-                    className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-neutral-500 transition-colors hover:text-neutral-900"
-                >
-                    <i className="fa-solid fa-arrow-left text-xs" aria-hidden="true" />
+                <BackLink onClick={() => navigate('/finances')} className="mb-3">
                     Back to monthly
-                </button>
+                </BackLink>
                 <h2 className="text-xl font-bold tracking-tight text-neutral-950">Import a finance plan</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     Paste a plan, preview what it changes, then apply it. Changes take effect from the plan&apos;s
