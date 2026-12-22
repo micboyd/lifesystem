@@ -20,10 +20,23 @@ to connect, and both use the same tools (`server/shared/src/mcp/tools.ts`):
 | `plan_meals` | write | Adds meals to planner slots as planned. Only adds; a slot with an away note is refused. **Dry run by default**, with each day's totals before and after. |
 | `save_meals` | write | Adds library meals or edits them by name (only the fields given). New macros flow into days still only planned. **Dry run by default.** |
 | `adjust_plan_targets` | write | A dated target change on a Plan, kept in its history; earlier days keep their targets. **Dry run by default.** |
+| `create_nutrition_plan` | write | A new Plan (cut / maintain / gain) with daily targets (calories required) and optional kg per week. Refused if it overlaps another Plan. **Dry run by default.** |
+| `delete_nutrition_plan` | write, deletes | Deletes a Plan by name. Meals and planner entries are not touched. **Dry run by default.** |
+| `delete_meals` | write, deletes | Deletes library meals by name (or id), or `all: true`. Their planned entries go; eaten and skipped ones stay as history. An unknown name is an error. **Dry run by default.** |
+| `clear_meal_planner` | write, deletes | Removes planner entries between two dates (inclusive), optionally by slot or name. Planned only, unless `include_logged: true`; away notes stay. Up to 366 days. **Dry run by default.** |
+| `get_fitness_library` | read | Exercises, workouts, conditioning categories and sessions, in the backup file's shape, with ids. |
+| `get_fitness_planner` | read | The fitness planner day by day (at most 63 days): entries with ids, skipped state, plan, day and week flags, and logs. |
+| `save_fitness_library` | write | Adds or edits library items by name (`merge`, default, or `add`), through the same import the app's library backup uses. Never removes. **Dry run by default.** |
+| `edit_fitness_planner` | write, deletes | Adds, moves, skips and removes planner entries, and sets or removes day/week flags, all-or-nothing. A removed entry that was sent to Garmin comes off the watch. **Dry run by default.** |
+| `delete_fitness_items` | write, deletes | Deletes exercises, workouts, sessions or categories by id or name, with the app's knock-on effects (an exercise leaves its workouts; session logs are unlinked). **Dry run by default.** |
 
-There are no hard deletes. When a plan replaces a manual figure, that figure
-is soft-deleted (`deletedAt`) and can be put back. Every applied write goes in
-the audit log with source `mcp` and the tool name.
+Deletes are allowed, but every one is a dry run first, and each applied write
+runs in one MongoDB transaction with its audit entry (source `mcp`, the tool
+name, and every removed document in full). Library meals, exercises,
+workouts, conditioning sessions and categories are soft-deleted (`deletedAt`)
+and can be put back; planner entries, flags and Plans are removed, and their
+whole documents stay in the audit entry. When a finance plan replaces a manual
+figure, that figure is soft-deleted too.
 
 ## 1. Claude custom connector (remote, OAuth)
 

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'net'
 import { randomBytes, createHash } from 'crypto'
 import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
-import { MongoMemoryServer } from 'mongodb-memory-server'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import samplePlan from '../../../docs/imports/finance-plan-2026-12.json'
@@ -21,7 +21,7 @@ import { applyFinance } from '../imports/finance'
  * auth from a 401, register, sign in on the consent page, swap the code for
  * tokens (PKCE), then initialize MCP and call both tools.
  */
-let mongo: MongoMemoryServer
+let mongo: MongoMemoryReplSet
 let server: Server
 let base: string
 const REDIRECT = 'http://localhost:6274/oauth/callback'
@@ -29,7 +29,7 @@ const EMAIL = 'me@example.test'
 const PASSWORD = 'correct horse battery staple'
 
 beforeAll(async () => {
-    mongo = await MongoMemoryServer.create()
+    mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
     await mongoose.connect(mongo.getUri())
     await FinanceEntry.syncIndexes()
     process.env.OAUTH_SECRET = randomBytes(32).toString('hex')
@@ -144,7 +144,7 @@ describe('remote MCP over OAuth', () => {
         expect(client.getServerVersion()?.name).toBe('adminlife')
 
         const { tools } = await client.listTools()
-        expect(tools.map((t) => t.name)).toEqual(['get_finance_month', 'apply_finance_plan', 'get_meal_library', 'get_nutrition_plans', 'get_meal_planner', 'plan_meals', 'save_meals', 'adjust_plan_targets'])
+        expect(tools.map((t) => t.name)).toEqual(['get_finance_month', 'apply_finance_plan', 'get_meal_library', 'get_nutrition_plans', 'get_meal_planner', 'plan_meals', 'save_meals', 'adjust_plan_targets', 'create_nutrition_plan', 'delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'get_fitness_library', 'get_fitness_planner', 'save_fitness_library', 'edit_fitness_planner', 'delete_fitness_items'])
 
         const month = textOf(await client.callTool({ name: 'get_finance_month', arguments: { month: '2026-12' } }))
         expect(month.groups.map((g: { name: string }) => g.name)).toEqual(['Income', 'Bills', 'Spending', 'Savings'])
@@ -177,7 +177,7 @@ describe('remote MCP over OAuth', () => {
         expect(await AuditLog.findById(saved.auditId).lean()).toMatchObject({ source: 'mcp', tool: 'save_meals' })
 
         const library = textOf(await client.callTool({ name: 'get_meal_library', arguments: { types: ['dinner'] } }))
-        expect(library).toEqual([{ name: 'Turkey chilli', types: ['dinner'], macros: meals[0].macros, ingredients: [] }])
+        expect(library).toEqual([{ id: expect.any(String), name: 'Turkey chilli', types: ['dinner'], macros: meals[0].macros, ingredients: [] }])
 
         const placements = [{ date: '2027-01-04', slot: 'dinner', meal: 'turkey chilli' }]
         const bad = await client.callTool({ name: 'plan_meals', arguments: { placements: [{ date: '2027-01-04', slot: 'dinner', meal: 'Lasagne' }] } })
@@ -209,7 +209,7 @@ describe('remote MCP over OAuth', () => {
         const tokens = await connect({ allowWrite: true })
         const refreshed = await (await fetch(`${base}/token`, form({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: tokens.clientId }))).json() as Record<string, string>
         const client = await mcpClient(refreshed.access_token)
-        expect((await client.listTools()).tools).toHaveLength(8)
+        expect((await client.listTools()).tools).toHaveLength(17)
         await client.close()
 
         const api = await fetch(`${base}/api/export/finance-month?month=2026-12`, { headers: { Authorization: `Bearer ${refreshed.access_token}` } })

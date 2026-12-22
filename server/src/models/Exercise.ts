@@ -1,4 +1,5 @@
-import { Schema, model, Document, Types } from 'mongoose'
+import { Schema, model, Document, Types, Model } from 'mongoose'
+import { softDeletePlugin, type SoftDeleteStatics } from '../lib/softDelete'
 
 export interface IExercise extends Document {
     user: Types.ObjectId
@@ -44,4 +45,7 @@ const exerciseSchema = new Schema<IExercise>(
 exerciseSchema.index({ user: 1, order: 1 })
 exerciseSchema.index({ user: 1, importBatch: 1 })
 
-export default model<IExercise>('Exercise', exerciseSchema)
+// Deleting a exercise only marks it deleted (lib/softDelete), so it can be put back.
+exerciseSchema.plugin(softDeletePlugin)
+
+export default model<IExercise, Model<IExercise> & SoftDeleteStatics>('Exercise', exerciseSchema)

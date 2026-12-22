@@ -1,4 +1,5 @@
-import { Schema, model, Document, Types } from 'mongoose'
+import { Schema, model, Document, Types, Model } from 'mongoose'
+import { softDeletePlugin, type SoftDeleteStatics } from '../lib/softDelete'
 import type { Phased } from '../lib/phases'
 import { WORKOUT_LEVELS, type WorkoutLevel } from '../lib/workoutLevel'
 import type { WatchStep } from '../lib/watchSteps'
@@ -128,4 +129,7 @@ const conditioningSessionSchema = new Schema<IConditioningSession>(
 conditioningSessionSchema.index({ user: 1, order: 1 })
 conditioningSessionSchema.index({ user: 1, importBatch: 1 })
 
-export default model<IConditioningSession>('ConditioningSession', conditioningSessionSchema)
+// Deleting a session only marks it deleted (lib/softDelete), so it can be put back.
+conditioningSessionSchema.plugin(softDeletePlugin)
+
+export default model<IConditioningSession, Model<IConditioningSession> & SoftDeleteStatics>('ConditioningSession', conditioningSessionSchema)

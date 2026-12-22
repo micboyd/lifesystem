@@ -1,4 +1,5 @@
-import { Schema, model, Document, Types } from 'mongoose'
+import { Schema, model, Document, Types, Model } from 'mongoose'
+import { softDeletePlugin, type SoftDeleteStatics } from '../lib/softDelete'
 
 export const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack'] as const
 export type MealType = (typeof MEAL_TYPES)[number]
@@ -111,4 +112,7 @@ const mealSchema = new Schema<IMeal>(
 mealSchema.index({ user: 1, order: 1 })
 mealSchema.index({ user: 1, importBatch: 1 })
 
-export default model<IMeal>('Meal', mealSchema)
+// Deleting a meal only marks it deleted (lib/softDelete), so it can be put back.
+mealSchema.plugin(softDeletePlugin)
+
+export default model<IMeal, Model<IMeal> & SoftDeleteStatics>('Meal', mealSchema)

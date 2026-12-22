@@ -1,4 +1,5 @@
-import { Schema, model, Document, Types } from 'mongoose'
+import { Schema, model, Document, Types, Model } from 'mongoose'
+import { softDeletePlugin, type SoftDeleteStatics } from '../lib/softDelete'
 
 /**
  * A user's own label for conditioning sessions, e.g. "Running" or "Rugby".
@@ -39,4 +40,7 @@ const conditioningGroupSchema = new Schema<IConditioningGroup>(
     { timestamps: true }
 )
 
-export default model<IConditioningGroup>('ConditioningGroup', conditioningGroupSchema)
+// Deleting a category only marks it deleted (lib/softDelete), so it can be put back.
+conditioningGroupSchema.plugin(softDeletePlugin)
+
+export default model<IConditioningGroup, Model<IConditioningGroup> & SoftDeleteStatics>('ConditioningGroup', conditioningGroupSchema)

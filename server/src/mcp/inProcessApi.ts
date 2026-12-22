@@ -1,9 +1,21 @@
-import { ApiError, MAX_PLANNER_DAYS, MONTH_RE, TOOLS, addDays, isRealDate, type ApiClient, type ToolScope } from '@adminlife/shared'
+import { ApiError, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, TOOLS, addDays, isRealDate, type ApiClient, type ToolScope } from '@adminlife/shared'
 import { hasScope, type AuthInfo } from '../middleware/auth'
 import { tokenReadLimiter, tokenWriteLimiter } from '../lib/rateLimit'
 import type { AuditContext } from '../lib/audit'
 import { applyFinance, readFinanceMonth } from '../imports/finance'
-import { applyPlanMeals, applyPlanTargets, applySaveMeals, readMealLibrary, readMealPlanner, readNutritionPlans } from '../imports/nutrition'
+import {
+    applyClearPlanner,
+    applyCreatePlan,
+    applyDeleteMeals,
+    applyDeletePlan,
+    applyPlanMeals,
+    applyPlanTargets,
+    applySaveMeals,
+    readMealLibrary,
+    readMealPlanner,
+    readNutritionPlans,
+} from '../imports/nutrition'
+import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary, readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 
 /**
  * The ApiClient the remote MCP server's tools use: the same functions the
@@ -60,6 +72,44 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async adjustPlanTargets(input, opts) {
             admit()
             return applyPlanTargets(ctx, input, opts)
+        },
+        async deleteMeals(input, opts) {
+            admit()
+            return applyDeleteMeals(ctx, input, opts)
+        },
+        async clearMealPlanner(input, opts) {
+            admit()
+            return applyClearPlanner(ctx, input, opts)
+        },
+        async createNutritionPlan(input, opts) {
+            admit()
+            return applyCreatePlan(ctx, input, opts)
+        },
+        async deleteNutritionPlan(input, opts) {
+            admit()
+            return applyDeletePlan(ctx, input, opts)
+        },
+        async getFitnessLibrary(q) {
+            admit()
+            return readFitnessLibrary(caller.userId, q)
+        },
+        async getFitnessPlanner(q) {
+            admit()
+            if (!isRealDate(q.start) || !isRealDate(q.end) || q.end < q.start) throw new ApiError(400, 'start and end must be dates, end not before start')
+            if (q.end > addDays(q.start, MAX_FITNESS_PLANNER_DAYS - 1)) throw new ApiError(400, `Read at most ${MAX_FITNESS_PLANNER_DAYS} days at once.`)
+            return readFitnessPlanner(caller.userId, q)
+        },
+        async saveFitnessLibrary(input, opts) {
+            admit()
+            return applySaveFitnessLibrary(ctx, input, opts)
+        },
+        async editFitnessPlanner(input, opts) {
+            admit()
+            return applyEditFitnessPlanner(ctx, input, opts)
+        },
+        async deleteFitnessItems(input, opts) {
+            admit()
+            return applyDeleteFitnessItems(ctx, input, opts)
         },
     }
 }

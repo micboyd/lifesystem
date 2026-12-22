@@ -1,9 +1,10 @@
 import type { z } from 'zod'
 import { countChanges, type ApplyError, type ApplyResult, type Change } from '../diff'
-import { AdjustTargetsInput, PlanMealsInput, SaveMealsInput } from './schema'
+import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, DeleteMealsInput, DeletePlanInput, PlanMealsInput, SaveMealsInput } from './schema'
 import {
     addMacros,
     cleanTargets,
+    datesBetween,
     dayTotals,
     isRealDate,
     leftOf,
@@ -26,7 +27,8 @@ import {
 /**
  * The pure planners behind the nutrition write tools: read the payload, check
  * it against the current state, and return the ops to run plus the change list
- * to show. Nothing here writes. None of these ever removes anything.
+ * to show. Nothing here writes. The delete planners (delete_meals,
+ * clear_meal_planner, delete_nutrition_plan) list every document they remove.
  */
 
 export interface MealFields {
@@ -46,6 +48,22 @@ export type NutritionOp =
     /** Days where the meal is still only planned take its new name and macros (as editing in the app does). */
     | { kind: 'syncPlanned'; meal: string; name: string; macros: Macros }
     | { kind: 'setAdjustments'; plan: string; adjustments: PlanAdjustmentDoc[] }
+    /** Library meals go (kept hidden by the soft delete, so they can be put back). */
+    | { kind: 'deleteMeals'; ids: string[] }
+    /** Planner entries go; the audit entry keeps each whole document. */
+    | { kind: 'deleteEntries'; ids: string[] }
+    | { kind: 'createPlan'; fields: NewPlanFields }
+    | { kind: 'deletePlan'; id: string }
+
+export interface NewPlanFields {
+    name: string
+    kind: 'cut' | 'maintain' | 'gain'
+    startDate: string
+    endDate: string
+    targets: Targets
+    weeklyRate?: number
+    notes?: string
+}
 
 export interface NutritionPlanOutput<S> {
     errors: ApplyError[]
@@ -227,6 +245,19 @@ export function planSaveMeals(payload: unknown, state: NutritionState): Nutritio
             return
         }
         seen.add(k)
+        const newName = m.newName?.trim().replace(/\s+/g, ' ')
+        if (newName !== undefined && nameKey(newName) !== k) {
+            const nk = nameKey(newName)
+            if (seen.has(nk)) {
+                out.errors.push({ path: `${path}.newName`, message: `"${newName}" is used twice in this list.` })
+                return
+            }
+            if (index.get(nk)?.length) {
+                out.errors.push({ path: `${path}.newName`, message: `A meal called "${index.get(nk)![0].name}" already exists. Pick another name.` })
+                return
+            }
+            seen.add(nk)
+        }
         const given: Partial<MealFields> = {}
         if (m.types) given.types = [...new Set(m.types)]
         if (m.macros) given.macros = fullMacros(m.macros)
@@ -238,6 +269,10 @@ export function planSaveMeals(payload: unknown, state: NutritionState): Nutritio
         const found = index.get(k) ?? []
         if (found.length > 1) {
             out.errors.push({ path: `${path}.name`, message: `${found.length} library meals are called "${name}". Rename one in the app first.` })
+            return
+        }
+        if (found.length === 0 && newName !== undefined) {
+            out.errors.push({ path: `${path}.name`, message: `No meal called "${name}" to rename.${suggest(state.meals, name)}` })
             return
         }
         if (found.length === 0) {
@@ -272,9 +307,10 @@ export function planSaveMeals(payload: unknown, state: NutritionState): Nutritio
             ;(set as Record<string, unknown>)[field] = value
             before[field] = current[field] ?? null
         }
-        // Same name, different capitalisation: take the new spelling.
-        if (name !== existing.name) {
-            set.name = name
+        // A rename, or the same name with different capitalisation: take the new spelling.
+        const finalName = newName ?? name
+        if (finalName !== existing.name) {
+            set.name = finalName
             before.name = existing.name
         }
         if (Object.keys(set).length === 0) {
@@ -376,4 +412,201 @@ export function planTargetAdjustment(payload: unknown, state: NutritionState, op
         after: { targets: after, ...(revision.reason ? { reason: revision.reason } : {}) },
     })
     return out
+}
+
+// ---------------------------------------------------------------- deletes
+
+/** A planner entry as a delete lists it: date, slot, name and status. */
+function entryChange(e: PlannerEntryDoc): Change {
+    return {
+        op: 'delete',
+        entity: 'MealPlanEntry',
+        id: e._id,
+        key: `${label(e.date, e.slot)}: ${e.name} (${e.status})`,
+        before: { date: e.date, slot: e.slot, meal: e.name, status: e.status, macros: e.macros, ...(e.extra ? { extra: true } : {}) },
+    }
+}
+
+const ID_RE = /^[a-f0-9]{24}$/i
+
+export interface DeleteMealsExtra {
+    meals: string[]
+    /** Planned entries removed with them. */
+    plannedRemoved: number
+    /** Eaten and skipped entries kept as history. */
+    loggedKept: number
+}
+
+/**
+ * Delete library meals, as the app's delete does: entries still only planned
+ * go with them; eaten and skipped entries stay, with the name and macros they
+ * were logged with. `state.entries` must hold every entry of the library's meals.
+ */
+export function planDeleteMeals(payload: unknown, state: NutritionState): NutritionPlanOutput<DeleteMealsExtra> {
+    const extra = (): DeleteMealsExtra => ({ meals: [], plannedRemoved: 0, loggedKept: 0 })
+    const empty = { errors: [] as ApplyError[], warnings: [] as string[], ops: [] as NutritionOp[], changes: [] as Change[], extra: extra() }
+    const { data, errors } = parse(DeleteMealsInput, payload)
+    if (!data) return { ...empty, errors }
+    if (data.all && data.meals?.length) return { ...empty, errors: [{ path: 'all', message: 'Send either "meals" or "all": true, not both.' }] }
+    if (!data.all && !data.meals?.length) return { ...empty, errors: [{ path: 'meals', message: 'Name the meals to delete, or send "all": true.' }] }
+
+    const out = { ...empty, errors: [] as ApplyError[], extra: extra() }
+    let chosen: MealDoc[]
+    if (data.all) {
+        chosen = [...state.meals]
+        if (!chosen.length) out.warnings.push('The meal library is already empty.')
+    } else {
+        const index = mealIndex(state.meals)
+        const picked = new Map<string, MealDoc>()
+        data.meals!.forEach((ref, i) => {
+            const path = `meals.${i}`
+            const r = ref.trim()
+            if (ID_RE.test(r)) {
+                const m = state.meals.find((x) => x._id === r.toLowerCase())
+                if (!m) out.errors.push({ path, message: `No library meal has the id ${r}.` })
+                else picked.set(m._id, m)
+                return
+            }
+            const found = index.get(nameKey(r)) ?? []
+            if (found.length === 0) out.errors.push({ path, message: `No meal called "${r}" in the library.${suggest(state.meals, r)}` })
+            else if (found.length > 1)
+                out.errors.push({ path, message: `${found.length} library meals are called "${r}": name each by id (${found.map((m) => m._id).join(', ')}).` })
+            else picked.set(found[0]._id, found[0])
+        })
+        if (out.errors.length) return { ...out, ops: [], changes: [], extra: extra() }
+        chosen = [...picked.values()]
+    }
+    if (!chosen.length) return out
+
+    const ids = new Set(chosen.map((m) => m._id))
+    const planned = state.entries.filter((e) => e.meal && ids.has(e.meal) && e.status === 'planned' && !e.away)
+    const logged = state.entries.filter((e) => e.meal && ids.has(e.meal) && e.status !== 'planned')
+
+    for (const m of chosen) out.changes.push({ op: 'delete', entity: 'Meal', id: m._id, key: m.name, before: { ...m } })
+    for (const e of [...planned].sort((a, b) => a.date.localeCompare(b.date))) out.changes.push(entryChange(e))
+    out.ops.push({ kind: 'deleteMeals', ids: [...ids] })
+    if (planned.length) out.ops.push({ kind: 'deleteEntries', ids: planned.map((e) => e._id) })
+
+    if (logged.length) out.warnings.push(`${logged.length} eaten or skipped ${logged.length === 1 ? 'entry stays' : 'entries stay'} as history, with the name and macros logged.`)
+    const menus = state.plans.filter((p) => (p.menu ?? []).some((x) => ids.has(x.meal)))
+    if (menus.length) out.warnings.push(`The meal week of ${menus.map((p) => `"${p.name}"`).join(', ')} names some of these meals; those menu slots will be empty.`)
+    out.extra = { meals: chosen.map((m) => m.name), plannedRemoved: planned.length, loggedKept: logged.length }
+    return out
+}
+
+/** The most days clear_meal_planner clears at once. */
+export const MAX_CLEAR_DAYS = 366
+
+export interface ClearPlannerExtra {
+    start?: string
+    end?: string
+    removed: number
+    /** Away notes in the range, always left alone. */
+    awayKept: number
+    /** Eaten or skipped entries left because include_logged was not set. */
+    loggedKept: number
+}
+
+/** Take entries off the meal planner between two dates (both included). `state.entries` holds that range. */
+export function planClearPlanner(payload: unknown, state: NutritionState): NutritionPlanOutput<ClearPlannerExtra> {
+    const extra = (): ClearPlannerExtra => ({ removed: 0, awayKept: 0, loggedKept: 0 })
+    const empty = { errors: [] as ApplyError[], warnings: [] as string[], ops: [] as NutritionOp[], changes: [] as Change[], extra: extra() }
+    const { data, errors } = parse(ClearMealPlannerInput, payload)
+    if (!data) return { ...empty, errors }
+    const fail = (path: string, message: string) => ({ ...empty, errors: [{ path, message }] })
+    if (!isRealDate(data.start)) return fail('start', `${data.start} is not a real date.`)
+    if (!isRealDate(data.end)) return fail('end', `${data.end} is not a real date.`)
+    if (data.end < data.start) return fail('end', 'end is before start.')
+    if (datesBetween(data.start, data.end).length > MAX_CLEAR_DAYS) return fail('end', `Clear at most ${MAX_CLEAR_DAYS} days at once.`)
+
+    const slots = data.slots ? new Set(data.slots) : null
+    const meal = data.meal ? nameKey(data.meal) : null
+    const inScope = state.entries.filter(
+        (e) => e.date >= data.start && e.date <= data.end && (!slots || slots.has(e.slot)) && (!meal || nameKey(e.name) === meal)
+    )
+    const away = inScope.filter((e) => e.away)
+    const logged = inScope.filter((e) => !e.away && e.status !== 'planned')
+    const removing = inScope
+        .filter((e) => !e.away && (data.include_logged || e.status === 'planned'))
+        .sort((a, b) => a.date.localeCompare(b.date) || MEAL_SLOT_ORDER[a.slot] - MEAL_SLOT_ORDER[b.slot] || a.order - b.order)
+
+    const out = { ...empty, extra: { start: data.start, end: data.end, removed: removing.length, awayKept: away.length, loggedKept: data.include_logged ? 0 : logged.length } }
+    if (away.length) out.warnings.push(`${away.length} away ${away.length === 1 ? 'note stays' : 'notes stay'}.`)
+    if (!data.include_logged && logged.length)
+        out.warnings.push(`${logged.length} eaten or skipped ${logged.length === 1 ? 'entry stays' : 'entries stay'}; send include_logged: true to remove ${logged.length === 1 ? 'it' : 'them'} too.`)
+    if (data.include_logged && logged.length) out.warnings.push(`This removes ${logged.length} eaten or skipped ${logged.length === 1 ? 'entry' : 'entries'}: logged history.`)
+    if (meal && !inScope.length) out.warnings.push(`Nothing called "${data.meal}" is on the planner in that range.`)
+    if (!removing.length) return out
+    out.changes = removing.map(entryChange)
+    out.ops.push({ kind: 'deleteEntries', ids: removing.map((e) => e._id) })
+    return out
+}
+
+const MEAL_SLOT_ORDER: Record<MealSlot, number> = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 }
+
+// ---------------------------------------------------------------- Plans
+
+export interface CreatePlanExtra {
+    plan?: string
+}
+
+/** Create a nutrition Plan. It may not overlap another Plan (dates inclusive). */
+export function planCreatePlan(payload: unknown, state: NutritionState, opts: { today: string }): NutritionPlanOutput<CreatePlanExtra> {
+    const empty = { errors: [] as ApplyError[], warnings: [] as string[], ops: [] as NutritionOp[], changes: [] as Change[], extra: {} as CreatePlanExtra }
+    const { data, errors } = parse(CreatePlanInput, payload)
+    if (!data) return { ...empty, errors }
+    const fail = (path: string, message: string) => ({ ...empty, errors: [{ path, message }] })
+    if (!isRealDate(data.start_date)) return fail('start_date', `${data.start_date} is not a real date.`)
+    if (!isRealDate(data.end_date)) return fail('end_date', `${data.end_date} is not a real date.`)
+    if (data.end_date < data.start_date) return fail('end_date', 'end_date is before start_date.')
+    if (data.targets.calories === undefined) return fail('targets.calories', 'Calories are required.')
+    const name = data.name.trim().replace(/\s+/g, ' ')
+    const same = state.plans.find((p) => nameKey(p.name) === nameKey(name))
+    if (same) return fail('name', `A Plan called "${same.name}" already exists.`)
+    const overlap = state.plans.find((p) => p.startDate <= data.end_date && p.endDate >= data.start_date)
+    if (overlap) return fail('start_date', `It overlaps "${overlap.name}" (${overlap.startDate} to ${overlap.endDate}). Pick dates outside it, or delete that Plan first.`)
+
+    const fields: NewPlanFields = {
+        name,
+        kind: data.type,
+        startDate: data.start_date,
+        endDate: data.end_date,
+        targets: cleanTargets(data.targets),
+        ...(data.weekly_rate_kg !== undefined ? { weeklyRate: data.weekly_rate_kg } : {}),
+        ...(data.notes?.trim() ? { notes: data.notes.trim() } : {}),
+    }
+    const out = { ...empty, extra: { plan: name } }
+    if (data.end_date < opts.today) out.warnings.push('The whole Plan is in the past.')
+    if (data.weekly_rate_kg !== undefined) {
+        const r = data.weekly_rate_kg
+        if ((data.type === 'cut' && r > 0) || (data.type === 'gain' && r < 0))
+            out.warnings.push(`A ${data.type} with ${r} kg a week: check the sign (negative is a loss).`)
+    }
+    out.ops.push({ kind: 'createPlan', fields })
+    out.changes.push({ op: 'create', entity: 'NutritionPhase', key: name, after: { ...fields } })
+    return out
+}
+
+export interface DeletePlanExtra {
+    plan?: string
+}
+
+/** Delete a nutrition Plan. Meals and planner entries are not touched. */
+export function planDeletePlan(payload: unknown, state: NutritionState): NutritionPlanOutput<DeletePlanExtra> {
+    const empty = { errors: [] as ApplyError[], warnings: [] as string[], ops: [] as NutritionOp[], changes: [] as Change[], extra: {} as DeletePlanExtra }
+    const { data, errors } = parse(DeletePlanInput, payload)
+    if (!data) return { ...empty, errors }
+    const found = state.plans.filter((p) => nameKey(p.name) === nameKey(data.plan))
+    if (found.length === 0) {
+        const names = state.plans.map((p) => `"${p.name}"`).join(', ')
+        return { ...empty, errors: [{ path: 'plan', message: `No Plan called "${data.plan}".${names ? ` Plans: ${names}.` : ' There are no Plans.'}` }] }
+    }
+    if (found.length > 1) return { ...empty, errors: [{ path: 'plan', message: `${found.length} Plans are called "${data.plan}". Rename one in the app first.` }] }
+    const plan = found[0]
+    return {
+        ...empty,
+        extra: { plan: plan.name },
+        ops: [{ kind: 'deletePlan', id: plan._id }],
+        changes: [{ op: 'delete', entity: 'NutritionPhase', id: plan._id, key: `${plan.name} (${plan.startDate} to ${plan.endDate})`, before: { ...plan } }],
+    }
 }

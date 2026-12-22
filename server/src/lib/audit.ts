@@ -1,4 +1,5 @@
 import type { AuthRequest } from '../middleware/auth'
+import type { ClientSession } from 'mongoose'
 import AuditLog, { type AuditSource } from '../models/AuditLog'
 
 /** The header the MCP server sends to say it is the caller, e.g. "mcp/0.1.0". */
@@ -81,9 +82,12 @@ export async function recordAuditFor(
     action: string,
     summary: Record<string, unknown>,
     changes: unknown[] = [],
-    id?: string
+    id?: string,
+    session?: ClientSession
 ): Promise<string> {
-    const doc = await AuditLog.create({ ...(id && { _id: id }), ...auditEntryFor(ctx, action, summary, changes) })
+    const entry = { ...(id && { _id: id }), ...auditEntryFor(ctx, action, summary, changes) }
+    // Inside a transaction, the entry lands with the write or not at all.
+    const doc = session ? (await AuditLog.create([entry], { session }))[0] : await AuditLog.create(entry)
     return String(doc._id)
 }
 

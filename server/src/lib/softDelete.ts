@@ -1,4 +1,4 @@
-import type { Model, Query, Schema } from 'mongoose'
+import type { ClientSession, Model, Query, Schema } from 'mongoose'
 
 /**
  * Soft deletes (docs/mcp-plan.md §3.6a), as a Mongoose plugin.
@@ -33,10 +33,15 @@ export interface SoftDeleteResult {
     deletedCount: number
 }
 
+/** Run the write in a transaction. */
+export interface SoftDeleteOptions {
+    session?: ClientSession
+}
+
 export interface SoftDeleteStatics {
-    softDeleteOne(filter: Record<string, unknown>, by?: SoftDeleteBy): Promise<SoftDeleteResult>
-    softDeleteMany(filter: Record<string, unknown>, by?: SoftDeleteBy): Promise<SoftDeleteResult>
-    restoreDeleted(filter: Record<string, unknown>): Promise<number>
+    softDeleteOne(filter: Record<string, unknown>, by?: SoftDeleteBy, opts?: SoftDeleteOptions): Promise<SoftDeleteResult>
+    softDeleteMany(filter: Record<string, unknown>, by?: SoftDeleteBy, opts?: SoftDeleteOptions): Promise<SoftDeleteResult>
+    restoreDeleted(filter: Record<string, unknown>, opts?: SoftDeleteOptions): Promise<number>
 }
 
 const READ_AND_UPDATE = [
@@ -94,20 +99,21 @@ export function softDeletePlugin(schema: Schema) {
         $set: { deletedAt: new Date(), deletedBy: by ? { source: by.source, tokenId: by.tokenId ?? null, auditId: by.auditId ?? null } : { source: 'web' } },
     })
 
-    schema.statics.softDeleteOne = async function (this: Model<unknown>, filter: Record<string, unknown>, by?: SoftDeleteBy) {
-        const r = await this.updateOne(filter, stamp(by))
+    const withSession = (opts?: SoftDeleteOptions) => (opts?.session ? { session: opts.session } : {})
+    schema.statics.softDeleteOne = async function (this: Model<unknown>, filter: Record<string, unknown>, by?: SoftDeleteBy, opts?: SoftDeleteOptions) {
+        const r = await this.updateOne(filter, stamp(by), withSession(opts))
         return { acknowledged: r.acknowledged, deletedCount: r.modifiedCount }
     }
-    schema.statics.softDeleteMany = async function (this: Model<unknown>, filter: Record<string, unknown>, by?: SoftDeleteBy) {
-        const r = await this.updateMany(filter, stamp(by))
+    schema.statics.softDeleteMany = async function (this: Model<unknown>, filter: Record<string, unknown>, by?: SoftDeleteBy, opts?: SoftDeleteOptions) {
+        const r = await this.updateMany(filter, stamp(by), withSession(opts))
         return { acknowledged: r.acknowledged, deletedCount: r.modifiedCount }
     }
     /** Clear `deletedAt` on matching deleted documents. Returns how many came back. */
-    schema.statics.restoreDeleted = async function (this: Model<unknown>, filter: Record<string, unknown>) {
+    schema.statics.restoreDeleted = async function (this: Model<unknown>, filter: Record<string, unknown>, opts?: SoftDeleteOptions) {
         const r = await this.updateMany(
             { ...filter, deletedAt: { $ne: null } },
             { $set: { deletedAt: null, deletedBy: null } },
-            { withDeleted: true } as never
+            { withDeleted: true, ...withSession(opts) } as never
         )
         return r.modifiedCount
     }

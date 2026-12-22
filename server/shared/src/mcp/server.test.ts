@@ -62,6 +62,42 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
             calls.push({ tool, method: 'adjustPlanTargets', args: [input, opts] })
             return nutritionResult(opts.dryRun, {})
         },
+        async deleteMeals(input, opts) {
+            calls.push({ tool, method: 'deleteMeals', args: [input, opts] })
+            return nutritionResult(opts.dryRun, { meals: [], plannedRemoved: 0, loggedKept: 0 })
+        },
+        async clearMealPlanner(input, opts) {
+            calls.push({ tool, method: 'clearMealPlanner', args: [input, opts] })
+            return nutritionResult(opts.dryRun, { removed: 0, awayKept: 0, loggedKept: 0 })
+        },
+        async createNutritionPlan(input, opts) {
+            calls.push({ tool, method: 'createNutritionPlan', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
+        async deleteNutritionPlan(input, opts) {
+            calls.push({ tool, method: 'deleteNutritionPlan', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
+        async getFitnessLibrary(q) {
+            calls.push({ tool, method: 'getFitnessLibrary', args: [q] })
+            return { scope: q.scope }
+        },
+        async getFitnessPlanner(q) {
+            calls.push({ tool, method: 'getFitnessPlanner', args: [q] })
+            return { start: q.start, end: q.end, weekNotes: [], days: [] }
+        },
+        async saveFitnessLibrary(input, opts) {
+            calls.push({ tool, method: 'saveFitnessLibrary', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
+        async editFitnessPlanner(input, opts) {
+            calls.push({ tool, method: 'editFitnessPlanner', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
+        async deleteFitnessItems(input, opts) {
+            calls.push({ tool, method: 'deleteFitnessItems', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
     })
     return { factory, calls }
 }
@@ -77,6 +113,15 @@ async function connect(factory: (tool: string) => ApiClient) {
 const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0].text)
 
 describe('AdminLife MCP tools', () => {
+    it('the delete tools pass their input through, as a dry run unless told otherwise', async () => {
+        const { factory, calls } = fakeApi()
+        const client = await connect(factory)
+        await client.callTool({ name: 'delete_meals', arguments: { meals: ['Chilli'] } })
+        await client.callTool({ name: 'clear_meal_planner', arguments: { start: '2027-01-01', end: '2027-02-11', dry_run: false } })
+        expect(calls[0]).toEqual({ tool: 'delete_meals', method: 'deleteMeals', args: [{ meals: ['Chilli'] }, { dryRun: true }] })
+        expect(calls[1]).toMatchObject({ method: 'clearMealPlanner', args: [{ start: '2027-01-01', end: '2027-02-11', include_logged: false }, { dryRun: false }] })
+    })
+
     it('lists every tool with its schema and hints', async () => {
         const client = await connect(fakeApi().factory)
         const { tools } = await client.listTools()
@@ -89,11 +134,24 @@ describe('AdminLife MCP tools', () => {
             'plan_meals',
             'save_meals',
             'adjust_plan_targets',
+            'create_nutrition_plan',
+            'delete_nutrition_plan',
+            'delete_meals',
+            'clear_meal_planner',
+            'get_fitness_library',
+            'get_fitness_planner',
+            'save_fitness_library',
+            'edit_fitness_planner',
+            'delete_fitness_items',
         ])
+        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner']
         for (const t of tools) {
-            const writes = ['apply_finance_plan', 'plan_meals', 'save_meals', 'adjust_plan_targets'].includes(t.name)
+            const writes = !t.name.startsWith('get_')
             expect(t.annotations?.readOnlyHint).toBe(!writes)
             if (writes) expect(t.inputSchema.properties).toHaveProperty('dry_run')
+            if (writes) expect((t.inputSchema.properties as Record<string, { default?: unknown }>).dry_run.default).toBe(true)
+            if (writes && t.name !== 'apply_finance_plan') expect(t.annotations?.destructiveHint).toBe(deletes.includes(t.name))
+            if (deletes.includes(t.name)) expect(t.description).toMatch(/dry_run true first/)
         }
         const apply = tools.find((t) => t.name === 'apply_finance_plan')!
         expect(apply.annotations?.readOnlyHint).toBe(false)

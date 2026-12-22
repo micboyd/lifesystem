@@ -13,7 +13,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
-import { MongoMemoryServer } from 'mongodb-memory-server'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import User from '../models/User'
 import { applyFinance } from '../imports/finance'
 
@@ -22,7 +22,7 @@ const SAMPLE = path.resolve(__dirname, '../../../docs/imports/finance-plan-2026-
 
 async function main() {
     const samplePlan = JSON.parse(readFileSync(SAMPLE, 'utf8'))
-    const mongo = await MongoMemoryServer.create()
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
     process.env.MONGO_URI = mongo.getUri('adminlife-dev')
     process.env.PORT = process.env.PORT ?? '5055'
     process.env.JWT_SECRET = process.env.JWT_SECRET ?? randomBytes(32).toString('hex')

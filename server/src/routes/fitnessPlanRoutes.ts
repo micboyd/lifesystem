@@ -13,6 +13,7 @@ import {
     deleteNote,
 } from '../controllers/fitnessPlanController'
 import { requireAuth } from '../middleware/auth'
+import { editFitnessPlannerHttp } from '../controllers/nutritionApplyController'
 
 const router = Router()
 router.use(requireAuth)
@@ -21,6 +22,7 @@ router.get('/', listEntries)
 router.post('/', createEntry)
 router.post('/copy-week', copyWeek)
 router.post('/clear', clearRange)
+router.post('/apply', editFitnessPlannerHttp)
 router.put('/reorder', reorderSlot)
 router.put('/week', restoreWeek)
 

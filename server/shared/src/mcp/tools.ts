@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { FinancePlan, MonthString } from '../finance/schema'
-import { AdjustTargetsInput, DateString, MealSlotSchema, PlanMealsInput, SaveMealsInput } from '../nutrition/schema'
+import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, DateString, DeleteMealsInput, DeletePlanInput, MealSlotSchema, PlanMealsInput, SaveMealsInput } from '../nutrition/schema'
+import { MAX_CLEAR_DAYS } from '../nutrition/plan'
 import { isRealDate } from '../nutrition/state'
+import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, SaveFitnessLibraryInput } from '../fitness/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -180,11 +182,12 @@ export const saveMeals = define({
     description:
         'Add meals to the meal library, or edit existing ones, matched by name ignoring case. An edit changes only ' +
         'the fields given. Changing a meal’s macros also updates the days it is still only planned on; days ' +
-        'already eaten keep what they were logged with. Nothing is deleted.\n\n' +
+        'already eaten keep what they were logged with. To rename a meal, give its current name and newName; ' +
+        'its planned days take the new name, and a name already in use is refused. Nothing is deleted.\n\n' +
         DRY_RUN_RULE,
     scope: 'write',
     inputSchema: {
-        meals: SaveMealsInput.shape.meals.describe('The meals: [{ name, types?, macros?, ingredients?, method?, notes?, batchOf? }].'),
+        meals: SaveMealsInput.shape.meals.describe('The meals: [{ name, newName?, types?, macros?, ingredients?, method?, notes?, batchOf? }].'),
         dry_run: dryRun,
     },
     annotations: { ...writeHints, idempotentHint: true },
@@ -215,6 +218,214 @@ export const adjustPlanTargets = define({
     },
 })
 
+const DELETE_RULE =
+    'Deletes are real: ALWAYS call with dry_run true first (the default) and show the user exactly what goes, ' +
+    'including anything else the delete touches, then call again with dry_run false only once they have said yes. ' +
+    'Every applied delete is recorded in full in the audit log, so it can be put back.'
+
+const deleteHints: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+
+export const deleteMeals = define({
+    name: 'delete_meals',
+    title: 'Delete library meals',
+    description:
+        'Delete meals from the meal library, by name (matched ignoring case, as in save_meals; a name two meals ' +
+        'share needs the ids from get_meal_library), or every meal with all: true. A name not in the library is an ' +
+        'error. Entries of those meals that are still planned are removed; eaten and skipped entries stay as ' +
+        'history, with the name and macros they were logged with. Deleted meals are kept hidden, so they can be ' +
+        'put back.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...DeleteMealsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: deleteHints,
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.deleteMeals(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const clearMealPlanner = define({
+    name: 'clear_meal_planner',
+    title: 'Clear the meal planner',
+    description:
+        'Remove entries from the nutrition planner between two dates, both included, optionally only some slots or ' +
+        'only entries with one name. By default only planned entries go; eaten and skipped ones (logged history) ' +
+        `stay unless include_logged is true. Away notes are always left alone. Up to ${MAX_CLEAR_DAYS} days at once.\n\n` +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...ClearMealPlannerInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: deleteHints,
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.clearMealPlanner(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const createNutritionPlan = define({
+    name: 'create_nutrition_plan',
+    title: 'Create a nutrition Plan',
+    description:
+        'Create a nutrition Plan: a dated stretch (cut / maintain / gain) with daily calorie and macro targets and, ' +
+        'optionally, the intended kg per week. Calories are required. It may not overlap another Plan: the error ' +
+        'names the one in the way. Change its targets later with adjust_plan_targets.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...CreatePlanInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: writeHints,
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.createNutritionPlan(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const deleteNutritionPlan = define({
+    name: 'delete_nutrition_plan',
+    title: 'Delete a nutrition Plan',
+    description:
+        'Delete a nutrition Plan by name (ignoring case), with its target history and meal week. Meals and planner ' +
+        'entries are not touched.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...DeletePlanInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: deleteHints,
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.deleteNutritionPlan(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+/** The most days get_fitness_planner reads at once. */
+export const MAX_FITNESS_PLANNER_DAYS = 63
+
+export const getFitnessLibrary = define({
+    name: 'get_fitness_library',
+    title: 'Read the fitness library',
+    description:
+        'Read the AdminLife fitness library: strength exercises and workouts (warm-up / main / cool-down lines naming ' +
+        'exercises, with sets, reps, rest and notes), and conditioning categories and sessions (timed parts, purpose, ' +
+        'level, watch steps). Items are in the shape save_fitness_library takes, each with its id for the planner ' +
+        'and delete tools.',
+    scope: 'read',
+    inputSchema: {
+        scope: z.enum(FITNESS_LIBRARY_SCOPES).default('both').describe('strength, conditioning or both (default).'),
+        query: z.string().optional().describe('Only items whose name contains this (ignoring case).'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        return { result: await api.getFitnessLibrary({ scope: input.scope, query: input.query }) }
+    },
+})
+
+export const getFitnessPlanner = define({
+    name: 'get_fitness_planner',
+    title: 'Read the fitness planner',
+    description:
+        'Read the fitness planner day by day: each planned workout or conditioning session (with its entry id, part ' +
+        'of the day, skipped or not, and the training plan that placed it), day and week flags, and what was ' +
+        `actually logged. Up to ${MAX_FITNESS_PLANNER_DAYS} days at once. Read it before edit_fitness_planner.`,
+    scope: 'read',
+    inputSchema: {
+        start: DateString.optional().describe('First day. Defaults to today (UK).'),
+        end: DateString.optional().describe('Last day, inclusive. Defaults to six days after start (a week).'),
+        include_log_details: z.boolean().default(false).describe('true: include each logged exercise’s sets (weight × reps).'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        const start = input.start ?? currentDate()
+        const end = input.end ?? addDays(start, 6)
+        if (!isRealDate(start) || !isRealDate(end)) return { result: 'start and end must be real dates (YYYY-MM-DD).', isError: true }
+        if (end < start) return { result: 'end is before start.', isError: true }
+        if (end > addDays(start, MAX_FITNESS_PLANNER_DAYS - 1)) return { result: `Read at most ${MAX_FITNESS_PLANNER_DAYS} days at once.`, isError: true }
+        return { result: await api.getFitnessPlanner({ start, end, details: input.include_log_details }) }
+    },
+})
+
+export const saveFitnessLibrary = define({
+    name: 'save_fitness_library',
+    title: 'Add or edit fitness library items',
+    description:
+        'Add exercises, workouts, conditioning categories and sessions to the fitness library, or edit existing ones. ' +
+        'Items are matched by name ignoring case, and sent in the shape get_fitness_library returns. A workout names ' +
+        'its exercises; ones not in the library are added. An edited item takes the whole item sent: fields left out ' +
+        'are cleared, so send the full item, changed. Ids stay the same, so the planner and logs keep pointing at it. ' +
+        'mode "merge" (default) adds and edits; "add" only adds new names. This tool never removes anything: use ' +
+        'delete_fitness_items.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...SaveFitnessLibraryInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.saveFitnessLibrary(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const editFitnessPlanner = define({
+    name: 'edit_fitness_planner',
+    title: 'Change the fitness planner',
+    description:
+        'Change the fitness planner in one go. add: put a workout or conditioning session (by id or name) on a day and ' +
+        'part of the day. update: move an entry (by entry id) to another day or part, mark it skipped with a reason or ' +
+        'unskip it, or silence its clash / overload warnings. remove: take entries off the planner (an entry sent to ' +
+        'the watch comes off the Garmin calendar too). notes: set or remove a day or week flag. Every item is checked ' +
+        'first; if any is wrong, nothing is written.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...EditFitnessPlannerInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.editFitnessPlanner(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const deleteFitnessItems = define({
+    name: 'delete_fitness_items',
+    title: 'Delete fitness library items',
+    description:
+        'Delete exercises, workouts, conditioning sessions or categories from the fitness library, by id (from ' +
+        'get_fitness_library) or name (ignoring case; a name two items share needs ids, which is how duplicates are ' +
+        'cleared). As in the app: a deleted exercise is taken out of every workout that uses it; a deleted workout or ' +
+        'session drops off the planner, while logs of what was done stay; a deleted category leaves its sessions ' +
+        'without one. Deleted items are kept hidden, so they can be restored.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...DeleteFitnessItemsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: deleteHints,
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.deleteFitnessItems(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
 /** Every tool, in the order clients list them. */
 export const TOOLS: ToolDefinition[] = [
     getFinanceMonth,
@@ -225,4 +436,13 @@ export const TOOLS: ToolDefinition[] = [
     planMeals,
     saveMeals,
     adjustPlanTargets,
+    createNutritionPlan,
+    deleteNutritionPlan,
+    deleteMeals,
+    clearMealPlanner,
+    getFitnessLibrary,
+    getFitnessPlanner,
+    saveFitnessLibrary,
+    editFitnessPlanner,
+    deleteFitnessItems,
 ] as unknown as ToolDefinition[]

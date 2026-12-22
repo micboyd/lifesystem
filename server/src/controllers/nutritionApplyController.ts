@@ -2,7 +2,8 @@ import { Response } from 'express'
 import type { ApplyResult } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { contextFromRequest, type AuditContext } from '../lib/audit'
-import { applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
+import { applyClearPlanner, applyCreatePlan, applyDeleteMeals, applyDeletePlan, applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
+import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary } from '../imports/fitness'
 
 /**
  * The nutrition write tools over HTTP, for the stdio MCP build and scripts.
@@ -10,7 +11,7 @@ import { applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nut
  * server (imports/nutrition). A payload with errors answers 400 and still
  * carries the full result.
  */
-function handler(apply: (ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }) => Promise<ApplyResult<unknown>>) {
+export function handler(apply: (ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }) => Promise<ApplyResult<unknown>>) {
     return async (req: AuthRequest, res: Response) => {
         const dryRun = req.query.dryRun === '1'
         const result = await apply(contextFromRequest(req), req.body, { dryRun })
@@ -29,3 +30,17 @@ export const planMealsHttp = handler(applyPlanMeals)
 export const saveMealsHttp = handler(applySaveMeals)
 /** POST /api/nutrition-phases/adjust-targets { plan, effective_from, targets, reason? } */
 export const adjustTargetsHttp = handler(applyPlanTargets)
+/** POST /api/meals/delete { meals? | all } */
+export const deleteMealsHttp = handler(applyDeleteMeals)
+/** POST /api/meal-plan/clear-range { start, end, slots?, meal?, include_logged? } */
+export const clearPlannerHttp = handler(applyClearPlanner)
+/** POST /api/nutrition-phases/create { name, type, start_date, end_date, targets, weekly_rate_kg? } */
+export const createPlanHttp = handler(applyCreatePlan)
+/** POST /api/nutrition-phases/delete { plan } */
+export const deletePlanHttp = handler(applyDeletePlan)
+/** POST /api/fitness-library/save { exercises?, workouts?, categories?, sessions?, mode? } */
+export const saveFitnessLibraryHttp = handler(applySaveFitnessLibrary)
+/** POST /api/fitness-library/delete { exercises?, workouts?, sessions?, categories? } */
+export const deleteFitnessItemsHttp = handler(applyDeleteFitnessItems)
+/** POST /api/fitness-plan/apply { add?, update?, remove?, notes? } */
+export const editFitnessPlannerHttp = handler(applyEditFitnessPlanner)

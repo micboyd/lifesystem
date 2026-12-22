@@ -2,8 +2,9 @@ import type { FinanceApplyResult } from '../finance/changes'
 import type { FinanceMonth } from '../finance/month'
 import type { ApplyResult } from '../diff'
 import type { MealLibraryItem, MealPlanner, NutritionPlanView } from '../nutrition/read'
-import type { AdjustTargetsExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
+import type { AdjustTargetsExtra, ClearPlannerExtra, CreatePlanExtra, DeleteMealsExtra, DeletePlanExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
 import type { MealSlot } from '../nutrition/state'
+import type { FitnessLibraryView, FitnessPlannerView } from '../fitness/read'
 
 /**
  * What the MCP tools need from AdminLife. The tools depend only on this, so
@@ -26,6 +27,16 @@ export interface ApiClient {
     planMeals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<PlanMealsExtra>>
     saveMeals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<SaveMealsExtra>>
     adjustPlanTargets(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<AdjustTargetsExtra>>
+    deleteMeals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<DeleteMealsExtra>>
+    clearMealPlanner(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<ClearPlannerExtra>>
+    createNutritionPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<CreatePlanExtra>>
+    deleteNutritionPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<DeletePlanExtra>>
+
+    getFitnessLibrary(q: { scope: 'strength' | 'conditioning' | 'both'; query?: string }): Promise<FitnessLibraryView>
+    getFitnessPlanner(q: { start: string; end: string; details: boolean }): Promise<FitnessPlannerView>
+    saveFitnessLibrary(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    editFitnessPlanner(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    deleteFitnessItems(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 }
 
 /** Makes the client for one call of the named tool. */

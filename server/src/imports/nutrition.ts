@@ -1,6 +1,11 @@
-import { Types } from 'mongoose'
+import { Types, type ClientSession } from 'mongoose'
 import {
     buildMealLibrary,
+    planClearPlanner,
+    planCreatePlan,
+    planDeleteMeals,
+    planDeletePlan,
+    type Change,
     buildMealPlanner,
     buildNutritionPlans,
     nutritionApplyResult,
@@ -23,12 +28,16 @@ import Meal from '../models/Meal'
 import MealPlanEntry from '../models/MealPlanEntry'
 import NutritionPhase from '../models/NutritionPhase'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
+import type { SoftDeleteBy } from '../lib/softDelete'
+import { inTransaction } from '../lib/transaction'
 
 /**
  * The nutrition MCP tools' server side (docs/mcp-plan.md §3.2): load the
  * state → plan (pure, shared) → if it's a real run, execute the ops and write
  * one audit entry. The REST routes (for the stdio build) and the in-process
- * MCP server both come through here. None of these writes removes anything.
+ * MCP server both come through here. A real run is one transaction: the
+ * writes and their audit entry land together or not at all. Deletes put each
+ * removed document, whole, in the audit entry.
  */
 
 const id = (v: unknown) => String(v)
@@ -40,11 +49,20 @@ export interface EntryQuery {
     dates?: string[]
     /** Every still-planned entry of a library meal, any date. */
     plannedMeals?: boolean
+    /** Every entry of a library meal, any date and status. */
+    mealEntries?: boolean
+}
+
+/** How a real run writes: in this transaction, deleting on behalf of this audit entry. */
+export interface ExecuteContext {
+    session: ClientSession
+    by: SoftDeleteBy
 }
 
 export interface NutritionStore {
     load(userId: string, q: EntryQuery): Promise<NutritionState>
-    execute(userId: string, ops: NutritionOp[]): Promise<void>
+    /** Run the ops; returns each removed document, whole, by id. */
+    execute(userId: string, ops: NutritionOp[], x: ExecuteContext): Promise<Map<string, Record<string, unknown>>>
 }
 
 type Lean = Record<string, unknown> & { _id: unknown }
@@ -100,6 +118,7 @@ export const mongoNutritionStore: NutritionStore = {
         if (q.start && q.end) or.push({ date: { $gte: q.start, $lte: q.end } })
         if (q.dates?.length) or.push({ date: { $in: q.dates } })
         if (q.plannedMeals) or.push({ meal: { $exists: true, $ne: null }, status: 'planned' })
+        if (q.mealEntries) or.push({ meal: { $exists: true, $ne: null } })
         const [meals, plans, entries] = await Promise.all([
             Meal.find({ user: userId }).sort({ order: 1, createdAt: 1 }).lean(),
             NutritionPhase.find({ user: userId }).sort({ startDate: 1 }).lean(),
@@ -112,24 +131,33 @@ export const mongoNutritionStore: NutritionStore = {
         }
     },
 
-    async execute(userId, ops) {
+    async execute(userId, ops, { session, by }) {
+        const removed = new Map<string, Record<string, unknown>>()
+        const keep = (docs: unknown[]) => {
+            for (const d of docs) removed.set(id((d as Lean)._id), JSON.parse(JSON.stringify(d)))
+        }
         for (const op of ops) {
             switch (op.kind) {
                 case 'createEntry':
-                    await MealPlanEntry.create({
-                        user: userId,
-                        date: op.date,
-                        slot: op.slot,
-                        ...(op.meal ? { meal: op.meal } : {}),
-                        name: op.name,
-                        macros: op.macros,
-                        status: 'planned',
-                        extra: false,
-                        order: op.order,
-                    })
+                    await MealPlanEntry.create(
+                        [
+                            {
+                                user: userId,
+                                date: op.date,
+                                slot: op.slot,
+                                ...(op.meal ? { meal: op.meal } : {}),
+                                name: op.name,
+                                macros: op.macros,
+                                status: 'planned',
+                                extra: false,
+                                order: op.order,
+                            },
+                        ],
+                        { session }
+                    )
                     break
                 case 'createMeal':
-                    await Meal.create({ user: userId, ...op.fields, batchCook: !!op.fields.batchOf, order: op.order })
+                    await Meal.create([{ user: userId, ...op.fields, batchCook: !!op.fields.batchOf, order: op.order }], { session })
                     break
                 case 'updateMeal': {
                     const { notes, batchOf, ...rest } = op.set
@@ -144,17 +172,39 @@ export const mongoNutritionStore: NutritionStore = {
                         $set.batchCook = !!batchOf
                         if (!batchOf) $set.box = []
                     }
-                    await Meal.updateOne({ _id: op.id, user: userId }, { $set, ...(Object.keys($unset).length ? { $unset } : {}) })
+                    await Meal.updateOne({ _id: op.id, user: userId }, { $set, ...(Object.keys($unset).length ? { $unset } : {}) }, { session })
                     break
                 }
                 case 'syncPlanned':
-                    await MealPlanEntry.updateMany({ user: userId, meal: op.meal, status: 'planned' }, { $set: { name: op.name, macros: op.macros } })
+                    await MealPlanEntry.updateMany({ user: userId, meal: op.meal, status: 'planned' }, { $set: { name: op.name, macros: op.macros } }, { session })
                     break
                 case 'setAdjustments':
-                    await NutritionPhase.updateOne({ _id: op.plan, user: userId }, { $set: { adjustments: op.adjustments } })
+                    await NutritionPhase.updateOne({ _id: op.plan, user: userId }, { $set: { adjustments: op.adjustments } }, { session })
                     break
+                case 'deleteMeals': {
+                    const filter = { user: userId, _id: { $in: op.ids } }
+                    keep(await Meal.find(filter).session(session).lean())
+                    await Meal.softDeleteMany(filter, by, { session })
+                    break
+                }
+                case 'deleteEntries': {
+                    const filter = { user: userId, _id: { $in: op.ids } }
+                    keep(await MealPlanEntry.find(filter).session(session).lean())
+                    await MealPlanEntry.deleteMany(filter, { session })
+                    break
+                }
+                case 'createPlan':
+                    await NutritionPhase.create([{ user: userId, ...op.fields }], { session })
+                    break
+                case 'deletePlan': {
+                    const filter = { user: userId, _id: op.id }
+                    keep(await NutritionPhase.find(filter).session(session).lean())
+                    await NutritionPhase.deleteOne(filter, { session })
+                    break
+                }
             }
         }
+        return removed
     },
 }
 
@@ -163,6 +213,13 @@ export interface NutritionDeps {
     audit: typeof recordAuditFor
     newAuditId(): string
     today(): string
+    /** Defaults to a MongoDB transaction (lib/transaction). */
+    transaction?: typeof inTransaction
+}
+
+/** The audit copy of a change list: each delete carries the whole removed document. */
+export function withRemovedDocs(changes: Change[], removed: Map<string, Record<string, unknown>>): Change[] {
+    return changes.map((c) => (c.op === 'delete' && c.id && removed.has(c.id) ? { ...c, before: removed.get(c.id) } : c))
 }
 
 /** Today in the UK, where the user lives (dynos run UTC). */
@@ -189,13 +246,17 @@ async function run<S>(
     const auditId = deps.newAuditId()
     const result = nutritionApplyResult(out, { dryRun: false, auditId })
     const summary = { created: result.summary.created, updated: result.summary.updated, deleted: result.summary.deleted }
+    const by: SoftDeleteBy = { source: ctx.source, tokenId: ctx.auth && ctx.auth.kind !== 'session' ? ctx.auth.tokenId : null, auditId }
     try {
-        await deps.store.execute(ctx.userId, out.ops)
+        await (deps.transaction ?? inTransaction)(async (session) => {
+            const removed = await deps.store.execute(ctx.userId, out.ops, { session, by })
+            await deps.audit(ctx, action, summary, withRemovedDocs(result.changes, removed), auditId, session)
+        })
     } catch (err) {
-        await deps.audit(ctx, action, { ...summary, failed: true, error: String((err as Error)?.message ?? err) }, result.changes, auditId)
+        // The transaction rolled back, so nothing was written; record the attempt.
+        await deps.audit(ctx, action, { ...summary, failed: true, rolledBack: true, error: String((err as Error)?.message ?? err) }, result.changes, auditId)
         throw err
     }
-    await deps.audit(ctx, action, summary, result.changes, auditId)
     return result
 }
 
@@ -221,6 +282,32 @@ export async function applySaveMeals(ctx: AuditContext, payload: unknown, opts: 
 export async function applyPlanTargets(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
     const state = await deps.store.load(ctx.userId, {})
     return run(ctx, 'nutrition.adjust_plan_targets', planTargetAdjustment(payload, state, { today: deps.today() }), opts, deps)
+}
+
+/** delete_meals / POST /api/meals/delete */
+export async function applyDeleteMeals(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
+    const state = await deps.store.load(ctx.userId, { mealEntries: true })
+    return run(ctx, 'nutrition.delete_meals', planDeleteMeals(payload, state), opts, deps)
+}
+
+/** clear_meal_planner / POST /api/meal-plan/clear-range */
+export async function applyClearPlanner(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
+    const p = (payload ?? {}) as { start?: unknown; end?: unknown }
+    const range = typeof p.start === 'string' && typeof p.end === 'string' && p.start <= p.end ? { start: p.start, end: p.end } : {}
+    const state = range.start ? await deps.store.load(ctx.userId, range) : { meals: [], plans: [], entries: [] }
+    return run(ctx, 'nutrition.clear_meal_planner', planClearPlanner(payload, state), opts, deps)
+}
+
+/** create_nutrition_plan / POST /api/nutrition-phases/create */
+export async function applyCreatePlan(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
+    const state = await deps.store.load(ctx.userId, {})
+    return run(ctx, 'nutrition.create_nutrition_plan', planCreatePlan(payload, state, { today: deps.today() }), opts, deps)
+}
+
+/** delete_nutrition_plan / POST /api/nutrition-phases/delete */
+export async function applyDeletePlan(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
+    const state = await deps.store.load(ctx.userId, {})
+    return run(ctx, 'nutrition.delete_nutrition_plan', planDeletePlan(payload, state), opts, deps)
 }
 
 export async function readMealLibrary(userId: string, q: { query?: string; types?: MealSlot[] }, store = mongoNutritionStore): Promise<MealLibraryItem[]> {

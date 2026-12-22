@@ -204,6 +204,30 @@ async function loadLibrary(userId: string) {
     }
 }
 
+/**
+ * The library in the export's shape, each item with its id, optionally only
+ * names containing `query`. What the MCP read tool returns.
+ */
+export async function readLibraryWithIds(userId: string, scope: Scope, query?: string) {
+    const lib = await loadLibrary(userId)
+    const q = query ? normKey(query) : ''
+    const out: Record<string, unknown> = { scope }
+    for (const k of kindsFor(scope)) {
+        out[k] = lib.docs[k]
+            .filter((d) => !q || normKey(d.name).includes(q))
+            .map((d) => ({ id: String(d._id), ...(lib.shape[k](d) as object) }))
+    }
+    return out
+}
+
+/** The library's exercise names by id, and its items' current export shape. For diffs. */
+export async function libraryShapes(userId: string) {
+    const lib = await loadLibrary(userId)
+    const byId = new Map<string, unknown>()
+    for (const k of KINDS) for (const d of lib.docs[k]) byId.set(String(d._id), lib.shape[k](d))
+    return byId
+}
+
 /** GET /api/fitness-library/export?scope=strength|conditioning|both */
 export async function exportLibrary(req: AuthRequest, res: Response) {
     const scope = readScope(req.query.scope)
@@ -590,8 +614,8 @@ export function actionFor(status: Status, mode: Mode): 'add' | 'update' | 'remov
     return 'keep'
 }
 
-function readBody(req: AuthRequest) {
-    const b = (req.body ?? {}) as Record<string, unknown>
+function readBody(body: unknown) {
+    const b = (body ?? {}) as Record<string, unknown>
     const scope = readScope(b.scope)
     const kinds = kindsFor(scope)
     const parsed = parseFile(b.file, kinds)
@@ -601,32 +625,40 @@ function readBody(req: AuthRequest) {
     return { scope, kinds, parsed, mode: readMode(b.mode), exclude: readExclude(b.exclude), today, file: b.file }
 }
 
-function checkFile(file: unknown, parsed: Parsed, kinds: Kind[], res: Response): boolean {
-    if (!file || typeof file !== 'object' || Array.isArray(file)) {
-        res.status(400).json({ message: 'That isn’t a library file — expected a JSON object.' })
-        return false
-    }
-    if (parsed.errors.length) {
-        res.status(400).json({ message: `Import failed. ${parsed.errors.join('; ')}` })
-        return false
-    }
-    if (!kinds.some((k) => parsed.lists[k] !== undefined)) {
-        res.status(400).json({
-            message: 'The file has nothing for this library. Check it was exported from the same section.',
-        })
-        return false
-    }
-    return true
+/** Why a file can't be imported, or null when it can. */
+function fileProblem(file: unknown, parsed: Parsed, kinds: Kind[]): string | null {
+    if (!file || typeof file !== 'object' || Array.isArray(file)) return 'That isn’t a library file — expected a JSON object.'
+    if (parsed.errors.length) return `Import failed. ${parsed.errors.join('; ')}`
+    if (!kinds.some((k) => parsed.lists[k] !== undefined))
+        return 'The file has nothing for this library. Check it was exported from the same section.'
+    return null
+}
+
+export type LibraryKind = Kind
+export type LibraryRow = Row
+export type LibraryAction = ReturnType<typeof actionFor>
+
+/** What an import of `body` would do, for each row; writes nothing. */
+export async function previewLibraryImport(userId: string, body: unknown) {
+    const { kinds, parsed, file, mode, exclude } = readBody(body)
+    const problem = fileProblem(file, parsed, kinds)
+    if (problem) return { ok: false as const, message: problem }
+    const plan = await buildPlan(userId, kinds, parsed)
+    const action = (kind: Kind, r: Row): LibraryAction =>
+        !r.locked && exclude[kind].has(r.ref) ? 'keep' : actionFor(r.status, mode)
+    return { ok: true as const, rows: plan.rows, provided: plan.provided, warnings: parsed.warnings, action }
 }
 
 /** POST /api/fitness-library/import/preview — what an import would do; writes nothing. */
 export async function previewImport(req: AuthRequest, res: Response) {
-    const { kinds, parsed, file } = readBody(req)
-    if (!checkFile(file, parsed, kinds, res)) return
-    const plan = await buildPlan(req.userId!, kinds, parsed)
+    const out = await previewLibraryImport(req.userId!, req.body)
+    if (!out.ok) {
+        res.status(400).json({ message: out.message })
+        return
+    }
     res.json({
         message: 'OK',
-        data: { rows: plan.rows, provided: plan.provided, warnings: parsed.warnings },
+        data: { rows: out.rows, provided: out.provided, warnings: out.warnings },
     })
 }
 
@@ -646,9 +678,19 @@ interface Tally {
  * file doesn't have). `exclude` lists row refs from the preview to leave alone.
  */
 export async function runImport(req: AuthRequest, res: Response) {
-    const userId = req.userId!
-    const { kinds, parsed, mode, exclude, today, file } = readBody(req)
-    if (!checkFile(file, parsed, kinds, res)) return
+    const out = await runLibraryImport(req.userId!, req.body)
+    if (!out.ok) {
+        res.status(400).json({ message: out.message })
+        return
+    }
+    res.json({ message: 'Imported', data: { tally: out.tally, warnings: out.warnings } })
+}
+
+/** Apply a library file (see runImport). Shared by the paste UI and the MCP tool. */
+export async function runLibraryImport(userId: string, body: unknown) {
+    const { kinds, parsed, mode, exclude, today, file } = readBody(body)
+    const problem = fileProblem(file, parsed, kinds)
+    if (problem) return { ok: false as const, message: problem }
     const plan = await buildPlan(userId, kinds, parsed)
     const tally: Record<Kind, Tally> = Object.fromEntries(
         KINDS.map((k) => [k, { added: 0, updated: 0, removed: 0 }])
@@ -868,5 +910,5 @@ export async function runImport(req: AuthRequest, res: Response) {
         await removeItems('sessions', doing('sessions', 'remove'))
     }
 
-    res.json({ message: 'Imported', data: { tally, warnings } })
+    return { ok: true as const, tally, warnings }
 }

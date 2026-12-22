@@ -238,9 +238,12 @@ In order. Each step leaves the paste UI working, and each lands as its own commi
 
 ### 3.6 Safety
 
-- **No hard deletes through MCP.** Destructive modes aren't exposed (see §3.3). Where an allowed write still
-  removes documents (finance `clearEntry`, nutrition `putOnPlanner` replacing planned meals), it removes them with a
-  **soft delete** (§3.6a), and the audit entry records the removed documents' ids and their `before` state.
+- **Deletes (changed 2026-12-22, see §5):** originally no deletes through MCP. Now explicit delete tools exist
+  (`delete_meals`, `clear_meal_planner`, `delete_nutrition_plan`, `delete_fitness_items`, removals in
+  `edit_fitness_planner`). Each is a dry run by default, is marked `destructiveHint`, runs in one transaction with its
+  audit entry, and records every removed document whole. Library items are **soft-deleted** (§3.6a); planner
+  entries, flags and Plans are removed, recoverable from the audit entry (planner entries also through `/api/restore`).
+  Destructive modes of the old importers (library/plan `replace`, undo-import) are still not exposed.
 - **Audit log:** `AuditLog { user, at, source: 'mcp' | 'web' | 'pat', tokenId?, tool?, route, summary, changes (capped at ~1 MB; above that only the summary is kept, and the full diff is truncated), requestId }`.
   Every applied write gets one, including from the web UI (cheap, and useful). Dry runs aren't logged. There's no
   delete endpoint for audit entries.
@@ -322,7 +325,9 @@ Built, with tests:
 | OAuth 2.1 | `server/src/oauth/` | RFC 9728 / 8414 metadata, dynamic registration, `/authorize` consent page (AdminLife email + password), `/token` (PKCE S256 only, rotating refresh tokens), `/revoke`. Codes, clients and grants are in Mongo, hashed like PATs. Profile lists connected apps with Disconnect. |
 | Stdio MCP | `mcp/` | Fetch `ApiClient` (`ADMINLIFE_API_URL`, `ADMINLIFE_TOKEN`). Same tools. |
 | Tools | `get_finance_month`, `apply_finance_plan` | `apply_finance_plan` is a dry run unless `dry_run: false`. |
-| Nutrition tools (2026-12-20) | `server/shared/src/nutrition`, `server/src/imports/nutrition.ts` | `get_meal_library`, `get_nutrition_plans`, `get_meal_planner`; writes `plan_meals`, `save_meals`, `adjust_plan_targets` (dry run by default, audited as `nutrition.*`). Pure Zod planners in shared. REST for stdio: `GET /api/export/{meals,nutrition-plans,meal-planner}`, `POST /api/meal-plan/apply`, `/api/meals/save`, `/api/nutrition-phases/adjust-targets` (`?dryRun=1`). These replace §3.3's `import_meals` / `import_nutrition_phases` for now. **No writes remove anything**, so `MealPlanEntry` still needs no soft-delete plugin: `plan_meals` only adds and refuses away-note slots. |
+| Nutrition tools (2026-12-20) | `server/shared/src/nutrition`, `server/src/imports/nutrition.ts` | `get_meal_library`, `get_nutrition_plans`, `get_meal_planner`; writes `plan_meals`, `save_meals`, `adjust_plan_targets` (dry run by default, audited as `nutrition.*`). Pure Zod planners in shared. REST for stdio: `GET /api/export/{meals,nutrition-plans,meal-planner}`, `POST /api/meal-plan/apply`, `/api/meals/save`, `/api/nutrition-phases/adjust-targets` (`?dryRun=1`). These replace §3.3's `import_meals` / `import_nutrition_phases` for now. `plan_meals` only adds and refuses away-note slots. (Deletes came later: see the next rows.) |
+| Nutrition deletes and Plans (2026-12-22) | same files | `delete_meals` (names / ids / `all`; planned entries go, eaten and skipped stay), `clear_meal_planner` (date range, slots, name, `include_logged`; away notes stay; ≤ 366 days), `create_nutrition_plan` (no overlaps), `delete_nutrition_plan` (meals and entries untouched; note the app's own delete also removes the Plan's planned meals), `save_meals` `newName`. REST: `POST /api/meals/delete`, `/api/meal-plan/clear-range`, `/api/nutrition-phases/{create,delete}`. `Meal` has the soft-delete plugin. |
+| Fitness tools (2026-12-22) | `server/src/imports/fitness.ts`, `server/shared/src/fitness` | `get_fitness_library`, `get_fitness_planner`; writes `save_fitness_library` (wraps the library backup import, `add`/`merge` only), `edit_fitness_planner` (add / move / skip / remove entries, flags), `delete_fitness_items`. REST: `GET /api/export/fitness-{library,planner}`, `POST /api/fitness-library/{save,delete}`, `/api/fitness-plan/apply`. `Exercise`, `Workout`, `ConditioningSession`, `ConditioningGroup` have the soft-delete plugin. Not yet: training plan import/schedule/delete, writing workout logs. |
 
 Where this differs from §3:
 
@@ -330,13 +335,16 @@ Where this differs from §3:
   Instead, an upsert on the unique key revives the soft-deleted document (`$set deletedAt: null`). So
   `FinanceEntry`'s `{user,row,month}` index and its existing data are unchanged, and no migration runs.
   `deleteOne`/`deleteMany`/`findOneAndDelete` on the model are soft for web and MCP alike. Reads (including `.lean()` and `aggregate`) skip deleted rows. `MealPlanEntry` and `FitnessPlanEntry` don't have the plugin yet (no tool needs them yet).
-- **Transactions:** ops run in order without a transaction. If an op fails part-way, the audit entry is still
-  written, marked `failed`, with the full intended diff.
+- **Transactions:** finance ops run in order without a transaction; if one fails part-way, the audit entry is still
+  written, marked `failed`, with the full intended diff. Since 2026-12-22 every nutrition and fitness write runs in
+  one transaction (`lib/transaction.ts`) with its audit entry, so a failure rolls back and is recorded as
+  `failed, rolledBack`. One limit: removing a planner entry that is on Garmin calls Garmin straight away, and a
+  rollback can't undo that call, so those removals run last.
 - **OAuth audience:** OAuth access tokens only work on `/mcp`, not `/api`. `/mcp` also accepts PATs (for
   Claude Code with a header).
 - **Dry-run scope:** `apply_finance_plan` needs `write` even for a dry run, to match `POST` needing `write` over HTTP.
-- **Tests:** they use `mongodb-memory-server` for real DB tests (soft deletes, apply, the end-to-end OAuth + MCP run),
-  but not in replica-set mode, since nothing uses transactions.
+- **Tests:** they use `mongodb-memory-server` for real DB tests (soft deletes, apply, the end-to-end OAuth + MCP run).
+  The nutrition, fitness and end-to-end tests and `dev:memory` run it as a one-node replica set, which transactions need.
 - **Build:** the server moved to `module`/`moduleResolution: Node16` (needed for the SDK's `exports`). The Express
   app is built in `server/src/app.ts`, and `index.ts` connects and listens.
 - **Dev:** `npm run dev:memory --prefix server` runs the API on throwaway in-memory data with a test user.

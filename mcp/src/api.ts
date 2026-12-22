@@ -5,6 +5,8 @@ import {
     type ApplyResult,
     type FinanceApplyResult,
     type FinanceMonth,
+    type FitnessLibraryView,
+    type FitnessPlannerView,
     type MealLibraryItem,
     type MealPlanner,
     type NutritionPlanView,
@@ -77,6 +79,23 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             planMeals: (input, { dryRun }) => write('/meal-plan/apply', input, dryRun),
             saveMeals: (input, { dryRun }) => write('/meals/save', input, dryRun),
             adjustPlanTargets: (input, { dryRun }) => write('/nutrition-phases/adjust-targets', input, dryRun),
+            deleteMeals: (input, { dryRun }) => write('/meals/delete', input, dryRun),
+            clearMealPlanner: (input, { dryRun }) => write('/meal-plan/clear-range', input, dryRun),
+            createNutritionPlan: (input, { dryRun }) => write('/nutrition-phases/create', input, dryRun),
+            deleteNutritionPlan: (input, { dryRun }) => write('/nutrition-phases/delete', input, dryRun),
+            async getFitnessLibrary(q) {
+                const params = new URLSearchParams({ scope: q.scope })
+                if (q.query) params.set('query', q.query)
+                return read<FitnessLibraryView>(`/export/fitness-library?${params}`)
+            },
+            async getFitnessPlanner(q) {
+                return read<FitnessPlannerView>(
+                    `/export/fitness-planner?start=${encodeURIComponent(q.start)}&end=${encodeURIComponent(q.end)}${q.details ? '&details=1' : ''}`
+                )
+            },
+            saveFitnessLibrary: (input, { dryRun }) => write('/fitness-library/save', input, dryRun),
+            editFitnessPlanner: (input, { dryRun }) => write('/fitness-plan/apply', input, dryRun),
+            deleteFitnessItems: (input, { dryRun }) => write('/fitness-library/delete', input, dryRun),
         }
 
         async function read<T>(path: string): Promise<T> {

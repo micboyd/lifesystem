@@ -1,4 +1,5 @@
-import { Schema, model, Document, Types } from 'mongoose'
+import { Schema, model, Document, Types, Model } from 'mongoose'
+import { softDeletePlugin, type SoftDeleteStatics } from '../lib/softDelete'
 import type { Phased } from '../lib/phases'
 import { WORKOUT_LEVELS, type WorkoutLevel } from '../lib/workoutLevel'
 
@@ -80,4 +81,7 @@ const workoutSchema = new Schema<IWorkout>(
 workoutSchema.index({ user: 1, order: 1 })
 workoutSchema.index({ user: 1, importBatch: 1 })
 
-export default model<IWorkout>('Workout', workoutSchema)
+// Deleting a workout only marks it deleted (lib/softDelete), so it can be put back.
+workoutSchema.plugin(softDeletePlugin)
+
+export default model<IWorkout, Model<IWorkout> & SoftDeleteStatics>('Workout', workoutSchema)

@@ -32,6 +32,7 @@ export type PlanMealsInputT = z.infer<typeof PlanMealsInput>
 
 export const MealInput = z.object({
     name: z.string().min(1).max(120).describe('Matched to the library ignoring case: an existing name is edited, a new one added.'),
+    newName: z.string().min(1).max(120).optional().describe('Rename the existing meal "name" to this. Its planned days take the new name.'),
     types: z.array(MealSlotSchema).optional().describe('Which slots it is for.'),
     macros: MacrosInput.optional().describe('One serving’s macros (a tray: one box’s).'),
     ingredients: z
@@ -55,3 +56,36 @@ export const AdjustTargetsInput = z.object({
     reason: z.string().max(400).optional().describe('Why, in a sentence. Shown in the Plan’s history.'),
 })
 export type AdjustTargetsInputT = z.infer<typeof AdjustTargetsInput>
+
+export const DeleteMealsInput = z.object({
+    meals: z.array(z.string().min(1).max(120)).min(1).max(500).optional().describe('Library meal names (matched ignoring case), or ids from get_meal_library.'),
+    all: z.boolean().optional().describe('true: delete every meal in the library. Leave "meals" out.'),
+})
+export type DeleteMealsInputT = z.infer<typeof DeleteMealsInput>
+
+export const ClearMealPlannerInput = z.object({
+    start: DateString.describe('First day, inclusive.'),
+    end: DateString.describe('Last day, inclusive.'),
+    slots: z.array(MealSlotSchema).min(1).optional().describe('Only these slots. Leave out for every slot.'),
+    meal: z.string().min(1).max(120).optional().describe('Only entries with this name (ignoring case).'),
+    include_logged: z.boolean().default(false).describe('true: also remove eaten and skipped entries. By default only planned ones go.'),
+})
+export type ClearMealPlannerInputT = z.infer<typeof ClearMealPlannerInput>
+
+export const NUTRITION_PLAN_KINDS = ['cut', 'maintain', 'gain'] as const
+
+export const CreatePlanInput = z.object({
+    name: z.string().min(1).max(120),
+    type: z.enum(NUTRITION_PLAN_KINDS),
+    start_date: DateString,
+    end_date: DateString.describe('Last day, inclusive.'),
+    targets: MacrosInput.describe('Daily targets. Calories are required.'),
+    weekly_rate_kg: z.number().min(-2).max(2).optional().describe('Intended change in kg per week, e.g. -0.5 for a cut.'),
+    notes: z.string().max(2000).optional(),
+})
+export type CreatePlanInputT = z.infer<typeof CreatePlanInput>
+
+export const DeletePlanInput = z.object({
+    plan: z.string().min(1).max(120).describe('The Plan’s name (matched ignoring case).'),
+})
+export type DeletePlanInputT = z.infer<typeof DeletePlanInput>

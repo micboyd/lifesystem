@@ -1,12 +1,14 @@
 import { Response } from 'express'
-import { MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
+import { MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { readFinanceMonth } from '../imports/finance'
+import { readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
  * Read endpoints made for Claude and scripts (docs/mcp-plan.md §3.3): compact
- * projections, no Mongo ids, in shapes close to the matching import.
+ * projections in shapes close to the matching import; ids only where a tool
+ * needs one to act on an item.
  */
 
 /** GET /api/export/finance-month?month=YYYY-MM */
@@ -56,4 +58,26 @@ export async function exportMealPlanner(req: AuthRequest, res: Response) {
         return
     }
     res.json({ message: 'OK', data: await readMealPlanner(req.userId!, { start, end }) })
+}
+
+/** GET /api/export/fitness-library?scope=strength|conditioning|both&query= */
+export async function exportFitnessLibrary(req: AuthRequest, res: Response) {
+    const scope = req.query.scope === 'strength' || req.query.scope === 'conditioning' ? req.query.scope : 'both'
+    const query = typeof req.query.query === 'string' && req.query.query.trim() ? req.query.query.trim() : undefined
+    res.json({ message: 'OK', data: await readFitnessLibrary(req.userId!, { scope, query }) })
+}
+
+/** GET /api/export/fitness-planner?start=&end=&details=1 (at most MAX_FITNESS_PLANNER_DAYS days) */
+export async function exportFitnessPlanner(req: AuthRequest, res: Response) {
+    const start = typeof req.query.start === 'string' ? req.query.start.trim() : ''
+    const end = typeof req.query.end === 'string' ? req.query.end.trim() : ''
+    if (!isRealDate(start) || !isRealDate(end) || end < start) {
+        res.status(400).json({ message: 'start and end (YYYY-MM-DD, end not before start) are required' })
+        return
+    }
+    if (end > addDays(start, MAX_FITNESS_PLANNER_DAYS - 1)) {
+        res.status(400).json({ message: `Read at most ${MAX_FITNESS_PLANNER_DAYS} days at once.` })
+        return
+    }
+    res.json({ message: 'OK', data: await readFitnessPlanner(req.userId!, { start, end, details: req.query.details === '1' }) })
 }

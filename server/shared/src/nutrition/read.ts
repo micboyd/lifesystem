@@ -24,6 +24,8 @@ import {
  */
 
 export interface MealLibraryItem {
+    /** What delete_meals takes when two meals share a name. */
+    id: string
     name: string
     types: MealSlot[]
     /** One serving's macros (a tray: one box's). */
@@ -42,7 +44,7 @@ export function buildMealLibrary(meals: MealDoc[], opts: { query?: string; types
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
         .filter((m) => (!q || nameKey(m.name).includes(q)) && (!types || m.types.some((t) => types.has(t))))
         .map((m) => {
-            const item: MealLibraryItem = { name: m.name, types: m.types, macros: m.macros, ingredients: m.ingredients }
+            const item: MealLibraryItem = { id: m._id, name: m.name, types: m.types, macros: m.macros, ingredients: m.ingredients }
             if (m.batchOf) item.batchOf = m.batchOf
             if (m.method?.length) item.method = m.method
             if (m.notes) item.notes = m.notes
