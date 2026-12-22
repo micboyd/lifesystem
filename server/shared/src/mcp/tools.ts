@@ -5,6 +5,7 @@ import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, DateString,
 import { MAX_CLEAR_DAYS } from '../nutrition/plan'
 import { isRealDate } from '../nutrition/state'
 import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, SaveFitnessLibraryInput } from '../fitness/schema'
+import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -426,6 +427,84 @@ export const deleteFitnessItems = define({
     },
 })
 
+/** The most days get_calendar reads at once. */
+export const MAX_CALENDAR_DAYS = 92
+
+export const getCalendar = define({
+    name: 'get_calendar',
+    title: 'Read the calendar',
+    description:
+        'Read the AdminLife calendar: its calendars (layers, with colour, default and visibility) and every event ' +
+        'between two days, repeating ones expanded into their occurrences. Each event has its id, calendar, dates, ' +
+        'part of the day (morning / afternoon / evening, or "na" for Other), time, notes, location, type and flags. ' +
+        'Occurrences of a repeating event share the series id and carry recurrence and seriesStart; imported meetings ' +
+        `are marked imported and can't be changed here. Up to ${MAX_CALENDAR_DAYS} days at once. Read it before ` +
+        'edit_calendar_events.',
+    scope: 'read',
+    inputSchema: {
+        start: DateString.optional().describe('First day. Defaults to today (UK).'),
+        end: DateString.optional().describe('Last day, inclusive. Defaults to 13 days after start (two weeks).'),
+        calendar: z.string().optional().describe('Only events on this calendar (id or name).'),
+        query: z.string().optional().describe('Only events whose title, notes or location contain this (ignoring case).'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        const start = input.start ?? currentDate()
+        const end = input.end ?? addDays(start, 13)
+        if (!isRealDate(start) || !isRealDate(end)) return { result: 'start and end must be real dates (YYYY-MM-DD).', isError: true }
+        if (end < start) return { result: 'end is before start.', isError: true }
+        if (end > addDays(start, MAX_CALENDAR_DAYS - 1)) return { result: `Read at most ${MAX_CALENDAR_DAYS} days at once.`, isError: true }
+        return { result: await api.getCalendar({ start, end, calendar: input.calendar, query: input.query }) }
+    },
+})
+
+export const editCalendarEvents = define({
+    name: 'edit_calendar_events',
+    title: 'Add, change or delete calendar events',
+    description:
+        'Change calendar events in one go, with the app’s rules. add: new events (all day, or from a part of one day ' +
+        'to a part of another; a time alone sets the part). update: change an event by id; only the fields sent change ' +
+        '(null clears time, notes, location or recurrence). On a repeating event, occurrence_date changes just that ' +
+        'occurrence, which becomes a one-off; without it the whole series changes. remove: delete an event by id (a ' +
+        'repeating one: the whole series), or with occurrence_date only that occurrence. Two events on the same ' +
+        'calendar can’t share a part of a day (repeating and Other events are exempt), as in the app. Imported ' +
+        'meetings are read-only. Every item is checked first; if any is wrong, nothing is written.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...EditCalendarEventsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.editCalendarEvents(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const editCalendars = define({
+    name: 'edit_calendars',
+    title: 'Add, change or delete calendars',
+    description:
+        'Manage the calendars (layers) events live on. add: new calendars by name (names are unique). update: rename, ' +
+        'recolour, show or hide one, or make it the default (the default is always shown). remove: delete calendars; ' +
+        'as in the app, their events move to the default calendar rather than being deleted, and the default itself ' +
+        'can’t be deleted.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...EditCalendarsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.editCalendars(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
 /** Every tool, in the order clients list them. */
 export const TOOLS: ToolDefinition[] = [
     getFinanceMonth,
@@ -445,4 +524,7 @@ export const TOOLS: ToolDefinition[] = [
     saveFitnessLibrary,
     editFitnessPlanner,
     deleteFitnessItems,
+    getCalendar,
+    editCalendarEvents,
+    editCalendars,
 ] as unknown as ToolDefinition[]

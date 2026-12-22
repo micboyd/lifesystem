@@ -144,7 +144,7 @@ describe('remote MCP over OAuth', () => {
         expect(client.getServerVersion()?.name).toBe('adminlife')
 
         const { tools } = await client.listTools()
-        expect(tools.map((t) => t.name)).toEqual(['get_finance_month', 'apply_finance_plan', 'get_meal_library', 'get_nutrition_plans', 'get_meal_planner', 'plan_meals', 'save_meals', 'adjust_plan_targets', 'create_nutrition_plan', 'delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'get_fitness_library', 'get_fitness_planner', 'save_fitness_library', 'edit_fitness_planner', 'delete_fitness_items'])
+        expect(tools.map((t) => t.name)).toEqual(['get_finance_month', 'apply_finance_plan', 'get_meal_library', 'get_nutrition_plans', 'get_meal_planner', 'plan_meals', 'save_meals', 'adjust_plan_targets', 'create_nutrition_plan', 'delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'get_fitness_library', 'get_fitness_planner', 'save_fitness_library', 'edit_fitness_planner', 'delete_fitness_items', 'get_calendar', 'edit_calendar_events', 'edit_calendars'])
 
         const month = textOf(await client.callTool({ name: 'get_finance_month', arguments: { month: '2026-12' } }))
         expect(month.groups.map((g: { name: string }) => g.name)).toEqual(['Income', 'Bills', 'Spending', 'Savings'])
@@ -209,7 +209,7 @@ describe('remote MCP over OAuth', () => {
         const tokens = await connect({ allowWrite: true })
         const refreshed = await (await fetch(`${base}/token`, form({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: tokens.clientId }))).json() as Record<string, string>
         const client = await mcpClient(refreshed.access_token)
-        expect((await client.listTools()).tools).toHaveLength(17)
+        expect((await client.listTools()).tools).toHaveLength(20)
         await client.close()
 
         const api = await fetch(`${base}/api/export/finance-month?month=2026-12`, { headers: { Authorization: `Bearer ${refreshed.access_token}` } })

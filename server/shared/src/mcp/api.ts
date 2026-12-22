@@ -5,6 +5,7 @@ import type { MealLibraryItem, MealPlanner, NutritionPlanView } from '../nutriti
 import type { AdjustTargetsExtra, ClearPlannerExtra, CreatePlanExtra, DeleteMealsExtra, DeletePlanExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
 import type { MealSlot } from '../nutrition/state'
 import type { FitnessLibraryView, FitnessPlannerView } from '../fitness/read'
+import type { CalendarRead } from '../calendar/read'
 
 /**
  * What the MCP tools need from AdminLife. The tools depend only on this, so
@@ -37,6 +38,10 @@ export interface ApiClient {
     saveFitnessLibrary(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
     editFitnessPlanner(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
     deleteFitnessItems(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+
+    getCalendar(q: { start: string; end: string; calendar?: string; query?: string }): Promise<CalendarRead>
+    editCalendarEvents(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    editCalendars(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 }
 
 /** Makes the client for one call of the named tool. */

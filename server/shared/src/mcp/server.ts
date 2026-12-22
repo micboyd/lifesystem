@@ -9,7 +9,7 @@ const INSTRUCTIONS =
     'These tools act on the user\'s real data as them. Write tools default to a dry run: always show the user ' +
     'the dry-run changes and get a clear yes before calling again with dry_run false. Some tools delete ' +
     '(delete_meals, clear_meal_planner, delete_nutrition_plan, delete_fitness_items, and removals in ' +
-    'edit_fitness_planner): before applying one, list every item it removes for the user. Each applied write ' +
+    'edit_fitness_planner, edit_calendar_events and edit_calendars): before applying one, list every item it removes for the user. Each applied write ' +
     'is recorded in full in the audit log.'
 
 function text(value: unknown): string {

@@ -3,6 +3,7 @@ import {
     type ApiClient,
     type ApiClientFactory,
     type ApplyResult,
+    type CalendarRead,
     type FinanceApplyResult,
     type FinanceMonth,
     type FitnessLibraryView,
@@ -96,6 +97,14 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             saveFitnessLibrary: (input, { dryRun }) => write('/fitness-library/save', input, dryRun),
             editFitnessPlanner: (input, { dryRun }) => write('/fitness-plan/apply', input, dryRun),
             deleteFitnessItems: (input, { dryRun }) => write('/fitness-library/delete', input, dryRun),
+            async getCalendar(q) {
+                const params = new URLSearchParams({ start: q.start, end: q.end })
+                if (q.calendar) params.set('calendar', q.calendar)
+                if (q.query) params.set('query', q.query)
+                return read<CalendarRead>(`/export/calendar?${params}`)
+            },
+            editCalendarEvents: (input, { dryRun }) => write('/events/apply', input, dryRun),
+            editCalendars: (input, { dryRun }) => write('/calendars/apply', input, dryRun),
         }
 
         async function read<T>(path: string): Promise<T> {

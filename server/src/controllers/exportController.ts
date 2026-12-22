@@ -1,8 +1,9 @@
 import { Response } from 'express'
-import { MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
+import { ApiError, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { readFinanceMonth } from '../imports/finance'
 import { readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
+import { readCalendar } from '../imports/calendar'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
@@ -80,4 +81,28 @@ export async function exportFitnessPlanner(req: AuthRequest, res: Response) {
         return
     }
     res.json({ message: 'OK', data: await readFitnessPlanner(req.userId!, { start, end, details: req.query.details === '1' }) })
+}
+
+/** GET /api/export/calendar?start=&end=&calendar=&query= (at most MAX_CALENDAR_DAYS days) */
+export async function exportCalendar(req: AuthRequest, res: Response) {
+    const start = typeof req.query.start === 'string' ? req.query.start.trim() : ''
+    const end = typeof req.query.end === 'string' ? req.query.end.trim() : ''
+    if (!isRealDate(start) || !isRealDate(end) || end < start) {
+        res.status(400).json({ message: 'start and end (YYYY-MM-DD, end not before start) are required' })
+        return
+    }
+    if (end > addDays(start, MAX_CALENDAR_DAYS - 1)) {
+        res.status(400).json({ message: `Read at most ${MAX_CALENDAR_DAYS} days at once.` })
+        return
+    }
+    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+    try {
+        res.json({ message: 'OK', data: await readCalendar(req.userId!, { start, end, calendar: str(req.query.calendar), query: str(req.query.query) }) })
+    } catch (err) {
+        if (err instanceof ApiError) {
+            res.status(err.status).json({ message: err.message })
+            return
+        }
+        throw err
+    }
 }

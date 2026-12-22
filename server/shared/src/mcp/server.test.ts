@@ -98,6 +98,18 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
             calls.push({ tool, method: 'deleteFitnessItems', args: [input, opts] })
             return nutritionResult(opts.dryRun, {})
         },
+        async getCalendar(q) {
+            calls.push({ tool, method: 'getCalendar', args: [q] })
+            return { start: q.start, end: q.end, calendars: [], events: [] }
+        },
+        async editCalendarEvents(input, opts) {
+            calls.push({ tool, method: 'editCalendarEvents', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
+        async editCalendars(input, opts) {
+            calls.push({ tool, method: 'editCalendars', args: [input, opts] })
+            return nutritionResult(opts.dryRun, {})
+        },
     })
     return { factory, calls }
 }
@@ -143,8 +155,11 @@ describe('AdminLife MCP tools', () => {
             'save_fitness_library',
             'edit_fitness_planner',
             'delete_fitness_items',
+            'get_calendar',
+            'edit_calendar_events',
+            'edit_calendars',
         ])
-        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner']
+        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars']
         for (const t of tools) {
             const writes = !t.name.startsWith('get_')
             expect(t.annotations?.readOnlyHint).toBe(!writes)
@@ -243,6 +258,21 @@ describe('AdminLife MCP tools', () => {
             { tool: 'plan_meals', method: 'planMeals', args: [{ placements }, { dryRun: true }] },
             { tool: 'save_meals', method: 'saveMeals', args: [{ meals: [{ name: 'Soup' }] }, { dryRun: false }] },
             { tool: 'adjust_plan_targets', method: 'adjustPlanTargets', args: [{ plan: 'Cut', effective_from: '2027-01-04', targets: { calories: 1900 } }, { dryRun: true }] },
+        ])
+    })
+
+    it('get_calendar defaults to two weeks from today and passes writes through as dry runs', async () => {
+        const { factory, calls } = fakeApi()
+        const client = await connect(factory)
+        await client.callTool({ name: 'get_calendar', arguments: {} })
+        const tooLong = await client.callTool({ name: 'get_calendar', arguments: { start: '2027-01-01', end: '2027-06-01' } })
+        expect(tooLong.isError).toBe(true)
+        await client.callTool({ name: 'edit_calendar_events', arguments: { remove: [{ id: 'abc' }] } })
+        await client.callTool({ name: 'edit_calendars', arguments: { add: [{ name: 'Gym' }], dry_run: false } })
+        expect(calls).toEqual([
+            { tool: 'get_calendar', method: 'getCalendar', args: [{ start: currentDate(), end: addDays(currentDate(), 13) }] },
+            { tool: 'edit_calendar_events', method: 'editCalendarEvents', args: [{ remove: [{ id: 'abc' }] }, { dryRun: true }] },
+            { tool: 'edit_calendars', method: 'editCalendars', args: [{ add: [{ name: 'Gym' }] }, { dryRun: false }] },
         ])
     })
 })

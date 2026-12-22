@@ -43,7 +43,7 @@ async function isImported(userId: string, id: string): Promise<boolean> {
 }
 
 /** Epoch days × 4 slots/day + part index. */
-function slotOrdinal(date: string, part: Part) {
+export function slotOrdinal(date: string, part: Part) {
     const [y, m, d] = date.split('-').map(Number)
     return (Date.UTC(y, m - 1, d) / 86_400_000) * 4 + PARTS.indexOf(part)
 }
@@ -62,7 +62,7 @@ async function resolveCalendarId(userId: string, requested: unknown): Promise<Ty
     return fallback._id as Types.ObjectId
 }
 
-interface EventFields {
+export interface EventFields {
     title: string
     notes?: string
     location?: string
@@ -78,7 +78,7 @@ interface EventFields {
     recurrence?: IRecurrence
 }
 
-function parseBody(body: Record<string, unknown>): EventFields | string {
+export function parseBody(body: Record<string, unknown>): EventFields | string {
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title) return 'title is required'
     if (!isValidDate(body.startDate) || !isValidDate(body.endDate))
