@@ -20,6 +20,7 @@ export function isActive(pathname: string, to: string): boolean {
 const TOP_LINKS: { to: string; label: string }[] = [
     { to: '/', label: 'Today' },
     { to: '/calendar', label: 'Calendar' },
+    { to: '/todos', label: 'To-dos' },
     { to: '/fitness', label: 'Fitness' },
     { to: '/nutrition', label: 'Nutrition' },
     { to: '/walking', label: 'Walking' },

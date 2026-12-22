@@ -441,7 +441,7 @@ function LogSummaryDrawer({
         <Drawer
             open={!!log}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={l?.name ?? 'Workout'}
             footer={
                 l && (
@@ -551,7 +551,7 @@ function LogFormDrawer({
         <Drawer
             open={!!form}
             onClose={onClose}
-            size="lg"
+            size="2xl"
             title={isEdit ? 'Edit logged workout' : 'Log workout'}
             footer={
                 <>

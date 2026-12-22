@@ -2533,7 +2533,7 @@ function MealCard({
                 className="flex w-full flex-col py-2.5 pl-3 pr-2.5 text-left"
             >
                 <span
-                    className={`font-medium leading-[1.25] [overflow-wrap:anywhere] ${tick ? 'pr-5' : ''} ${skipped || eaten ? 'line-through decoration-neutral-400' : ''}`}
+                    className={`truncate font-medium leading-[1.25] ${tick ? 'pr-5' : ''} ${skipped || eaten ? 'line-through decoration-neutral-400' : ''}`}
                 >
                     {entry.name}
                 </span>

@@ -422,6 +422,7 @@ function ExerciseFormDrawer({
 
     return (
         <Drawer
+            size="2xl"
             open={!!form}
             onClose={onClose}
             title={view?.mode === 'edit' ? 'Edit exercise' : 'New exercise'}
@@ -814,7 +815,7 @@ function WorkoutViewDrawer({
         <Drawer
             open={!!workout}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={w?.name ?? 'Workout'}
             eyebrow={
                 w
@@ -923,7 +924,7 @@ function WorkoutFormDrawer({
         <Drawer
             open={!!form}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={view?.mode === 'edit' ? 'Edit workout' : 'New workout'}
             footer={
                 <>

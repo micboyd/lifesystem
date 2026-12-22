@@ -232,7 +232,7 @@ export default function PlannerExportDrawer({
         <Drawer
             open={open}
             onClose={onClose}
-            size="xl"
+            size="2xl"
             title="Export planner"
             footer={
                 <>

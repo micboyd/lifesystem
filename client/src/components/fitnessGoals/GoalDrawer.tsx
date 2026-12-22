@@ -251,7 +251,7 @@ export default function GoalDrawer({
 }) {
     const title = editing ? (view ? 'Edit goal' : 'New goal') : (view?.title ?? 'Goal')
     return (
-        <Drawer open={open} onClose={onClose} size="lg" eyebrow="Fitness goal" title={title}>
+        <Drawer open={open} onClose={onClose} size="2xl" eyebrow="Fitness goal" title={title}>
             {open && editing ? (
                 <GoalForm
                     key={view?.goal._id ?? 'new'}

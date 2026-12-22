@@ -246,7 +246,7 @@ export default function ConditioningLogDrawer({
         <Drawer
             open={!!target}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={session?.name ?? 'Log session'}
             footer={
                 <div className="flex w-full flex-col gap-3">

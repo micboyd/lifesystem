@@ -142,7 +142,7 @@ export default function CoachGoalsDrawer({
         ) : undefined
 
     return (
-        <Drawer open={open} onClose={onClose} size="xl" eyebrow="Fitness goals" title="Goals from Coach" footer={footer}>
+        <Drawer open={open} onClose={onClose} size="3xl" eyebrow="Fitness goals" title="Goals from Coach" footer={footer}>
             {report === undefined ? (
                 <div className="grid place-items-center py-16">
                     <Spinner />

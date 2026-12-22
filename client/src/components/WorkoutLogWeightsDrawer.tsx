@@ -855,7 +855,7 @@ export default function WorkoutLogWeightsDrawer({
         <Drawer
             open={!!workout}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={w ? w.name : 'Log workout'}
             footer={
                 <div className="flex w-full items-center gap-3">

@@ -243,7 +243,7 @@ export default function LibraryBackupDrawer({
         <Drawer
             open={open}
             onClose={close}
-            size="xl"
+            size="2xl"
             title="Library backup"
             footer={
                 preview ? (

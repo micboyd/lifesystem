@@ -1615,6 +1615,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
             />
 
             <CopyWeekDrawer
+                size="2xl"
                 open={copying}
                 weekLabel={rangeLabel}
                 options={FITNESS_PLAN_KINDS.map((k) => ({ value: k, label: KIND_META[k].label }))}
@@ -2889,7 +2890,7 @@ function PlannedDetailDrawer({
             <Drawer
                 open={!!entry}
                 onClose={onClose}
-                size="2xl"
+                size="3xl"
                 title={title}
                 eyebrow={
                     e
@@ -3229,6 +3230,7 @@ function FlagEditorDrawer({
 
     return (
         <Drawer
+            size="2xl"
             open={!!target}
             onClose={onClose}
             title={title}
@@ -3614,7 +3616,7 @@ function SessionCard({
                     <span className="font-medium text-neutral-900">{PART_META[partOf(entry)].label}</span>
                     <span>{mins > 0 ? `${mins} min` : ''}</span>
                 </span>
-                <span className={`mt-1 line-clamp-2 pr-5 font-medium leading-[1.25] ${skipped || done ? 'line-through decoration-neutral-400' : ''}`}>{name}</span>
+                <span className={`mt-1 truncate pr-5 font-medium leading-[1.25] ${skipped || done ? 'line-through decoration-neutral-400' : ''}`}>{name}</span>
                 {skipped && <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.1em]">Skipped</span>}
                 {entryLevel(entry) && (
                     <span className="mt-2 self-start">

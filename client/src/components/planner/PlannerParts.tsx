@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import Drawer from '../Drawer'
 import Button from '../Button'
 import Checkbox from '../Checkbox'
@@ -561,6 +561,7 @@ export function CopyWeekDrawer<T extends string>({
     options,
     describe,
     hint,
+    size,
     onClose,
     onCopy,
 }: {
@@ -571,6 +572,7 @@ export function CopyWeekDrawer<T extends string>({
     /** A short lower-case name for a choice, e.g. "lunch + dinner" or "everything". */
     describe: (chosen: T[]) => string
     hint: string
+    size?: ComponentProps<typeof Drawer>['size']
     onClose: () => void
     onCopy: (chosen: T[]) => void
 }) {
@@ -590,6 +592,7 @@ export function CopyWeekDrawer<T extends string>({
         <Drawer
             open={open}
             onClose={onClose}
+            size={size}
             title="Copy week"
             badge={weekLabel}
             footer={

@@ -136,7 +136,7 @@ export default function WeighInDrawer({
 
     return (
         <Drawer
-            size="lg"
+            size="2xl"
             open={open}
             onClose={onClose}
             title={initial ? 'Edit weigh-in' : 'Log weigh-in'}

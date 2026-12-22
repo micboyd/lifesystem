@@ -130,7 +130,7 @@ export default function GarminWeekDrawer({
         <Drawer
             open={open}
             onClose={running ? () => {} : onClose}
-            size="lg"
+            size="2xl"
             title="Send next 7 days to Garmin"
             footer={
                 <div className="flex w-full items-center justify-end gap-3">

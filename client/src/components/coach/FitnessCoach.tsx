@@ -727,7 +727,7 @@ function AreaDrawer({
             onClose={onClose}
             title={x?.title ?? ''}
             eyebrow={x ? styleOf(x).label : undefined}
-            size="xl"
+            size="3xl"
         >
             {x && (
                 <div className="flex flex-col gap-8 pb-6">

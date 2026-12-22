@@ -1027,7 +1027,7 @@ function GoalsModal({
 
     return (
         <Drawer
-            size="md"
+            size="2xl"
             open={open}
             onClose={onClose}
             title="Body targets"

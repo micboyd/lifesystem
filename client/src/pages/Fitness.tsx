@@ -555,7 +555,7 @@ function SessionViewDrawer({
         <Drawer
             open={!!session}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={s?.name ?? 'Session'}
             footer={
                 s && (
@@ -716,7 +716,7 @@ function SessionFormDrawer({
         <Drawer
             open={!!form}
             onClose={onClose}
-            size="xl"
+            size="2xl"
             title={view?.mode === 'edit' ? 'Edit session' : 'New session'}
             footer={
                 <>

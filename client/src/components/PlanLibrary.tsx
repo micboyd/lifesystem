@@ -552,7 +552,7 @@ function OverloadDrawer({
         <Drawer
             open={open}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title="Overloaded slots"
             badge={total > 0 ? String(total) : undefined}
             footer={
@@ -749,7 +749,7 @@ function PlanDetailDrawer({
         <Drawer
             open={!!planId}
             onClose={onClose}
-            size="2xl"
+            size="3xl"
             title={ready ? plan.name : 'Plan'}
             footer={
                 ready && (
@@ -1380,7 +1380,7 @@ function ExportPlanBody({ plan, onClose }: { plan: TrainingPlan; onClose: () => 
     }
 
     return (
-        <Drawer size="xl"
+        <Drawer size="2xl"
             open
             onClose={onClose}
            
@@ -1518,7 +1518,7 @@ function ApplyPlanForm({
     }
 
     return (
-        <Drawer size="lg"
+        <Drawer size="2xl"
             open
             onClose={onClose}
             title="Apply to planner"

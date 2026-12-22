@@ -301,7 +301,7 @@ export default function FitnessExportCenter({ open, onClose }: { open: boolean; 
         <Drawer
             open={open}
             onClose={onClose}
-            size="xl"
+            size="2xl"
             title="Fitness export centre"
             footer={
                 <>

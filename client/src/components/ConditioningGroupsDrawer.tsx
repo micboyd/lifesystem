@@ -120,7 +120,7 @@ export default function ConditioningGroupsDrawer({ open, onClose }: { open: bool
     }
 
     return (
-        <Drawer open={open} onClose={onClose} size="md" title="Categories">
+        <Drawer open={open} onClose={onClose} size="2xl" title="Categories">
             <div className="flex flex-col gap-5">
                 <p className="text-sm text-neutral-500">
                     Your own labels for sessions, e.g. Running or Rugby. Up to {MAX_CONDITIONING_GROUPS}, each with a

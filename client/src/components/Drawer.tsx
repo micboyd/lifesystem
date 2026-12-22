@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useOverlayBehavior } from './useOverlay'
 import { OverlayBackdrop, OverlayBody, OverlayFooter, OverlayHeader } from './overlayParts'
 
-type DrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl'
+type DrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl'
 
 interface DrawerProps {
     open: boolean
@@ -28,6 +28,9 @@ const sizeClasses: Record<DrawerSize, string> = {
     // Large: about half the viewport, capped so it stays readable, for content-
     // heavy drawers like the workout builder (exercise list + sets/reps).
     '2xl': 'sm:w-1/2 sm:min-w-[32rem] sm:max-w-2xl',
+    // Widest: two thirds of the viewport, for drawers read like a page (the
+    // fitness coach, session loggers, plans).
+    '3xl': 'sm:w-2/3 sm:min-w-[36rem] sm:max-w-4xl',
 }
 
 export default function Drawer({
