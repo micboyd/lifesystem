@@ -349,7 +349,8 @@ export function NextBlock({
                 {meta && <span>{meta}</span>}
             </p>
             <div className="-mt-1 sm:mt-0">
-                <p className="line-clamp-2 text-[28px] leading-[1.1] tracking-[-0.03em] sm:text-[36px] sm:leading-[1.05]">{title}</p>
+                {/* line-clamp clips overflow, so pad the bottom (and pull it back) to keep descenders like "g" visible. */}
+                <p className="-mb-[0.15em] line-clamp-2 pb-[0.15em] text-[28px] leading-[1.1] tracking-[-0.03em] sm:text-[36px] sm:leading-[1.05]">{title}</p>
                 {body && <p className="mt-1.5 text-[14px] text-[#bdbdbd] sm:mt-2 sm:text-[15px]">{body}</p>}
             </div>
             {actions && <div className="grid grid-cols-[2fr_minmax(min-content,1fr)] gap-2 sm:flex">{actions}</div>}

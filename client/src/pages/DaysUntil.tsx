@@ -261,7 +261,7 @@ export default function DaysUntil() {
                                             <span className="label-caps block text-[10px] text-[#bdbdbd] sm:text-[11px]">
                                                 {days === 0 ? 'Today' : `Days until · ${formatTargetDate(item.targetDate)}`}
                                             </span>
-                                            <span className="mt-2 block truncate text-[24px] leading-[1.1] tracking-[-0.025em] sm:text-[32px]">{item.label}</span>
+                                            <span className="-mb-[0.15em] mt-2 block truncate pb-[0.15em] text-[24px] leading-[1.1] tracking-[-0.025em] sm:text-[32px]">{item.label}</span>
                                         </span>
                                     </button>
                                     {menu}
