@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Input from '../Input'
 import ConfirmModal from '../ConfirmModal'
-import { Bar, BarButton, DoneTick, Eyebrow, PageHero } from '../Blok'
+import { ArrowButton, Bar, BarButton, DoneTick, Eyebrow, PageHero } from '../Blok'
 import { CategoryIcon } from './mealUi'
 import { CountStepper, ICON_BTN, MealPicker } from './ShopParts'
-import { plural } from './ShoppingList'
+import { plannedMeals, plural } from './ShoppingList'
 import {
     addShoppingItem,
     addToShopping,
@@ -12,28 +12,40 @@ import {
     deleteShoppingGroup,
     setShoppingCount,
     setShoppingPrep,
-    tickShopping,
+    markShoppingLine,
+    type LineState,
 } from '../../services/shopping'
 import { lineAmount, mergeLines, tickedKeys, trayOf } from '../../lib/shopping'
-import { listPlanEntries } from '../../services/mealPlan'
-import { addDays, todayKey } from '../../lib/calendar'
+import { addDays, formatWeekLong, formatWeekRange, todayKey } from '../../lib/calendar'
 import { mondayOf } from './NutritionPlanner'
 import { useToast } from '../../context/ToastContext'
 import type { Meal, ShoppingList } from '../../types'
 
+/** A line's quiet text action: "Have it", "Need it". */
+const GHOST_BTN =
+    'shrink-0 px-4 text-[13px] text-neutral-600 underline-offset-4 transition-colors hover:bg-[#ededed] hover:text-neutral-900 hover:underline'
+
 /**
- * The shopping list: pick the meals you're making and how many of each, and
+ * The shopping list for the week on show (shared with the Planner): pick the meals you're making and how many of each, and
  * everything they need lands below, merged into one line per thing. Counts are
  * portions — a tray meal's whole-tray ingredients are scaled per box.
  */
 export default function ShoppingTab({
     meals,
+    week,
+    onWeek,
     list,
+    ready,
     onChange,
     onOpenMeal,
 }: {
     meals: Meal[]
+    /** The week this list is for: its Monday. */
+    week: string
+    onWeek: (monday: string) => void
     list: ShoppingList
+    /** `list` has been read for `week` (not the blank shown while it loads). */
+    ready: boolean
     onChange: (list: ShoppingList) => void
     /** Open a meal in the Meals tab, its drawer showing. */
     onOpenMeal?: (id: string, portions: number) => void
@@ -44,14 +56,20 @@ export default function ShoppingTab({
     const [clearing, setClearing] = useState(false)
     const [quick, setQuick] = useState<'confirm' | 'busy' | null>(null)
 
+    const thisMonday = mondayOf(todayKey())
+    const thisWeek = week === thisMonday
+
     const byId = useMemo(() => new Map(meals.map((m) => [m._id, m])), [meals])
     const making = list.groups.filter((g) => g.kind === 'meal' || g.kind === 'box')
     const onList = new Set(making.map((g) => g.ref ?? ''))
 
     const ticked = tickedKeys(list.ticked)
+    const have = tickedKeys(list.have ?? [])
     const lines = mergeLines(list.groups, 'servings')
-    const toGet = lines.filter((l) => !ticked.has(l.key))
+    const toGet = lines.filter((l) => !ticked.has(l.key) && !have.has(l.key))
     const inBasket = lines.filter((l) => ticked.has(l.key))
+    const alreadyHave = lines.filter((l) => have.has(l.key) && !ticked.has(l.key))
+    const toBuy = lines.length - alreadyHave.length
     const noIngredients = making.filter((g) => g.ingredients.length === 0)
 
     function run(fn: () => Promise<ShoppingList>) {
@@ -61,26 +79,20 @@ export default function ShoppingTab({
     }
 
     /**
-     * Quick shopping list: the list's meals become this week's planner (Mon–Sun),
+     * Quick shopping list: the list's meals become the week's planner (Mon–Sun),
      * one portion per planned slot — skipped ones and away notes left out.
      * Typed-in things stay.
      */
     async function quickList() {
         setQuick('busy')
         try {
-            const from = mondayOf(todayKey())
-            const to = addDays(from, 6)
-            const counts = new Map<string, number>()
-            for (const e of await listPlanEntries(from, to)) {
-                if (!e.meal || e.away || e.status === 'skipped') continue
-                counts.set(e.meal, (counts.get(e.meal) ?? 0) + 1)
-            }
-            if (counts.size === 0) {
-                toast.show('Nothing’s planned this week yet.', 'info')
+            const planned = await plannedMeals(week)
+            if (planned.length === 0) {
+                toast.show(`Nothing’s planned ${thisWeek ? 'this week' : 'that week'} yet.`, 'info')
                 return
             }
-            onChange(await setShoppingPrep(from, to, [...counts].map(([id, count]) => ({ id, count }))))
-            toast.show(`Shopping list made from this week’s ${plural(counts.size, 'meal')}.`, 'success')
+            onChange(await setShoppingPrep(week, week, addDays(week, 6), planned))
+            toast.show(`Shopping list made from ${thisWeek ? 'this' : 'that'} week’s ${plural(planned.length, 'meal')}.`, 'success')
         } catch {
             toast.show('Could not make the shopping list.', 'danger')
         } finally {
@@ -88,30 +100,68 @@ export default function ShoppingTab({
         }
     }
 
+    // A week's list nobody has touched yet starts as that week's planner — once,
+    // and only if it's still empty. Change it in any way (even "Start again") and
+    // it's left as you leave it.
+    const filled = useRef(new Set<string>())
+    useEffect(() => {
+        if (!ready || list.touched || list.groups.length > 0 || filled.current.has(week)) return
+        filled.current.add(week)
+        plannedMeals(week)
+            .then((planned) => (planned.length > 0 ? setShoppingPrep(week, week, addDays(week, 6), planned).then(onChange) : undefined))
+            .catch(() => {})
+    }, [ready, list, week, onChange])
+
+    /**
+     * One line: tap it to put it in the basket (or take it out); "Have it" for
+     * what's already in the cupboard. What you already have taps back onto the list.
+     */
     const line = (l: (typeof lines)[number]) => {
-        const done = ticked.has(l.key)
+        const state: LineState = ticked.has(l.key) ? 'basket' : have.has(l.key) ? 'have' : 'none'
         const item = l.item
+        const mark = (next: LineState) => run(() => markShoppingLine(week, l.name, next))
+        const amount = lineAmount(l)
+        const detail = [amount, l.from.join(', ')].filter(Boolean).join(' · ')
+        const muted = state !== 'none'
         return (
-            <li key={l.key} className="flex min-h-14 items-center gap-1 bg-[#f4f4f4] pl-3.5 pr-1">
+            <li key={l.key} className="flex min-h-[60px] items-stretch bg-[#f4f4f4]">
                 <button
                     type="button"
-                    role="checkbox"
-                    aria-checked={done}
-                    onClick={() => run(() => tickShopping(l.name, !done))}
-                    className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-2 text-left"
+                    role={state === 'have' ? undefined : 'checkbox'}
+                    aria-checked={state === 'have' ? undefined : state === 'basket'}
+                    aria-label={state === 'have' ? `Put ${l.name} back on the list` : `${l.name}${amount ? `, ${amount}` : ''}: in the basket`}
+                    onClick={() => mark(state === 'none' ? 'basket' : 'none')}
+                    className="flex min-w-0 flex-1 items-center gap-3.5 py-3 pl-4 pr-2 text-left transition-colors hover:bg-[#ededed]"
                 >
-                    {done ? <DoneTick size={18} label="Bought" /> : <span className="h-[18px] w-[18px] shrink-0 border border-[#9e9e9e] bg-white" />}
-                    <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-[15px] ${done ? 'text-neutral-500 line-through' : 'text-neutral-900'}`}>{l.name}</span>
-                        {l.from.length > 0 && <span className="block truncate text-[12px] text-neutral-500">{l.from.join(', ')}</span>}
-                    </span>
-                    {lineAmount(l) && (
-                        <span className={`shrink-0 text-[15px] tabular-nums ${done ? 'text-neutral-500' : 'text-neutral-800'}`}>{lineAmount(l)}</span>
+                    {state === 'basket' ? (
+                        <DoneTick size={20} label="In the basket" />
+                    ) : state === 'have' ? (
+                        <span className="grid h-5 w-5 shrink-0 place-items-center bg-neutral-300 text-[10px] text-white" aria-hidden="true">
+                            <i className="fa-solid fa-house" />
+                        </span>
+                    ) : (
+                        <span className="h-5 w-5 shrink-0 border-[1.5px] border-neutral-400 bg-white" aria-hidden="true" />
                     )}
+                    <span className="min-w-0 flex-1">
+                        <span className={`block truncate text-[15px] leading-snug ${muted ? 'text-neutral-500' : 'text-neutral-900'} ${state === 'basket' ? 'line-through' : ''}`}>
+                            {l.name}
+                        </span>
+                        {detail && <span className="mt-0.5 block truncate text-[12px] tabular-nums text-neutral-500">{detail}</span>}
+                    </span>
                 </button>
-                {item && (
-                    <button type="button" aria-label={`Remove ${l.name}`} onClick={() => run(() => deleteShoppingGroup(item.id))} className={ICON_BTN}>
-                        <i className="fa-solid fa-xmark" aria-hidden="true" />
+                {state === 'none' && (
+                    <button type="button" onClick={() => mark('have')} aria-label={`Already have ${l.name}`} className={GHOST_BTN}>
+                        Have it
+                    </button>
+                )}
+                {state === 'have' && (
+                    <button type="button" onClick={() => mark('none')} aria-label={`Need ${l.name} after all`} className={GHOST_BTN}>
+                        Need it
+                    </button>
+                )}
+                {item && state === 'none' && (
+                    <button type="button" aria-label={`Remove ${l.name}`} onClick={() => run(() => deleteShoppingGroup(week, item.id))} className={`${ICON_BTN} self-center`}>
+                        <i className="fa-solid fa-xmark text-[13px]" aria-hidden="true" />
                     </button>
                 )}
             </li>
@@ -136,6 +186,18 @@ export default function ShoppingTab({
                     </>
                 }
             />
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:mt-8">
+                <p className="text-[17px] text-neutral-900 sm:text-[20px]">
+                    <span className="sm:hidden">{formatWeekRange(week, addDays(week, 6))}</span>
+                    <span className="hidden sm:inline">{formatWeekLong(week, addDays(week, 6))}</span>
+                </p>
+                <div className="flex items-center gap-2">
+                    {!thisWeek && <BarButton onClick={() => onWeek(thisMonday)}>This week</BarButton>}
+                    <ArrowButton dir="prev" label="Previous week" onClick={() => onWeek(addDays(week, -7))} />
+                    <ArrowButton dir="next" label="Next week" onClick={() => onWeek(addDays(week, 7))} />
+                </div>
+            </div>
 
             <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-10 sm:mt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
                 <section>
@@ -186,8 +248,8 @@ export default function ShoppingTab({
                                             name={g.name}
                                             value={g.count}
                                             max={99}
-                                            onChange={(n) => run(() => setShoppingCount(g.id, n))}
-                                            onRemove={() => run(() => deleteShoppingGroup(g.id))}
+                                            onChange={(n) => run(() => setShoppingCount(week, g.id, n))}
+                                            onRemove={() => run(() => deleteShoppingGroup(week, g.id))}
                                         />
                                     </li>
                                 )
@@ -205,23 +267,23 @@ export default function ShoppingTab({
                 <section>
                     <div className="flex items-center justify-between gap-4 pb-3">
                         <Eyebrow>To buy</Eyebrow>
-                        {inBasket.length > 0 && (
+                        {inBasket.length + alreadyHave.length > 0 && (
                             <button
                                 type="button"
-                                onClick={() => run(() => clearShopping(true))}
+                                onClick={() => run(() => clearShopping(week, true))}
                                 className="text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
                             >
-                                Clear bought
+                                Clear done
                             </button>
                         )}
                     </div>
 
                     {lines.length > 0 && (
                         <div className="flex items-center gap-4 pb-4">
-                            <Bar pct={(inBasket.length / lines.length) * 100} color="#111111" className="flex-1" />
+                            <Bar pct={toBuy ? (inBasket.length / toBuy) * 100 : 100} color="#111111" className="flex-1" />
                             <span className="shrink-0 text-[13px] text-neutral-600">
-                                <span className="tabular-nums text-neutral-900">{inBasket.length}</span> of <span className="tabular-nums">{lines.length}</span>{' '}
-                                bought
+                                <span className="tabular-nums text-neutral-900">{inBasket.length}</span> of <span className="tabular-nums">{toBuy}</span> bought
+                                {alreadyHave.length > 0 && <> · {alreadyHave.length} already had</>}
                             </span>
                         </div>
                     )}
@@ -233,7 +295,7 @@ export default function ShoppingTab({
                             const name = text.trim()
                             if (!name) return
                             setText('')
-                            run(() => addShoppingItem(name))
+                            run(() => addShoppingItem(week, name))
                         }}
                     >
                         <div className="min-w-0 flex-1">
@@ -259,8 +321,14 @@ export default function ShoppingTab({
                             ) : (
                                 <p className="flex items-center gap-2.5 bg-[#f4f4f4] px-5 py-6 text-[15px] text-neutral-700">
                                     <DoneTick size={16} />
-                                    Everything’s in the basket.
+                                    {inBasket.length > 0 ? 'Everything’s in the basket.' : 'You already have everything.'}
                                 </p>
+                            )}
+                            {alreadyHave.length > 0 && (
+                                <div className="mt-8">
+                                    <Eyebrow className="pb-3">Already have · {alreadyHave.length}</Eyebrow>
+                                    <ul className="flex flex-col gap-1">{alreadyHave.map(line)}</ul>
+                                </div>
                             )}
                             {inBasket.length > 0 && (
                                 <div className="mt-8">
@@ -280,14 +348,14 @@ export default function ShoppingTab({
                 onList={onList}
                 onPick={(meal) => {
                     setPicking(false)
-                    run(() => addToShopping('meal', meal._id, 1))
+                    run(() => addToShopping(week, 'meal', meal._id, 1))
                 }}
             />
 
             <ConfirmModal
                 open={quick === 'confirm'}
-                title="Make it from this week?"
-                message="Swaps the meals on the list for everything on this week’s planner. Things you typed in stay."
+                title={thisWeek ? 'Make it from this week?' : 'Make it from that week?'}
+                message={`Swaps the meals on the list for everything on the planner for ${formatWeekRange(week, addDays(week, 6))}. Things you typed in stay.`}
                 confirmLabel="Make list"
                 onClose={() => setQuick(null)}
                 onConfirm={() => void quickList()}
@@ -296,12 +364,12 @@ export default function ShoppingTab({
             <ConfirmModal
                 open={clearing}
                 title="Start a new list?"
-                message="Takes every meal and item off the shopping list. Your meals stay as they are."
+                message={`Takes every meal and item off the list for ${formatWeekRange(week, addDays(week, 6))}. Other weeks’ lists and your meals stay as they are.`}
                 confirmLabel="Start again"
                 onClose={() => setClearing(false)}
                 onConfirm={() => {
                     setClearing(false)
-                    run(() => clearShopping(false))
+                    run(() => clearShopping(week, false))
                 }}
             />
         </>

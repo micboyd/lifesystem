@@ -13,6 +13,8 @@ import { registerGarminCleanup } from './garmin/account'
 import path from 'path'
 import FitnessPlanEntry from './models/FitnessPlanEntry'
 import MealPlanEntry from './models/MealPlanEntry'
+import ShoppingList from './models/ShoppingList'
+import { legacyWeek } from './controllers/shoppingController'
 
 dotenv.config({ path: path.resolve(process.cwd(), '../.env') })
 
@@ -69,6 +71,30 @@ connectDB()
             console.log('BudgetSpend: dropped stale sparse starlingFeedItemUid index')
         } catch {
             // Already dropped or never existed.
+        }
+
+        // One-time migration: shopping lists went from one per user to one per
+        // week. The old unique { user } index must go, and a list from before
+        // takes the week it was made for.
+        try {
+            await ShoppingList.collection.dropIndex('user_1')
+            console.log('ShoppingList: dropped one-list-per-user index')
+        } catch {
+            // Already dropped or never existed.
+        }
+        try {
+            const legacy = await ShoppingList.find({ $or: [{ week: { $exists: false } }, { week: null }] })
+            for (const list of legacy) {
+                await ShoppingList.updateOne({ _id: list._id }, { $set: { week: legacyWeek(list), touched: true } })
+            }
+            // Lists from before `touched` that already hold something were made by hand.
+            await ShoppingList.updateMany(
+                { touched: { $exists: false }, $or: [{ 'groups.0': { $exists: true } }, { 'ticked.0': { $exists: true } }] },
+                { $set: { touched: true } }
+            )
+            await ShoppingList.syncIndexes()
+        } catch (err) {
+            console.error('ShoppingList: week migration failed', err)
         }
 
         // One-time migration: the planner gained morning/afternoon/evening slots.

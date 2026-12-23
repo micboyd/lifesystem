@@ -1752,9 +1752,15 @@ export interface ShoppingGroup {
 }
 
 export interface ShoppingList {
+    /** The week it's for: its Monday, YYYY-MM-DD. */
+    week?: string
+    /** Changed by hand (or filled from the planner) at least once; an untouched list fills from its week's planner. */
+    touched?: boolean
     groups: ShoppingGroup[]
     /** Lines in the basket, by lower-cased name. */
     ticked: string[]
+    /** Lines already in the cupboard — not to buy — by the same key. */
+    have?: string[]
     /** What Prep is cooking for: planner days, plus meals added by hand on top. */
     prep?: PrepRange | null
 }

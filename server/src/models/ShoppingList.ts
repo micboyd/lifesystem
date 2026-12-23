@@ -23,17 +23,26 @@ export interface IShoppingGroup {
     batchOf?: number | null
 }
 
-/** The user's one shopping list. */
+/** One week's shopping list: one per user per week, the week by its Monday. */
 export interface IShoppingList extends Document {
     user: Types.ObjectId
     groups: IShoppingGroup[]
     /** Lines in the basket, by lower-cased name. */
     ticked: string[]
+    /** Lines already in the cupboard — not to buy — by the same key. */
+    have: string[]
     /**
      * What Prep is cooking for: planner days, plus meals added by hand on top.
      * The meal groups are those days' meals (and the extras), counted.
      */
     prep?: { from: string; to: string; extras: { meal: Types.ObjectId; count: number }[] } | null
+    /** The week it's for: its Monday, YYYY-MM-DD. */
+    week: string
+    /**
+     * Changed by hand (or filled from the planner) at least once. An untouched
+     * week's list is filled from that week's planner when it's opened.
+     */
+    touched: boolean
     createdAt: Date
     updatedAt: Date
 }
@@ -56,9 +65,10 @@ const groupSchema = new Schema<IShoppingGroup>(
 
 const shoppingListSchema = new Schema<IShoppingList>(
     {
-        user: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+        user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
         groups: { type: [groupSchema], default: [] },
         ticked: { type: [String], default: [] },
+        have: { type: [String], default: [] },
         prep: {
             type: new Schema(
                 {
@@ -73,8 +83,12 @@ const shoppingListSchema = new Schema<IShoppingList>(
             ),
             default: null,
         },
+        week: { type: String, required: true },
+        touched: { type: Boolean, default: false },
     },
     { timestamps: true }
 )
+
+shoppingListSchema.index({ user: 1, week: 1 }, { unique: true })
 
 export default model<IShoppingList>('ShoppingList', shoppingListSchema)

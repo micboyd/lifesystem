@@ -4,10 +4,13 @@ import { Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
 import ShoppingList, { IShoppingGroup, IShoppingList } from '../models/ShoppingList'
 import Meal from '../models/Meal'
+import { mondayOf } from './timeboxController'
 
 /**
- * The nutrition shopping list — one per user. What's been added (meals with a
- * serving count, typed-in things) sits at the top; the client merges it into
+ * The nutrition shopping lists — one per user per week, named by the week's
+ * Monday (`?week=YYYY-MM-DD` on every call; this week if it's left out).
+ *
+ * What's been added (meals with a serving count, typed-in things) sits at the top; the client merges it into
  * one line per ingredient name, so two meals that both need chicken make one
  * chicken line. Ticks are kept by line name. (Older lists may still hold
  * "box" and "food" groups; they keep the ingredients they were added with.)
@@ -15,8 +18,32 @@ import Meal from '../models/Meal'
 
 type List = IShoppingList
 
-async function listFor(userId: string): Promise<List> {
-    return (await ShoppingList.findOne({ user: userId })) ?? (await ShoppingList.create({ user: userId, groups: [] }))
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** The week asked for (any day in it, as its Monday), or this one. */
+export function weekOf(value: unknown, today = new Date().toISOString().slice(0, 10)): string {
+    return mondayOf(typeof value === 'string' && DATE.test(value) ? value : today)
+}
+
+/**
+ * The week a list from before lists were weekly belongs to: the days Prep was
+ * cooking for, else the week it was last changed in.
+ */
+export function legacyWeek(list: { prep?: { from?: string } | null; updatedAt?: Date }): string {
+    const from = list.prep?.from
+    if (from && DATE.test(from)) return mondayOf(from)
+    return weekOf(undefined, (list.updatedAt ?? new Date()).toISOString().slice(0, 10))
+}
+
+/** The week's list, made if it's new. `change`: it's about to be changed, so it's no longer untouched. */
+async function listFor(req: AuthRequest, change = true): Promise<List> {
+    const user = req.userId!
+    const week = weekOf(req.query.week)
+    const list =
+        (await ShoppingList.findOne({ user, week })) ??
+        (await ShoppingList.findOneAndUpdate({ user, week }, { $setOnInsert: { groups: [], ticked: [] } }, { upsert: true, new: true }))! // an upsert always answers
+    if (change) list.touched = true
+    return list
 }
 
 /** One word, singular — mirrors the client's lib/shopping.ts lineKey, so ticks match its lines. */
@@ -43,10 +70,11 @@ function linesOf(g: IShoppingGroup): string[] {
         : [keyOf(g.name)]
 }
 
-/** It needs more now, so its lines come out of the basket. */
+/** It needs more now, so its lines come out of the basket (and off "already have"). */
 function untick(list: List, g: IShoppingGroup) {
     const names = new Set(linesOf(g))
     list.ticked = list.ticked.filter((t) => !names.has(t))
+    list.have = (list.have ?? []).filter((t) => !names.has(t))
 }
 
 /** Meals take their ingredients as they are now (a deleted one keeps what it had). */
@@ -68,12 +96,13 @@ async function send(userId: string, res: Response, list: List) {
     await refreshMeals(userId, list)
     const present = new Set(list.groups.flatMap(linesOf))
     list.ticked = [...new Set(list.ticked)].filter((t) => present.has(t))
+    const inBasket = new Set(list.ticked)
+    list.have = [...new Set(list.have ?? [])].filter((t) => present.has(t) && !inBasket.has(t))
     list.markModified('groups')
     await list.save()
-    res.json({ message: 'OK', data: { groups: list.groups, ticked: list.ticked, prep: list.prep ?? null } })
+    res.json({ message: 'OK', data: { week: list.week, touched: list.touched, groups: list.groups, ticked: list.ticked, have: list.have, prep: list.prep ?? null } })
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/
 const count99 = (v: unknown) => Math.min(99, Math.max(1, Math.round(Number(v) || 0)))
 
 /**
@@ -96,7 +125,7 @@ export async function setPrep(req: AuthRequest, res: Response) {
     const want = read(b.meals, 'id')
     const extras = read(b.extras, 'meal')
 
-    const list = await listFor(req.userId!)
+    const list = await listFor(req)
     const meals = await Meal.find({ user: req.userId, _id: { $in: want.map((w) => w.id) } })
     const kept: IShoppingGroup[] = list.groups.filter((g) => g.kind === 'item')
     for (const w of want) {
@@ -126,9 +155,16 @@ export async function setPrep(req: AuthRequest, res: Response) {
     await send(req.userId!, res, list)
 }
 
-/** GET /api/shopping — what's been added, and which lines are ticked. */
+/** Anything whose lines are all bought (or already had) comes off; what's left keeps its marks. */
+async function clearBought(userId: string, list: List) {
+    await refreshMeals(userId, list)
+    const ticked = new Set([...list.ticked, ...(list.have ?? [])])
+    list.groups = list.groups.filter((g) => !linesOf(g).every((l) => ticked.has(l)))
+}
+
+/** GET /api/shopping?week= — that week's list: what's been added, and which lines are ticked. */
 export async function getShopping(req: AuthRequest, res: Response) {
-    await send(req.userId!, res, await listFor(req.userId!))
+    await send(req.userId!, res, await listFor(req, false))
 }
 
 /**
@@ -139,7 +175,7 @@ export async function getShopping(req: AuthRequest, res: Response) {
 export async function addToShopping(req: AuthRequest, res: Response) {
     const { kind, id } = req.body ?? {}
     const more = Math.min(99, Math.max(1, Math.round(Number(req.body?.count) || 1)))
-    const list = await listFor(req.userId!)
+    const list = await listFor(req)
     let entry: Omit<IShoppingGroup, 'id' | 'count'>
     if (kind === 'meal') {
         const meal = await Meal.findOne({ _id: id, user: req.userId })
@@ -182,7 +218,7 @@ export async function addShoppingItem(req: AuthRequest, res: Response) {
         res.status(400).json({ message: 'name is required' })
         return
     }
-    const list = await listFor(req.userId!)
+    const list = await listFor(req)
     let group = list.groups.find((g) => g.kind === 'item' && keyOf(g.name) === keyOf(name))
     if (group) group.count += 1
     else {
@@ -200,7 +236,7 @@ export async function updateShoppingGroup(req: AuthRequest, res: Response) {
         res.status(400).json({ message: 'count must be 1 to 99' })
         return
     }
-    const list = await listFor(req.userId!)
+    const list = await listFor(req)
     const group = list.groups.find((g) => g.id === req.params.id)
     if (!group) {
         res.status(404).json({ message: 'Not on the list' })
@@ -213,22 +249,32 @@ export async function updateShoppingGroup(req: AuthRequest, res: Response) {
 
 /** DELETE /api/shopping/groups/:id */
 export async function deleteShoppingGroup(req: AuthRequest, res: Response) {
-    const list = await listFor(req.userId!)
+    const list = await listFor(req)
     list.groups = list.groups.filter((g) => g.id !== req.params.id)
     await send(req.userId!, res, list)
 }
 
-/** POST /api/shopping/tick { name, done } — a line into (or out of) the basket. */
+const LINE_STATES = ['basket', 'have', 'none'] as const
+type LineState = (typeof LINE_STATES)[number]
+
+/**
+ * POST /api/shopping/tick { name, state } — a line into the basket, marked as
+ * already had, or back to buy (`state` 'basket' | 'have' | 'none'). The older
+ * { name, done } still works: done is the basket.
+ */
 export async function tickShopping(req: AuthRequest, res: Response) {
-    const { name, done } = req.body ?? {}
-    if (typeof name !== 'string' || typeof done !== 'boolean') {
-        res.status(400).json({ message: 'name and done are required' })
+    const { name, done, state: asked } = req.body ?? {}
+    const state: LineState | null = LINE_STATES.includes(asked) ? asked : typeof done === 'boolean' ? (done ? 'basket' : 'none') : null
+    if (typeof name !== 'string' || !state) {
+        res.status(400).json({ message: "name and state ('basket', 'have' or 'none') are required" })
         return
     }
-    const list = await listFor(req.userId!)
+    const list = await listFor(req)
     const key = keyOf(name)
     list.ticked = list.ticked.filter((t) => t !== key)
-    if (done) list.ticked.push(key)
+    list.have = (list.have ?? []).filter((t) => t !== key)
+    if (state === 'basket') list.ticked.push(key)
+    if (state === 'have') list.have.push(key)
     await send(req.userId!, res, list)
 }
 
@@ -237,14 +283,12 @@ export async function tickShopping(req: AuthRequest, res: Response) {
  * bought: anything whose lines are all ticked comes off.
  */
 export async function clearShopping(req: AuthRequest, res: Response) {
-    const list = await listFor(req.userId!)
-    if (req.body?.onlyDone === true) {
-        await refreshMeals(req.userId!, list)
-        const ticked = new Set(list.ticked)
-        list.groups = list.groups.filter((g) => !linesOf(g).every((l) => ticked.has(l)))
-    } else {
+    const list = await listFor(req)
+    if (req.body?.onlyDone === true) await clearBought(req.userId!, list)
+    else {
         list.groups = []
         list.ticked = []
+        list.have = []
         list.prep = null
     }
     await send(req.userId!, res, list)

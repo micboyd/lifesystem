@@ -189,7 +189,13 @@ export default function NutritionPlanner({
     onMealsChanged,
     onShopping,
     onOpenMeal,
+    week,
+    onWeek,
 }: {
+    /** The week to open on (its Monday) — this week if left out. */
+    week?: string
+    /** The week on show changed (its Monday), so the shopping list can follow. */
+    onWeek?: (monday: string) => void
     /** A meal was saved to the library from here — reload it. */
     onMealsChanged?: () => void
     /** Open the Shopping list tab. */
@@ -203,7 +209,7 @@ export default function NutritionPlanner({
     // day at a time on a phone).
     const board = useMediaQuery(LARGE_QUERY)
     // Any day inside the week on show; the week's Monday is derived from it.
-    const [anchor, setAnchor] = useState(() => todayKey())
+    const [anchor, setAnchor] = useState(() => (week && week !== mondayOf(todayKey()) ? week : todayKey()))
     const [entries, setEntries] = useState<MealPlanEntry[]>([])
     const [energy, setEnergy] = useState<DailyEnergy[]>([])
     const [phases, setPhases] = useState<NutritionPhase[]>([])
@@ -247,6 +253,9 @@ export default function NutritionPlanner({
         const start = mondayOf(anchor)
         return { start, end: addDays(start, 6) }
     }, [anchor])
+    useEffect(() => {
+        onWeek?.(range.start)
+    }, [range.start, onWeek])
 
     // Garmin fills in the last week's calories out in the background; the
     // week's figures reload when it has.

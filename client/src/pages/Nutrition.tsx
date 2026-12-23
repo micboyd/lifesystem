@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import ModuleLayout from '../components/ModuleLayout'
 import { useSearchParams } from 'react-router-dom'
 import Spinner from '../components/Spinner'
-import NutritionPlanner from '../components/nutrition/NutritionPlanner'
+import NutritionPlanner, { mondayOf } from '../components/nutrition/NutritionPlanner'
 import MealLibrary from '../components/nutrition/MealLibrary'
 import PhasesTab from '../components/nutrition/PhasesTab'
 import ShoppingTab from '../components/nutrition/ShoppingTab'
 import { useShopping } from '../components/nutrition/ShoppingList'
 import { useAuth } from '../context/AuthContext'
 import { listMeals } from '../services/meals'
+import { todayKey } from '../lib/calendar'
 import type { Meal } from '../types'
 
 const TABS = ['Planner', 'Meals', 'Shopping list', 'Plans'] as const
@@ -83,7 +84,10 @@ export default function Nutrition() {
         reloadMeals().finally(() => setLoading(false))
     }, [reloadMeals])
 
-    const shopping = useShopping()
+    // The week on show, by its Monday: the Planner and the Shopping list share it,
+    // so the shopping list is always the one for the week you're looking at.
+    const [week, setWeek] = useState(() => mondayOf(todayKey()))
+    const shopping = useShopping(week)
 
     return (
         <ModuleLayout
@@ -97,7 +101,7 @@ export default function Nutrition() {
                         <Spinner />
                     </div>
                 ) : tab === 'Planner' ? (
-                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => goTo('Shopping list')} onOpenMeal={(id) => openMeal(id)} />
+                    <NutritionPlanner meals={meals} settingsGoals={user?.settings?.macroGoals} onMealsChanged={reloadMeals} onShopping={() => goTo('Shopping list')} onOpenMeal={(id) => openMeal(id)} week={week} onWeek={setWeek} />
                 ) : tab === 'Meals' ? (
                     <MealLibrary
                         meals={meals}
@@ -109,7 +113,7 @@ export default function Nutrition() {
                         back={backTo === 'Shopping list' ? { label: 'Back to shopping list', onClick: () => goTo('Shopping list') } : undefined}
                     />
                 ) : tab === 'Shopping list' ? (
-                    <ShoppingTab meals={meals} list={shopping.list} onChange={shopping.setList} onOpenMeal={(id, portions) => openMeal(id, 'Shopping list', portions)} />
+                    <ShoppingTab meals={meals} week={week} onWeek={setWeek} list={shopping.list} ready={shopping.ready} onChange={shopping.setList} onOpenMeal={(id, portions) => openMeal(id, 'Shopping list', portions)} />
                 ) : (
                     <PhasesTab openPhaseId={openPhaseId} onOpened={clearOpenPhase} />
                 )}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Button from '../Button'
 import RouteDrawer from './RouteDrawer'
 import type { FitnessPlanEntry } from '../../types'
-import { listRoutes, type RunRoute } from '../../services/routes'
+import { listRoutes, ROUTE_KIND_LABEL, type RunRoute } from '../../services/routes'
 import { formatKm } from '../../lib/routeTrack'
 
 /**
@@ -33,7 +33,7 @@ export default function RouteCard({ entry }: { entry: FitnessPlanEntry }) {
                     <p className="text-sm font-semibold text-neutral-900">Outdoor route</p>
                     <p className="mt-0.5 truncate text-[13px] tabular-nums text-neutral-500">
                         {chosen
-                            ? `${formatKm(chosen.distanceM)} ${chosen.kind === 'loop' ? 'loop' : 'out and back'} · ↑${chosen.ascentM} m`
+                            ? `${formatKm(chosen.distanceM)} ${ROUTE_KIND_LABEL[chosen.kind].toLowerCase()} · ↑${chosen.ascentM} m`
                             : 'None chosen yet'}
                     </p>
                 </div>

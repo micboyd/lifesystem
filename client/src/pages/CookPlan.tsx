@@ -206,6 +206,18 @@ export default function CookPlan() {
 
                     {plan && (
                         <section className="mt-12">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <SectionTitle>Get these out</SectionTitle>
+                                <BarButton to="/nutrition?tab=shopping">Shopping list</BarButton>
+                            </div>
+                            <div className="mt-5">
+                                <StepAmounts amounts={plan.steps[0].amounts} colour={colour} />
+                            </div>
+                        </section>
+                    )}
+
+                    {plan && (
+                        <section className="mt-12">
                             <SectionTitle>Running order</SectionTitle>
                             <SessionBar plan={plan} colour={colour} />
                             <ol className="mt-5">
@@ -238,17 +250,6 @@ export default function CookPlan() {
                         </section>
                     )}
 
-                    {plan && (
-                        <section className="mt-12">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <SectionTitle>Ingredients</SectionTitle>
-                                <BarButton to="/nutrition?tab=shopping">Shopping list</BarButton>
-                            </div>
-                            <div className="mt-5">
-                                <StepAmounts amounts={plan.steps[0].amounts} colour={colour} />
-                            </div>
-                        </section>
-                    )}
                 </>
             )}
 

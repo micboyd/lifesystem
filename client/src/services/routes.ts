@@ -3,11 +3,19 @@ import type { ApiResponse } from '../types'
 
 /** A generated route saved against a conditioning session. */
 export type StartPref = 'any' | 'uphill' | 'downhill'
+export type RouteKind = 'loop' | 'outback' | 'oneway'
+
+export const ROUTE_KIND_LABEL: Record<RouteKind, string> = {
+    loop: 'Loop',
+    outback: 'Out and back',
+    oneway: 'One way',
+}
 
 export interface RunRoute {
     _id: string
     session: string
-    kind: 'loop' | 'outback'
+    /** `oneway` only for routes you plotted yourself. */
+    kind: RouteKind
     /** [lng, lat, ele] */
     coords: number[][]
     targetM: number
@@ -24,6 +32,8 @@ export interface RunRoute {
     /** Planned entries this is the chosen route for. */
     chosenFor: string[]
     reported: boolean
+    /** Drawn by hand on the map rather than generated. */
+    plotted?: boolean
     createdAt: string
 }
 
@@ -42,7 +52,16 @@ export type RouteStart = 'home' | { lat: number; lng: number }
 
 /** Why a press didn't give a route — the code picks the message and retry. */
 export interface RouteFailure {
-    code: 'quota' | 'down' | 'no_route' | 'no_new' | 'no_start' | 'cooldown' | 'config' | 'location_denied' | 'unknown'
+    code:
+        | 'quota'
+        | 'down'
+        | 'no_route'
+        | 'no_new'
+        | 'no_start'
+        | 'cooldown'
+        | 'config'
+        | 'location_denied'
+        | 'unknown'
     message: string
     retryInMs?: number
 }
@@ -78,7 +97,10 @@ export async function generateRoute(body: {
     startPref: StartPref
     start: RouteStart
 }): Promise<{ route: RunRoute; diffM: number; usage: RouteUsage }> {
-    const res = await api.post<ApiResponse<RunRoute> & { diffM: number; usage: RouteUsage }>('/routes/generate', body)
+    const res = await api.post<ApiResponse<RunRoute> & { diffM: number; usage: RouteUsage }>(
+        '/routes/generate',
+        body
+    )
     return { route: res.data.data, diffM: res.data.diffM, usage: res.data.usage }
 }
 
@@ -99,4 +121,42 @@ export async function reportRoute(id: string): Promise<RunRoute> {
 
 export async function deleteRoute(id: string): Promise<void> {
     await api.delete(`/routes/${id}`)
+}
+
+/** Most points you can tap when plotting your own route. */
+export const MAX_PLOT_POINTS = 40
+
+/** How a plotted route ends: back to the start a new way, the same way back, or at the last point. */
+export type PlotFinish = 'start' | 'back' | 'here'
+
+export interface PlotPreview {
+    coords: number[][]
+    kind: RouteKind
+    distanceM: number
+    ascentM: number
+    descentM: number
+}
+
+/** The tapped points joined along walkable paths. Costs one routing call; saves nothing. */
+export async function plotRoute(
+    points: { lat: number; lng: number }[],
+    finish: PlotFinish,
+    signal?: AbortSignal
+): Promise<{ route: PlotPreview; usage: RouteUsage }> {
+    const res = await api.post<ApiResponse<PlotPreview> & { usage: RouteUsage }>(
+        '/routes/plot',
+        { points, finish },
+        { signal }
+    )
+    return { route: res.data.data, usage: res.data.usage }
+}
+
+export async function savePlottedRoute(body: {
+    session: string
+    targetM: number | null
+    kind: RouteKind
+    coords: number[][]
+}): Promise<RunRoute> {
+    const res = await api.post<ApiResponse<RunRoute>>('/routes/plotted', body)
+    return res.data.data
 }

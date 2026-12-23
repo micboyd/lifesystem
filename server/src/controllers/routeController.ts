@@ -5,9 +5,18 @@ import ConditioningSession from '../models/ConditioningSession'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import RunRoute, { ROUTE_KINDS, type RunRouteKind } from '../models/RunRoute'
 import RouteMemory, { type IRouteMemory } from '../models/RouteMemory'
-import { RouteError, roundTrip, oneWay } from '../lib/openroute'
+import { RouteError, roundTrip, oneWay, through } from '../lib/openroute'
 import { generateRoute, MAX_CANDIDATES } from '../lib/routeGenerate'
-import { haversine, readPoint, routeCells, type Coord } from '../lib/routeGeo'
+import {
+    elevationStats,
+    haversine,
+    openingClimb,
+    pathLength,
+    readPoint,
+    routeCells,
+    type Coord,
+    type LatLng,
+} from '../lib/routeGeo'
 import { historyToPrune, START_PREFS, type StartPref } from '../lib/routeSelect'
 import { dailyLimit, recordCalls, usage, usedToday } from '../lib/routeUsage'
 
@@ -35,7 +44,10 @@ export async function memoryFor(userId: string): Promise<IRouteMemory> {
 
 export async function getSettings(req: AuthRequest, res: Response) {
     const mem = await memoryFor(req.userId!)
-    res.json({ message: 'OK', data: { home: mem.home, usage: await usage(), cooldownMs: COOLDOWN_MS } })
+    res.json({
+        message: 'OK',
+        data: { home: mem.home, usage: await usage(), cooldownMs: COOLDOWN_MS },
+    })
 }
 
 export async function setHome(req: AuthRequest, res: Response) {
@@ -65,15 +77,22 @@ export async function generate(req: AuthRequest, res: Response) {
     const userId = req.userId!
     const sessionId = String(req.body.session ?? '')
     const targetM = Number(req.body.targetM)
-    const kind: RunRouteKind = ROUTE_KINDS.includes(req.body.kind) ? req.body.kind : 'loop'
-    const startPref: StartPref = START_PREFS.includes(req.body.startPref) ? req.body.startPref : 'any'
+    const kind: 'loop' | 'outback' = req.body.kind === 'outback' ? 'outback' : 'loop'
+    const startPref: StartPref = START_PREFS.includes(req.body.startPref)
+        ? req.body.startPref
+        : 'any'
 
-    if (!Types.ObjectId.isValid(sessionId) || !(await ConditioningSession.exists({ _id: sessionId, user: userId }))) {
+    if (
+        !Types.ObjectId.isValid(sessionId) ||
+        !(await ConditioningSession.exists({ _id: sessionId, user: userId }))
+    ) {
         res.status(404).json({ message: 'Session not found' })
         return
     }
     if (!Number.isFinite(targetM) || targetM < MIN_TARGET_M || targetM > MAX_TARGET_M) {
-        res.status(400).json({ message: `Distance must be between ${MIN_TARGET_M / 1000} and ${MAX_TARGET_M / 1000} km.` })
+        res.status(400).json({
+            message: `Distance must be between ${MIN_TARGET_M / 1000} and ${MAX_TARGET_M / 1000} km.`,
+        })
         return
     }
 
@@ -82,7 +101,8 @@ export async function generate(req: AuthRequest, res: Response) {
     if (!start) {
         res.status(400).json({
             code: 'no_start',
-            message: req.body.start === 'home' ? 'No home location saved yet.' : 'Pick a start point.',
+            message:
+                req.body.start === 'home' ? 'No home location saved yet.' : 'Pick a start point.',
         })
         return
     }
@@ -131,7 +151,11 @@ export async function generate(req: AuthRequest, res: Response) {
         if (!(err instanceof RouteError)) throw err
         // Failed calls still count against the quota; count the most a press can make.
         if (err.code !== 'config') await recordCalls(MAX_CANDIDATES)
-        res.status(ERROR_STATUS[err.code]).json({ code: err.code, message: err.message, usage: await usage() })
+        res.status(ERROR_STATUS[err.code]).json({
+            code: err.code,
+            message: err.message,
+            usage: await usage(),
+        })
         return
     }
     await recordCalls(result.calls)
@@ -141,7 +165,8 @@ export async function generate(req: AuthRequest, res: Response) {
         await mem.save()
         res.status(422).json({
             code: 'no_new',
-            message: 'Every route found was one you have already seen. Try again, or change the start.',
+            message:
+                'Every route found was one you have already seen. Try again, or change the start.',
             usage: await usage(),
         })
         return
@@ -165,12 +190,21 @@ export async function generate(req: AuthRequest, res: Response) {
         offTarget: result.pick.kind === 'closest',
     })
 
-    const existing = await RunRoute.find({ user: userId, session: sessionId }, { chosenFor: 1, createdAt: 1 })
+    // Routes you plotted yourself are never trimmed away by generating more.
+    const existing = await RunRoute.find(
+        { user: userId, session: sessionId, plotted: { $ne: true } },
+        { chosenFor: 1, createdAt: 1 }
+    )
     const prune = historyToPrune(
-        existing.map((r) => ({ id: String(r._id), chosen: r.chosenFor.length > 0, createdAt: r.createdAt })),
+        existing.map((r) => ({
+            id: String(r._id),
+            chosen: r.chosenFor.length > 0,
+            createdAt: r.createdAt,
+        })),
         HISTORY
     )
-    if (prune.length) await RunRoute.deleteMany({ _id: { $in: prune }, user: userId, chosenFor: { $size: 0 } })
+    if (prune.length)
+        await RunRoute.deleteMany({ _id: { $in: prune }, user: userId, chosenFor: { $size: 0 } })
 
     res.status(201).json({
         message: 'Created',
@@ -180,10 +214,127 @@ export async function generate(req: AuthRequest, res: Response) {
     })
 }
 
+/** Points you can tap when plotting your own route (openrouteservice takes 50 at most). */
+export const MAX_PLOT_POINTS = 40
+const MAX_COORDS = 20_000
+
+export type PlotFinish = 'start' | 'back' | 'here'
+const PLOT_FINISHES: PlotFinish[] = ['start', 'back', 'here']
+
+function readPlotPoints(raw: unknown): LatLng[] | null {
+    if (!Array.isArray(raw) || raw.length < 2 || raw.length > MAX_PLOT_POINTS) return null
+    const pts = raw.map(readPoint)
+    return pts.every((p): p is LatLng => p !== null) ? pts : null
+}
+
+/**
+ * Plotting your own route: the points you tapped, joined along walkable paths.
+ * `finish` is back to the start along a new way, the same way back, or where the
+ * last point is. One routing call; nothing is saved.
+ */
+export async function plotPreview(req: AuthRequest, res: Response) {
+    const points = readPlotPoints(req.body.points)
+    if (!points) {
+        res.status(400).json({ message: `Plot between 2 and ${MAX_PLOT_POINTS} points.` })
+        return
+    }
+    const finish: PlotFinish = PLOT_FINISHES.includes(req.body.finish) ? req.body.finish : 'start'
+    if ((await usedToday()) + 1 > dailyLimit()) {
+        res.status(429).json({
+            code: 'quota',
+            message: "Today's route quota is used up. It resets at midnight (UTC).",
+            usage: await usage(),
+        })
+        return
+    }
+    try {
+        const raw = await through(finish === 'start' ? [...points, points[0]] : points)
+        await recordCalls(1)
+        let coords = raw.coords as Coord[]
+        // The same way back: the outward line, then it again in reverse.
+        if (finish === 'back') coords = [...coords, ...coords.slice(0, -1).reverse()]
+        const measured = elevationStats(coords)
+        res.json({
+            message: 'OK',
+            data: {
+                coords,
+                kind: finish === 'start' ? 'loop' : finish === 'back' ? 'outback' : 'oneway',
+                // Measured along the line, as savePlotted does, so the saved route reads the same.
+                distanceM: Math.round(pathLength(coords)),
+                ascentM: Math.round(measured.ascent),
+                descentM: Math.round(measured.descent),
+            },
+            usage: await usage(),
+        })
+    } catch (err) {
+        if (!(err instanceof RouteError)) throw err
+        if (err.code !== 'config') await recordCalls(1)
+        const message =
+            err.code === 'no_route'
+                ? 'No walkable path joins these points. Try moving the last one onto a street or path.'
+                : err.message
+        res.status(ERROR_STATUS[err.code]).json({ code: err.code, message, usage: await usage() })
+    }
+}
+
+function readCoords(raw: unknown): Coord[] | null {
+    if (!Array.isArray(raw) || raw.length < 2 || raw.length > MAX_COORDS) return null
+    for (const c of raw) {
+        if (!Array.isArray(c) || c.length < 2 || c.length > 3) return null
+        if (!c.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+        if (Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90) return null
+    }
+    return raw as Coord[]
+}
+
+/** Save a plotted route (the line from plotPreview) against a session, like a generated one. */
+export async function savePlotted(req: AuthRequest, res: Response) {
+    const userId = req.userId!
+    const sessionId = String(req.body.session ?? '')
+    if (
+        !Types.ObjectId.isValid(sessionId) ||
+        !(await ConditioningSession.exists({ _id: sessionId, user: userId }))
+    ) {
+        res.status(404).json({ message: 'Session not found' })
+        return
+    }
+    const coords = readCoords(req.body.coords)
+    if (!coords) {
+        res.status(400).json({ message: 'The route line is missing or malformed.' })
+        return
+    }
+    const kind: RunRouteKind = ROUTE_KINDS.includes(req.body.kind) ? req.body.kind : 'oneway'
+    const distanceM = Math.round(pathLength(coords))
+    const asked = Number(req.body.targetM)
+    // 0: plotted with no distance in mind, so there's nothing to compare against.
+    const targetM = Number.isFinite(asked) && asked > 0 ? Math.round(asked) : 0
+    const measured = elevationStats(coords)
+    const route = await RunRoute.create({
+        user: userId,
+        session: sessionId,
+        kind,
+        coords,
+        targetM,
+        distanceM,
+        ascentM: Math.round(measured.ascent),
+        descentM: Math.round(measured.descent),
+        startPref: 'any',
+        openingM: openingClimb(coords, distanceM),
+        seed: 0,
+        points: 0,
+        offTarget: false,
+        plotted: true,
+    })
+    res.status(201).json({ message: 'Created', data: route })
+}
+
 /** Make a route the chosen one for a planned entry (and no other route). */
 export async function choose(req: AuthRequest, res: Response) {
     const entryId = String(req.body.entry ?? '')
-    if (!Types.ObjectId.isValid(entryId) || !(await FitnessPlanEntry.exists({ _id: entryId, user: req.userId }))) {
+    if (
+        !Types.ObjectId.isValid(entryId) ||
+        !(await FitnessPlanEntry.exists({ _id: entryId, user: req.userId }))
+    ) {
         res.status(404).json({ message: 'Planned item not found' })
         return
     }
@@ -192,7 +343,10 @@ export async function choose(req: AuthRequest, res: Response) {
         res.status(404).json({ message: 'Route not found' })
         return
     }
-    await RunRoute.updateMany({ user: req.userId, chosenFor: entryId }, { $pull: { chosenFor: entryId } })
+    await RunRoute.updateMany(
+        { user: req.userId, chosenFor: entryId },
+        { $pull: { chosenFor: entryId } }
+    )
     await RunRoute.updateOne({ _id: route._id }, { $addToSet: { chosenFor: entryId } })
     res.json({ message: 'Saved', data: await RunRoute.findById(route._id) })
 }

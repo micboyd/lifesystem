@@ -1,6 +1,7 @@
 import { Schema, model, Document, Types } from 'mongoose'
 
-export const ROUTE_KINDS = ['loop', 'outback'] as const
+/** `oneway` only comes from plotting your own route: it finishes where you stopped tapping. */
+export const ROUTE_KINDS = ['loop', 'outback', 'oneway'] as const
 export type RunRouteKind = (typeof ROUTE_KINDS)[number]
 
 /**
@@ -30,6 +31,8 @@ export interface IRunRoute extends Document {
     chosenFor: Types.ObjectId[]
     /** Reported as a bad route — kept so it can be shown as such, never offered again. */
     reported: boolean
+    /** Drawn by hand on the map rather than generated. */
+    plotted: boolean
     createdAt: Date
     updatedAt: Date
 }
@@ -51,6 +54,7 @@ const runRouteSchema = new Schema<IRunRoute>(
         offTarget: { type: Boolean, default: false },
         chosenFor: { type: [Schema.Types.ObjectId], ref: 'FitnessPlanEntry', default: [] },
         reported: { type: Boolean, default: false },
+        plotted: { type: Boolean, default: false },
     },
     { timestamps: true }
 )
