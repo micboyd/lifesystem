@@ -1230,7 +1230,9 @@ function MonthBlock({
         container.scrollLeft += delta
     }, [isCurrentMonth])
 
-    const colSpan = totalsOn ? dayNums.length + 2 : dayNums.length + 1
+    // The Total column only earns its space once there's a totals row to sum.
+    const showTotalCol = totalsOn && rows.length > 0
+    const colSpan = showTotalCol ? dayNums.length + 2 : dayNums.length + 1
     const monthStart = dateKey(year, month, 1)
     const monthEnd = dateKey(year, month, total)
     const monthEventCount = events.filter((e) => e.startDate >= monthStart && e.startDate <= monthEnd).length
@@ -1261,7 +1263,7 @@ function MonthBlock({
                     // An explicit width (part label + 100px per day + totals) keeps table-fixed
                     // honest: long titles truncate instead of stretching their column. On
                     // wide screens min-w-full stretches the grid to fill the card instead.
-                    style={{ '--days': dayNums.length, '--totals-w': `${totalsOn ? 64 : 0}px` } as React.CSSProperties}
+                    style={{ '--days': dayNums.length, '--totals-w': `${showTotalCol ? 64 : 0}px` } as React.CSSProperties}
                     className={`[--grid-w:calc(var(--days)*100px+var(--totals-w))] w-[calc(78px+var(--grid-w))] min-w-full table-fixed border-collapse sm:w-[calc(104px+var(--grid-w))] ${dragging ? 'select-none' : ''}`}
                 >
                     <thead>
@@ -1312,7 +1314,7 @@ function MonthBlock({
                                     </th>
                                 )
                             })}
-                            {totalsOn && (
+                            {showTotalCol && (
                                 <th className="w-16 bg-neutral-50 px-2 py-3 text-center text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
                                     Total
                                 </th>
@@ -1370,7 +1372,7 @@ function MonthBlock({
                                         </td>
                                     )
                                 })}
-                                {totalsOn && (
+                                {showTotalCol && (
                                     <td className="border-l border-neutral-200 bg-neutral-50/50" />
                                 )}
                             </tr>
@@ -1424,7 +1426,7 @@ function MonthBlock({
                                         </td>
                                     )
                                 })}
-                                {totalsOn && (
+                                {showTotalCol && (
                                     <td className="border-l border-neutral-200 bg-neutral-50/50" />
                                 )}
                             </tr>
@@ -1496,7 +1498,7 @@ function MonthBlock({
                                         </td>
                                     )
                                 })}
-                                {totalsOn && (
+                                {showTotalCol && (
                                     <td className="border-l border-neutral-200 bg-neutral-50/50" />
                                 )}
                             </tr>
