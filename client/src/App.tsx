@@ -25,6 +25,7 @@ import Goals from './pages/Goals'
 import GoalPage from './pages/GoalPage'
 import Timeline from './pages/Timeline'
 import Consistency from './pages/Consistency'
+import WeeklyReview from './pages/WeeklyReview'
 import Walking from './pages/Walking'
 import WalkPlanner from './pages/WalkPlanner'
 import PerfectDay from './pages/PerfectDay'
@@ -120,6 +121,7 @@ export default function App() {
                 <Route path="/goals/:id" element={<GoalPage />} />
                 <Route path="/timeline" element={<Timeline />} />
                 <Route path="/timebox" element={<Navigate to="/calendar?view=day" replace />} />
+                <Route path="/review" element={<WeeklyReview />} />
                 <Route path="/consistency" element={<Consistency />} />
                 <Route path="/walking" element={<Walking />} />
                 <Route path="/notes" element={<Notes />} />

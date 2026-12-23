@@ -90,7 +90,7 @@ import WeekTargets from './WeekTargets'
 import { AddDrawer, type AddTarget } from './AddDrawer'
 import { QuickAddDrawer } from './QuickAddDrawer'
 import { DayEventPill, MealEventsSheet, SlotEventTag } from './MealEventParts'
-import { eventsInMealSlot, eventsOverMeals } from '../../lib/mealEvents'
+import { eventsInMealSlot, eventsOverMeals, mealClashes } from '../../lib/mealEvents'
 import { dayTotals, weekAverage, weekMacros } from '../../lib/dayTotals'
 import type {
     FitnessPlanEntry,
@@ -2645,12 +2645,6 @@ function MealDayPanels({
         entries
             .filter((e) => e.date === date && e.slot === slot && !e.extra)
             .sort((a, b) => a.order - b.order)
-    const clashOn = (e: MealPlanEntry) =>
-        !e.away &&
-        !e.extra &&
-        e.status === 'planned' &&
-        !e.ignoreClash &&
-        eventsInMealSlot(events, e.date, e.slot).length > 0
 
     // Cards in a meal as the board shows them — the order a drop's index counts in.
     const zoneItems = (date: string, slot: MealType) =>
@@ -2788,7 +2782,7 @@ function MealDayPanels({
                                                     key={entry._id}
                                                     entry={entry}
                                                     canTick={date <= today}
-                                                    clash={clashOn(entry)}
+                                                    clash={mealClashes(entry, events)}
                                                     dragProps={drag.itemProps(entry._id, {
                                                         // Away notes and "also ate" extras stay put.
                                                         locked: !!entry.away || !!entry.extra,

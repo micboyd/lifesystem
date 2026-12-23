@@ -210,6 +210,7 @@ const MENU: { label: string; items: { label: string; to: string; color?: string 
     {
         label: 'Plan',
         items: [
+            { label: 'Weekly review', to: '/review' },
             { label: 'Goals and habits', to: '/goals' },
             { label: 'Consistency', to: '/consistency' },
             { label: 'Timeline', to: '/timeline' },

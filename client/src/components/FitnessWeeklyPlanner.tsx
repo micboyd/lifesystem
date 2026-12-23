@@ -101,6 +101,7 @@ import {
     eventCoversSlot,
     eventCoversAllDay,
 } from '../lib/calendar'
+import { eventsClashingWith, eventsInTrainingSlot, partOf } from '../lib/fitnessClash'
 import { findOverloads, findFreeSlot, OVERLOAD_AT, type Overload, type SlotLimit } from '../lib/overload'
 import {
     relativeWeekLabel,
@@ -258,11 +259,6 @@ const FLAG_SUGGESTIONS: Record<FitnessNoteScope, string[]> = {
     week: ['Build', 'Deload', 'Race week', 'Recovery', 'Taper', 'Test week'],
 }
 
-/** The slot an entry sits in, defaulting legacy entries (no `part`) to morning. */
-function partOf(entry: FitnessPlanEntry): FitnessPlanPart {
-    return entry.part ?? 'morning'
-}
-
 /** The display name of a planned item, whichever library it comes from. */
 /** The level of the workout or session an entry places, if it has one. */
 function entryLevel(entry: FitnessPlanEntry): WorkoutLevel | null | undefined {
@@ -333,16 +329,6 @@ interface Clash {
     acknowledged: boolean
 }
 
-/** The events that occupy the same slot as `entry` — an all-day event clashes with any slot. */
-function eventsClashingWith(entry: FitnessPlanEntry, events: Event[]): Event[] {
-    const part = partOf(entry)
-    return events.filter(
-        (e) =>
-            !e.ignoreClash &&
-            (eventCoversAllDay(e, entry.date) || eventCoversSlot(e, entry.date, part))
-    )
-}
-
 /** Why a slot can't take a clashing item — or null when it's free to move into. */
 type SlotBlock = 'busy' | 'full' | null
 
@@ -369,11 +355,7 @@ function resolutionSlots(
 ): SlotOption[] {
     const current = partOf(entry)
     return FITNESS_PLAN_PARTS.filter((part) => part !== current).map((part) => {
-        const covering = events.filter(
-            (e) =>
-                !e.ignoreClash &&
-                (eventCoversAllDay(e, entry.date) || eventCoversSlot(e, entry.date, part))
-        )
+        const covering = eventsInTrainingSlot(events, entry.date, part)
         // Slot capacity: at most two planned sessions share a slot.
         const full = dayEntries.filter((e) => partOf(e) === part).length >= 2
         return {
@@ -457,12 +439,7 @@ function findFreeSlotAround(
     return findFreeSlot(
         entry,
         dayEntries,
-        (part) =>
-            events.some(
-                (e) =>
-                    !e.ignoreClash &&
-                    (eventCoversAllDay(e, entry.date) || eventCoversSlot(e, entry.date, part))
-            ),
+        (part) => eventsInTrainingSlot(events, entry.date, part).length > 0,
         isRecoveryEntry,
         limitFor
     )

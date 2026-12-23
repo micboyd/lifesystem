@@ -38,7 +38,7 @@ import { useSteps } from '../dashboard/useSteps'
 import { useCaloriesBurned } from '../dashboard/useCaloriesBurned'
 import { BedtimeWidget, useBedtime } from '../dashboard/BedtimeWidget'
 import type { Bedtime } from '../../lib/bedtime'
-import { CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
+import { AreaRow, CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
 import type { Birthday, DaysUntilItem, Event, Part, Reminder } from '../../types'
 import TodoSnapshot from '../todos/TodoSnapshot'
 
@@ -374,6 +374,7 @@ export default function Today() {
                     />
 
                     <DontForget today={today} />
+                    <ReviewPrompt today={today} />
 
                     <FigureStrip
                         cols={3}
@@ -1054,6 +1055,19 @@ function BoxShell({
                 <ul>{children}</ul>
             </div>
         </div>
+    )
+}
+
+/** Sunday and Monday, either side of the new week, point at the weekly review. */
+function ReviewPrompt({ today }: { today: string }) {
+    const weekday = new Date(`${today}T00:00:00`).getDay()
+    const isReviewDay = weekday === 0 || weekday === 1
+    if (!isReviewDay) return null
+    return (
+        <AreaRow color="#111111" to="/review">
+            <RowText title="Weekly review" meta="How the week went, and what next week needs" />
+            <Chevron />
+        </AreaRow>
     )
 }
 

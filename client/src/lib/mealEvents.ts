@@ -1,4 +1,4 @@
-import type { Event, MealType } from '../types'
+import type { Event, MealPlanEntry, MealType } from '../types'
 import { MEAL_TYPES } from '../types'
 import { eventCoversSlot } from './calendar'
 
@@ -19,7 +19,8 @@ export const SLOT_PART: Record<MealType, 'morning' | 'afternoon' | 'evening' | n
     snack: null,
 }
 
-const MAIN_SLOTS = MEAL_TYPES.filter((s) => SLOT_PART[s])
+/** Breakfast, lunch and dinner: the meals with a time of day. */
+export const MAIN_SLOTS = MEAL_TYPES.filter((s) => SLOT_PART[s])
 
 /**
  * The day's events over one meal slot. Snacks fit around anything — unless
@@ -31,6 +32,17 @@ export function eventsInMealSlot(events: Event[], date: string, slot: MealType):
     if (part) return events.filter((e) => !e.ignoreClash && eventCoversSlot(e, date, part))
     const over = MAIN_SLOTS.map((s) => eventsInMealSlot(events, date, s))
     return over.every((l) => l.length > 0) ? [...new Set(over.flat())] : []
+}
+
+/** A meal still to eat, sitting under an event, whose clash hasn't been accepted. */
+export function mealClashes(entry: MealPlanEntry, events: Event[]): boolean {
+    return (
+        !entry.away &&
+        !entry.extra &&
+        entry.status === 'planned' &&
+        !entry.ignoreClash &&
+        eventsInMealSlot(events, entry.date, entry.slot).length > 0
+    )
 }
 
 /** The main meal slots a day's events cover, in day order. */
