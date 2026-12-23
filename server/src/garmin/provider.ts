@@ -131,6 +131,7 @@ export const HISTORY_MEASURES = [
     'endurance',
     'hill',
     'vo2max',
+    'race',
 ] as const
 export type HistoryMeasure = (typeof HISTORY_MEASURES)[number]
 
@@ -182,6 +183,8 @@ export interface HistoryDay {
     hillScore?: number
     /** Only on days the watch changed it. */
     vo2max?: number
+    /** Garmin's predicted 5K time, seconds. */
+    race5k?: number
 }
 
 /** Where things stand today: what Garmin only keeps as "latest", plus recent activities. Loosely typed — it's passed through to the page. */

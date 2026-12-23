@@ -312,6 +312,8 @@ describe('buildOverallReport', () => {
             expect(full[i]).toBeGreaterThanOrEqual(half[i])
         }
         expect(overall.projection.full[0].label).toBe('Now')
+        expect(overall.projection.full[0].moves).toEqual([])
+        for (const cp of overall.projection.full) expect(cp.gains).toEqual(cp.moves.map((m) => `${m.title} → ${m.to}`))
         expect(overall.headline).toMatch(/^You’re at (Poor|Fair|Good|Excellent) overall\./)
     })
 

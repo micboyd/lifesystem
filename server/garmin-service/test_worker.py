@@ -129,6 +129,14 @@ class FakeGarmin:
     def get_max_metrics_range(self, start, end):
         return []
 
+    race = []
+
+    def get_race_predictions(self, startdate=None, enddate=None, _type=None):
+        FakeGarmin.asked_race = (startdate, enddate, _type)
+        if isinstance(FakeGarmin.race, Exception):
+            raise FakeGarmin.race
+        return FakeGarmin.race
+
     def get_activities_by_date(self, start, end=None):
         FakeGarmin.asked_range = (start, end)
         return FakeGarmin.activities
@@ -445,6 +453,29 @@ class WorkerTest(unittest.TestCase):
                 {"date": "2026-11-29", "weightKg": 104.0, "bodyFat": 28.6, "muscleKg": 39.4, "boneKg": 6.5},
                 {"date": "2026-12-18", "weightKg": 104.0},
             ],
+        )
+
+    def test_daily_history_reads_the_daily_5k_prediction(self):
+        FakeGarmin.race = [
+            {"calendarDate": "2026-11-07", "time5K": 1534.6, "time10K": 3200},
+            {"calendarDate": "2026-11-08", "time5K": 0},
+            {"calendarDate": "2026-11-09", "time5K": 1520},
+        ]
+        try:
+            reply = self.history()
+        finally:
+            FakeGarmin.race = []
+        self.assertTrue(reply["ok"])
+        self.assertEqual(FakeGarmin.asked_race, ("2026-11-07", "2026-11-09", "daily"))
+        self.assertEqual(
+            reply["result"]["days"],
+            [{"date": "2026-11-07", "race5k": 1535}, {"date": "2026-11-09", "race5k": 1520}],
+        )
+
+    def test_history_race_reads_a_wrapped_list(self):
+        self.assertEqual(
+            worker.history_race({"predictions": [{"calendarDate": "2026-11-07", "time5K": 1500}]}),
+            {"2026-11-07": {"race5k": 1500}},
         )
 
     def test_daily_history_limits_the_range(self):

@@ -714,6 +714,23 @@ def history_vo2(rows: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+def history_race(reply: Any) -> dict[str, dict[str, Any]]:
+    """Garmin's predicted 5K time (seconds) on each day it has one."""
+    rows = reply
+    if isinstance(reply, dict):
+        found = next((v for v in reply.values() if isinstance(v, list)), None)
+        rows = found if found is not None else [reply]
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        day = _day_key(row.get("calendarDate") or row.get("toCalendarDate") or row.get("fromCalendarDate"))
+        secs = _positive(row.get("time5K"))
+        if day and secs is not None:
+            out[day] = {"race5k": round(secs)}
+    return out
+
+
 # Garmin's user-summary series answer at most 28 days a call.
 SUMMARY_CHUNK_DAYS = 28
 
@@ -791,6 +808,7 @@ def op_daily_history(req: dict[str, Any]) -> dict[str, Any]:
         ("endurance", lambda a, b: api.get_endurance_score(a, b, "daily"), history_endurance),
         ("hill", api.get_hill_score, history_hill),
         ("vo2max", api.get_max_metrics_range, history_vo2),
+        ("race", lambda a, b: api.get_race_predictions(a, b, "daily"), history_race),
     )
     days: dict[str, dict[str, Any]] = {}
     failed = []

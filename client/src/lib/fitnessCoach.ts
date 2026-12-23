@@ -1813,6 +1813,8 @@ export interface Checkpoint {
     score: number
     /** Areas that move up a level by this point (since the previous one). */
     gains: string[]
+    /** The same moves, structured: which area, and the level it reaches. */
+    moves: { title: string; to: Tier }[]
 }
 
 export interface OverallReport {
@@ -1871,14 +1873,15 @@ export function buildOverallReport(report: CoachReport): OverallReport | null {
     for (const by of ['full', 'half'] as const) {
         projection[by] = CHECKPOINTS.map((cp, i) => {
             const prev = i === 0 ? null : CHECKPOINTS[i - 1].weeks
-            const gains =
+            const moves =
                 prev === null
                     ? []
                     : rated
                           .filter((a) => tierAt(a, cp.weeks, by) > tierAt(a, prev, by))
-                          .map((a) => `${a.title} → ${TIERS[tierAt(a, cp.weeks, by)]}`)
+                          .map((a) => ({ title: a.title, to: TIERS[tierAt(a, cp.weeks, by)] }))
+            const gains = moves.map((m) => `${m.title} → ${m.to}`)
             const avg = avgAt(cp.weeks, by)
-            return { ...cp, level: overallTier(avg), score: Math.round((avg / 3) * 100), gains }
+            return { ...cp, level: overallTier(avg), score: Math.round((avg / 3) * 100), gains, moves }
         })
     }
 

@@ -7,7 +7,6 @@ import Spinner from '../Spinner'
 import {
     BarButton,
     CAPS,
-    NextBlock,
     PageHero,
     Segmented,
     SectionTitle,
@@ -15,7 +14,7 @@ import {
     TextTabs,
     TickBox,
 } from '../Blok'
-import CoachReportModal from './CoachReportModal'
+import CoachReportPanel from './CoachReportPanel'
 import { TIER_STYLE } from './tierStyle'
 import GarminTrendsPanel from '../stats/GarminTrendsPanel'
 import TrendChart from '../stats/TrendChart'
@@ -24,6 +23,10 @@ import { listSessions } from '../../services/conditioning'
 import { listWorkouts } from '../../services/workouts'
 import { listPlanEntries } from '../../services/fitnessPlan'
 import { addDaysIso } from '../../lib/garminTrends'
+import { progressTrend, type ProgressTrend } from '../../lib/progressTrend'
+import { dailyBenefits } from '../../lib/dailyBenefits'
+import { fiveKGuidance, type GuideItem as TargetItem } from '../../lib/fiveKGuidance'
+import FiveKDrawer from './FiveKDrawer'
 import { suggestWeek, type WeekSlot } from '../../lib/weeklyWorkouts'
 import { guideWeek, summarise, type GuideChange, type GuideDay, type GuideItem, type GuideSummary } from '../../lib/guideWeek'
 import type {
@@ -44,6 +47,7 @@ import {
     eta,
     shortDate,
     type Area,
+    type DailyTask,
     type Tier,
     type TodayPlan,
 } from '../../lib/fitnessCoach'
@@ -226,7 +230,6 @@ export default function FitnessCoach({
     const { ticks, toggle } = useTicks(today)
     const [open, setOpen] = useState<Area | null>(null)
     const [filter, setFilter] = useState<Filter>('All')
-    const [reportOpen, setReportOpen] = useState(false)
     const [tab, setTab] = useState<CoachTab>(() => {
         const saved = sessionStorage.getItem(TAB_KEY)
         return COACH_TABS.includes(saved as CoachTab) ? (saved as CoachTab) : 'Today'
@@ -234,6 +237,13 @@ export default function FitnessCoach({
     const pickTab = (t: CoachTab) => {
         setTab(t)
         sessionStorage.setItem(TAB_KEY, t)
+    }
+    /** The report sits at the top of Progress: go there and bring it into view. */
+    const openReport = () => {
+        pickTab('Progress')
+        requestAnimationFrame(() =>
+            document.getElementById('coach-report')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        )
     }
 
     const libraries = useLibraries(today)
@@ -251,6 +261,15 @@ export default function FitnessCoach({
         [history.days, snap.stored, today, user?.settings, libraries?.weighIns]
     )
     const overall = useMemo(() => (report ? buildOverallReport(report) : null), [report])
+    const trend = useMemo(
+        () => (history.days ? progressTrend(history.days, today) : null),
+        [history.days, today]
+    )
+    const benefits = useMemo(
+        () => (history.days ? dailyBenefits(history.days, today) : []),
+        [history.days, today]
+    )
+    const [moreOpen, setMoreOpen] = useState(false)
     const { adjust, nudge, reset } = useWeekAdjust()
     const week = useMemo(() => {
         if (!report || !libraries) return null
@@ -267,6 +286,26 @@ export default function FitnessCoach({
     const guide = useMemo(
         () => (week && report ? guideWeek(week, report, today) : null),
         [week, report, today]
+    )
+    // Library ideas the guide didn't put on a day: listed under the week so none go missing.
+    const unplaced = useMemo(() => {
+        if (!week || !guide) return []
+        const placed = new Set(guide.flatMap((d) => d.items.map((x) => x.key.replace(/-moved$/, ''))))
+        return week.slots.filter((sl) => !placed.has(sl.key))
+    }, [week, guide])
+    // The 5K running targets (the same as See more's checklist), checked against the planner.
+    const targets = useMemo(
+        () =>
+            history.days
+                ? fiveKGuidance(
+                      history.days,
+                      snap.stored?.snapshot.activities ?? [],
+                      today,
+                      0.1,
+                      libraries?.entries ?? []
+                  ).filter((i) => i.plan)
+                : [],
+        [history.days, snap.stored, today, libraries?.entries]
     )
 
     const notConnected = history.status !== null && history.status !== 'connected'
@@ -285,7 +324,7 @@ export default function FitnessCoach({
             phone
             actions={
                 <>
-                    <BarButton solid onClick={() => setReportOpen(true)} disabled={!overall}>
+                    <BarButton solid onClick={openReport} disabled={!overall}>
                         Report
                     </BarButton>
                     {connected && (
@@ -334,8 +373,6 @@ export default function FitnessCoach({
             </div>
         )
 
-    const done = report.tasks.filter((t) => ticks.includes(t.key)).length
-
     return (
         <div>
             {hero}
@@ -344,6 +381,21 @@ export default function FitnessCoach({
                 error={snap.error}
                 syncing={!!history.sync?.running}
             />
+
+            {trend && <TrendBlock trend={trend} onMore={() => setMoreOpen(true)} />}
+            {history.days && (
+                <FiveKDrawer
+                    open={moreOpen}
+                    onClose={() => setMoreOpen(false)}
+                    days={history.days}
+                    today={today}
+                    benefits={benefits}
+                    activities={snap.stored?.snapshot.activities ?? []}
+                    entries={libraries?.entries ?? []}
+                    onOpenPlanner={onOpenPlanner}
+                    onSeeWeek={() => pickTab('Week')}
+                />
+            )}
 
             <div className="mt-5 sm:mt-6">
                 <TextTabs<CoachTab>
@@ -357,65 +409,82 @@ export default function FitnessCoach({
             <div className="mt-6 flex flex-col gap-12 sm:mt-8 sm:gap-14">
                 {tab === 'Today' && (
                     <>
-                        {/* Today */}
-                        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                            {report.today && <TodayBlock plan={report.today} />}
-                            {report.tasks.length > 0 && (
-                                <section
-                                    aria-labelledby="coach-tasks"
-                                    className="bg-[#f7f7f7] p-5 sm:p-7"
-                                >
-                                    <div className="flex items-baseline justify-between gap-3">
-                                        <h2
-                                            id="coach-tasks"
-                                            className="text-[20px] tracking-[-0.02em] sm:text-[24px]"
-                                        >
-                                            Today’s to-do
-                                        </h2>
-                                        <span className="text-[13px] text-neutral-600">
-                                            {done} of {report.tasks.length} done
-                                        </span>
-                                    </div>
-                                    <ul className="mt-3 flex flex-col">
-                                        {report.tasks.map((t) => {
-                                            const ticked = ticks.includes(t.key)
-                                            return (
-                                                <li
-                                                    key={t.key}
-                                                    className="grid grid-cols-[44px_1fr] items-center border-t border-hairline first:border-t-0"
-                                                >
-                                                    <TickBox
-                                                        done={ticked}
-                                                        label={t.text}
-                                                        onToggle={() => toggle(t.key)}
-                                                    />
-                                                    <span className="py-2.5">
-                                                        <span
-                                                            className={`block text-[15px] font-medium ${ticked ? 'text-neutral-500 line-through' : ''}`}
-                                                        >
-                                                            {t.text}
-                                                        </span>
-                                                        {t.detail && (
-                                                            <span className="block text-[13px] text-neutral-600">
-                                                                {t.detail}
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                </li>
-                                            )
-                                        })}
-                                    </ul>
-                                    <p className="mt-3 text-[12px] text-neutral-500">
-                                        Advice only. Your planner stays as it is.
-                                    </p>
-                                </section>
-                            )}
-                        </div>
+                        {/* Today: the call, then the to-do list that carries it out */}
+                        <TodayCard
+                            plan={report.today}
+                            tasks={report.tasks}
+                            ticks={ticks}
+                            onToggle={toggle}
+                        />
 
-                        {/* Focus */}
+                    </>
+                )}
+                {tab === 'Week' && (
+                    <>
+                        {/* Your week: targets, then each day with its session, why, and too hard / too easy */}
+                        {guide && week && (
+                            <section aria-labelledby="coach-week">
+                                <div className="flex flex-wrap items-end justify-between gap-4">
+                                    <div>
+                                        <SectionTitle id="coach-week">Your week</SectionTitle>
+                                        <p className="mt-2 max-w-[70ch] text-[14px] text-neutral-600">
+                                            What to do each day for the next 7 days. {week.note}
+                                        </p>
+                                    </div>
+                                    {onOpenPlanner && (
+                                        <BarButton line arrow onClick={onOpenPlanner}>
+                                            Open planner
+                                        </BarButton>
+                                    )}
+                                </div>
+                                {targets.length > 0 && <WeekTargets items={targets} />}
+                                <GuideSummaryBar summary={summarise(guide)} />
+                                <ol className="mt-4 flex flex-col border-t border-hairline">
+                                    {guide.map((d) => (
+                                        <GuideRow
+                                            key={d.date}
+                                            day={d}
+                                            slots={week.slots}
+                                            onEasier={(k) => nudge(k, -1)}
+                                            onHarder={(k) => nudge(k, 1)}
+                                            onUndo={reset}
+                                        />
+                                    ))}
+                                </ol>
+                                {unplaced.length > 0 && (
+                                    <div className="mt-6">
+                                        <p className={`${CAPS} mb-3 text-neutral-600`}>Also worth doing</p>
+                                        <ul className="flex flex-col gap-2">
+                                            {unplaced.map((slot) => (
+                                                <WeekRow
+                                                    key={slot.key}
+                                                    slot={slot}
+                                                    onEasier={() => nudge(slot.key, -1)}
+                                                    onHarder={() => nudge(slot.key, 1)}
+                                                    onUndo={() => reset(slot.key)}
+                                                />
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                <p className="mt-3 text-[12px] text-neutral-500">
+                                    A guide, with sessions from your own library. Nothing is added to your planner.
+                                </p>
+                            </section>
+                        )}
+                    </>
+                )}
+                {tab === 'Progress' && (
+                    <>
+                        {overall && <CoachReportPanel report={overall} />}
+
+                        {/* Start here: the three areas with the most to gain */}
                         {report.priorities.length > 0 && (
                             <section aria-labelledby="coach-focus">
-                                <SectionTitle id="coach-focus">Focus on these 3</SectionTitle>
+                                <SectionTitle id="coach-focus">Start here</SectionTitle>
+                                <p className="mt-2 text-[14px] text-neutral-600">
+                                    The three areas with the most to gain right now.
+                                </p>
                                 <ol className="mt-5 grid gap-3 lg:grid-cols-3">
                                     {report.priorities.map((a, i) => (
                                         <li key={a.key}>
@@ -447,74 +516,6 @@ export default function FitnessCoach({
                                 </ol>
                             </section>
                         )}
-                    </>
-                )}
-                {tab === 'Week' && (
-                    <>
-                        {/* Guide week */}
-                        {guide && (
-                            <section aria-labelledby="coach-guide">
-                                <SectionTitle id="coach-guide">Guide week</SectionTitle>
-                                <p className="mt-2 text-[14px] text-neutral-600">
-                                    What to do each day for the next 7 days. A guide only: your
-                                    planner stays as it is.
-                                </p>
-                                <GuideSummaryBar summary={summarise(guide)} />
-                                <ol className="mt-4 flex flex-col border-t border-hairline">
-                                    {guide.map((d) => (
-                                        <GuideRow key={d.date} day={d} />
-                                    ))}
-                                </ol>
-                            </section>
-                        )}
-
-                        {/* This week */}
-                        {week && week.slots.length > 0 && (
-                            <section aria-labelledby="coach-week">
-                                <div className="flex flex-wrap items-end justify-between gap-4">
-                                    <div>
-                                        <SectionTitle id="coach-week">
-                                            Workout ideas
-                                        </SectionTitle>
-                                        <p className="mt-2 text-[14px] text-neutral-600">
-                                            {week.note}
-                                        </p>
-                                    </div>
-                                    {onOpenPlanner && (
-                                        <BarButton line arrow onClick={onOpenPlanner}>
-                                            Open planner
-                                        </BarButton>
-                                    )}
-                                </div>
-                                <ul className="mt-5 flex flex-col gap-2">
-                                    {week.slots.map((slot) => (
-                                        <WeekRow
-                                            key={slot.key}
-                                            slot={slot}
-                                            onEasier={() => nudge(slot.key, -1)}
-                                            onHarder={() => nudge(slot.key, 1)}
-                                            onUndo={() => reset(slot.key)}
-                                        />
-                                    ))}
-                                </ul>
-                                {week.alsoPlanned.length > 0 && (
-                                    <p className="mt-3 text-[13px] text-neutral-600">
-                                        Also on your planner:{' '}
-                                        {week.alsoPlanned
-                                            .map((p) => `${p.name} (${dayName(p.date)})`)
-                                            .join(', ')}
-                                        .
-                                    </p>
-                                )}
-                                <p className="mt-3 text-[12px] text-neutral-500">
-                                    Ideas from your own library. Nothing is added to your planner.
-                                </p>
-                            </section>
-                        )}
-                    </>
-                )}
-                {tab === 'Progress' && (
-                    <>
                         {/* Every area */}
                         <section aria-labelledby="coach-areas">
                             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -592,13 +593,6 @@ export default function FitnessCoach({
             </div>
 
             <AreaDrawer area={open} today={today} onClose={() => setOpen(null)} />
-            {overall && (
-                <CoachReportModal
-                    open={reportOpen}
-                    onClose={() => setReportOpen(false)}
-                    report={overall}
-                />
-            )}
         </div>
     )
 }
@@ -636,24 +630,160 @@ function StatusLine({
     )
 }
 
-function TodayBlock({ plan }: { plan: TodayPlan }) {
+const TREND_BAR: Record<ProgressTrend['tone'], string> = {
+    good: '#2f5a44',
+    warn: '#b07a2a',
+    bad: '#8e3b46',
+    grey: '#bdbdbd',
+}
+
+/** First thing on Coach: am I improving, judged on the last 4 weeks only. */
+function TrendBlock({ trend: t, onMore }: { trend: ProgressTrend; onMore: () => void }) {
+    const colour = TREND_BAR[t.tone]
+    const o = t.outlooks[0]
+    const cells = o
+        ? [
+              {
+                  key: 'was',
+                  label: (
+                      <>
+                          <span className="sm:hidden">4 wks ago</span>
+                          <span className="hidden sm:inline">4 weeks ago</span>
+                      </>
+                  ),
+                  value: o.was,
+                  note: shortDate(o.from),
+              },
+              {
+                  key: 'now',
+                  label: 'Now',
+                  value: o.now,
+                  note: o.staleSince ? `Last changed ${shortDate(o.staleSince)}` : 'Today',
+              },
+              {
+                  key: 'could',
+                  label: `By ${o.when}`,
+                  value: o.could,
+                  note: o.dir === 0 ? 'If nothing changes' : 'If it holds',
+                  tint: o.dir > 0 ? TREND_BAR.good : o.dir < 0 ? TREND_BAR.bad : undefined,
+              },
+          ]
+        : []
     return (
-        <NextBlock
-            label="Today"
-            meta={plan.readiness !== null ? `Ready to train: ${plan.readiness}/100` : undefined}
-            title={plan.title}
-            body={
-                <>
-                    <span className="block text-white">{plan.why}</span>
-                    <span className="mt-2 block text-white">{plan.session}</span>
+        <section
+            aria-labelledby="coach-trend"
+            className="mt-5 grid border-t-4 bg-[#f7f7f7] sm:mt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"
+            style={{ borderTopColor: colour }}
+        >
+            <div className="flex flex-col p-5 sm:p-7">
+                <p className={`${CAPS} flex items-center gap-2 text-neutral-600`}>
+                    <span className="inline-block size-2" style={{ background: colour }} />
+                    Last 4 weeks{o ? ` · ${o.name}` : ''}
+                </p>
+                <h2 id="coach-trend" className="mt-2 text-[22px] leading-tight tracking-[-0.02em] sm:text-[26px]">
+                    {t.headline}
+                </h2>
+                <p className="mt-2 text-[14px] leading-snug text-neutral-700 sm:text-[15px]">{t.why}</p>
+                {!o && <p className="mt-2 text-[14px] leading-snug text-neutral-600">{t.ahead}</p>}
+                <div className="mt-auto pt-5">
+                    <BarButton onClick={onMore} arrow>
+                        See more
+                    </BarButton>
+                </div>
+            </div>
+            {o && (
+                <dl className="grid grid-cols-3 border-t border-hairline lg:border-l lg:border-t-0">
+                    {cells.map((c, i) => (
+                        <div
+                            key={c.key}
+                            className={`flex flex-col gap-2 lg:justify-center p-4 sm:p-7 ${i < 2 ? 'border-r border-hairline' : 'bg-white/60'}`}
+                        >
+                            <dt className={`${CAPS} text-neutral-600`}>{c.label}</dt>
+                            <dd className="flex flex-col gap-1.5">
+                                <span
+                                    className="text-[26px] leading-none tracking-[-0.03em] tabular-nums sm:text-[36px]"
+                                    style={c.tint ? { color: c.tint } : undefined}
+                                >
+                                    {c.value}
+                                </span>
+                                <span className="truncate text-[12px] text-neutral-600 sm:text-[13px]">{c.note}</span>
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
+        </section>
+    )
+}
+
+/** Today: Coach's call for the day on top, and the to-do list that carries it out below. */
+function TodayCard({
+    plan,
+    tasks,
+    ticks,
+    onToggle,
+}: {
+    plan: TodayPlan | null
+    tasks: DailyTask[]
+    ticks: string[]
+    onToggle: (key: string) => void
+}) {
+    if (!plan && !tasks.length) return null
+    const done = tasks.filter((t) => ticks.includes(t.key)).length
+    return (
+        <section aria-labelledby="coach-today" className="flex flex-col">
+            {plan && (
+                <div className="flex flex-col gap-2 bg-neutral-900 p-5 text-white sm:p-7">
+                    <p className={`${CAPS} text-white`}>Today</p>
+                    <h2 id="coach-today" className="text-[28px] leading-[1.1] tracking-[-0.03em] sm:text-[36px]">
+                        {plan.title}
+                    </h2>
+                    <p className="text-[15px] text-white">{plan.why}</p>
                     {plan.reasons.length > 0 && (
-                        <span className="mt-3 block text-[13px] text-[#bdbdbd]">
-                            {plan.reasons.join(' · ')}
-                        </span>
+                        <p className="text-[13px] text-[#bdbdbd]">{plan.reasons.join(' · ')}</p>
                     )}
-                </>
-            }
-        />
+                </div>
+            )}
+            {tasks.length > 0 && (
+                <div className="bg-[#f7f7f7] p-5 sm:p-7">
+                    <div className="flex items-baseline justify-between gap-3">
+                        <h3
+                            id={plan ? undefined : 'coach-today'}
+                            className="text-[18px] tracking-[-0.01em] sm:text-[20px]"
+                        >
+                            To-do
+                        </h3>
+                        <span className="text-[13px] text-neutral-600">
+                            {done} of {tasks.length} done
+                        </span>
+                    </div>
+                    <ul className="mt-3 grid lg:grid-cols-2 lg:gap-x-8">
+                        {tasks.map((t) => {
+                            const ticked = ticks.includes(t.key)
+                            return (
+                                <li
+                                    key={t.key}
+                                    className="grid grid-cols-[44px_1fr] items-center border-t border-hairline"
+                                >
+                                    <TickBox done={ticked} label={t.text} onToggle={() => onToggle(t.key)} />
+                                    <span className="py-2.5">
+                                        <span
+                                            className={`block text-[15px] font-medium ${ticked ? 'text-neutral-500 line-through' : ''}`}
+                                        >
+                                            {t.text}
+                                        </span>
+                                        {t.detail && (
+                                            <span className="block text-[13px] text-neutral-600">{t.detail}</span>
+                                        )}
+                                    </span>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                    <p className="mt-3 text-[12px] text-neutral-500">Advice only. Your planner stays as it is.</p>
+                </div>
+            )}
+        </section>
     )
 }
 
@@ -924,6 +1054,73 @@ function dayName(date: string): string {
 }
 
 /** One idea for the week: what kind, which session, why, and "too easy / too hard". */
+/** What your too hard / too easy taps have done to a slot, in a line; null when nothing. */
+function slotFeedback(slot: WeekSlot): string | null {
+    const swapped = !slot.planned && !slot.tip && slot.adjust !== 0 && !slot.atLimit
+    return slot.tip
+        ? slot.tip
+        : slot.atLimit
+          ? slot.adjust > 0
+              ? 'That’s already the hardest one in your library.'
+              : 'That’s already the easiest one in your library.'
+          : slot.instead
+            ? `Try this instead: ${slot.instead.name}${slot.instead.minutes ? ` (${slot.instead.minutes} min)` : ''}. Change it on your planner.`
+            : swapped
+              ? `Swapped for ${slot.adjust > 0 ? 'a harder' : 'an easier'} one.`
+              : null
+}
+
+/** A session's why, your feedback so far, and the too hard / too easy buttons. */
+function SlotControls({
+    slot,
+    onEasier,
+    onHarder,
+    onUndo,
+}: {
+    slot: WeekSlot
+    onEasier: () => void
+    onHarder: () => void
+    onUndo: () => void
+}) {
+    const feedback = slotFeedback(slot)
+    const canRate = !!(slot.pick || slot.planned)
+    return (
+        <span className="mt-1.5 flex flex-col gap-2">
+            <span className="block text-[13px] text-neutral-600">{slot.why}</span>
+            {feedback && (
+                <span className="block text-[13px] text-neutral-900">
+                    <i className="fa-solid fa-arrows-rotate mr-1.5 text-[11px]" aria-hidden="true" />
+                    {feedback}{' '}
+                    {slot.adjust !== 0 && (
+                        <button type="button" onClick={onUndo} className="font-medium underline underline-offset-4">
+                            Undo
+                        </button>
+                    )}
+                </span>
+            )}
+            {canRate && (
+                <span className="flex gap-1.5">
+                    <RateButton
+                        onClick={onEasier}
+                        disabled={!slot.canEasier && !slot.tip}
+                        label={`${slot.label}: too hard, show an easier one`}
+                    >
+                        Too hard
+                    </RateButton>
+                    <RateButton
+                        onClick={onHarder}
+                        disabled={!slot.canHarder && !slot.tip}
+                        label={`${slot.label}: too easy, show a harder one`}
+                    >
+                        Too easy
+                    </RateButton>
+                </span>
+            )}
+        </span>
+    )
+}
+
+/** A library idea the guide didn't place on a day. */
 function WeekRow({
     slot,
     onEasier,
@@ -935,76 +1132,51 @@ function WeekRow({
     onHarder: () => void
     onUndo: () => void
 }) {
-    const swapped = !slot.planned && !slot.tip && slot.adjust !== 0 && !slot.atLimit
-    const feedback = slot.tip
-        ? slot.tip
-        : slot.atLimit
-          ? slot.adjust > 0
-              ? 'That’s already the hardest one in your library.'
-              : 'That’s already the easiest one in your library.'
-          : slot.instead
-            ? `Try this instead: ${slot.instead.name}${slot.instead.minutes ? ` (${slot.instead.minutes} min)` : ''}. Change it on your planner.`
-            : swapped
-              ? `Swapped for ${slot.adjust > 0 ? 'a harder' : 'an easier'} one.`
-              : null
-    const canRate = !!(slot.pick || slot.planned)
     return (
-        <li className="grid grid-cols-1 gap-x-6 gap-y-2 bg-[#f7f7f7] px-5 py-4 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-center">
-            <span className="flex items-center gap-2">
+        <li className="flex flex-col gap-1 bg-[#f7f7f7] px-5 py-4">
+            <span className="flex flex-wrap items-center gap-2">
                 <span className="text-[15px] font-medium">{slot.label}</span>
                 {slot.hard && <Tag tone="warn">Hard</Tag>}
+                {slot.planned && <Tag tone="good">On your planner · {dayName(slot.planned.date)}</Tag>}
             </span>
-            <span className="min-w-0">
-                <span className="block text-[15px]">
-                    {slot.planned?.name ?? slot.pick?.name ?? 'Nothing in your library fits yet'}
-                    {!slot.planned && slot.pick?.minutes ? (
-                        <span className="text-neutral-500"> · {slot.pick.minutes} min</span>
-                    ) : null}
-                </span>
-                <span className="block text-[13px] text-neutral-600">{slot.why}</span>
-                {feedback && (
-                    <span className="mt-1 block text-[13px] text-neutral-900">
-                        <i
-                            className="fa-solid fa-arrows-rotate mr-1.5 text-[11px]"
-                            aria-hidden="true"
-                        />
-                        {feedback}{' '}
-                        {slot.adjust !== 0 && (
-                            <button
-                                type="button"
-                                onClick={onUndo}
-                                className="font-medium underline underline-offset-4"
-                            >
-                                Undo
-                            </button>
-                        )}
-                    </span>
-                )}
+            <span className="block text-[15px]">
+                {slot.planned?.name ?? slot.pick?.name ?? 'Nothing in your library fits yet'}
+                {!slot.planned && slot.pick?.minutes ? (
+                    <span className="text-neutral-500"> · {slot.pick.minutes} min</span>
+                ) : null}
             </span>
-            <span className="flex flex-wrap items-center gap-2 sm:justify-end">
-                {slot.planned && (
-                    <Tag tone="good">On your planner · {dayName(slot.planned.date)}</Tag>
-                )}
-                {canRate && (
-                    <span className="flex gap-1.5">
-                        <RateButton
-                            onClick={onEasier}
-                            disabled={!slot.canEasier && !slot.tip}
-                            label={`${slot.label}: too hard, show an easier one`}
-                        >
-                            Too hard
-                        </RateButton>
-                        <RateButton
-                            onClick={onHarder}
-                            disabled={!slot.canHarder && !slot.tip}
-                            label={`${slot.label}: too easy, show a harder one`}
-                        >
-                            Too easy
-                        </RateButton>
-                    </span>
-                )}
-            </span>
+            <SlotControls slot={slot} onEasier={onEasier} onHarder={onHarder} onUndo={onUndo} />
         </li>
+    )
+}
+
+/** This week's running targets from the 5K trend, each marked booked or missing on the planner. */
+function WeekTargets({ items }: { items: TargetItem[] }) {
+    return (
+        <div className="mt-5">
+            <p className={`${CAPS} mb-2 text-neutral-600`}>This week’s targets</p>
+            <ul className="grid gap-px bg-hairline sm:grid-cols-2 xl:grid-cols-4">
+                {items.map((i) => (
+                    <li key={i.key} className="flex flex-col gap-1 bg-[#f7f7f7] px-4 py-3">
+                        <span className="text-[14px] font-medium leading-snug">{i.text}</span>
+                        {i.plan && (
+                            <span
+                                className={`flex items-center gap-1.5 text-[12px] font-medium ${i.plan.booked ? 'text-[#2f5a44]' : 'text-[#b07a2a]'}`}
+                            >
+                                <i
+                                    className={`fa-solid ${i.plan.booked ? 'fa-calendar-check' : 'fa-calendar-xmark'}`}
+                                    aria-hidden
+                                />
+                                <span>
+                                    <span className="sr-only">Planner: </span>
+                                    {i.plan.text}
+                                </span>
+                            </span>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </div>
     )
 }
 
@@ -1135,7 +1307,19 @@ function GuideSummaryBar({ summary: c }: { summary: GuideSummary }) {
 }
 
 /** One session in a Guide week day, showing what's different from the planner. */
-function GuideEntry({ x }: { x: GuideItem }) {
+function GuideEntry({
+    x,
+    slot,
+    onEasier,
+    onHarder,
+    onUndo,
+}: {
+    x: GuideItem
+    slot?: WeekSlot
+    onEasier: () => void
+    onHarder: () => void
+    onUndo: () => void
+}) {
     const gone = x.change === 'remove' || x.change === 'movedAway'
     const style = x.change === 'keep' || x.change === 'movedAway' ? null : CHANGE_STYLE[x.change]
     const minutes = x.minutes ? ` · ${x.minutes} min` : ''
@@ -1166,12 +1350,25 @@ function GuideEntry({ x }: { x: GuideItem }) {
             {x.change === 'movedAway' && <span className="block text-[13px] text-neutral-700">Moved to {x.otherDay}. {x.reason}.</span>}
             {x.change === 'remove' && <span className="block text-[13px] text-[#8e3b46]">Drop it: {x.reason?.toLowerCase()}.</span>}
             {x.change === 'swap' && x.reason && <span className="block text-[13px] text-neutral-700">{x.reason}.</span>}
+            {slot && !gone && <SlotControls slot={slot} onEasier={onEasier} onHarder={onHarder} onUndo={onUndo} />}
         </li>
     )
 }
 
 /** One day of the Guide week: the day, what to do, when to be asleep, steps. */
-function GuideRow({ day: d }: { day: GuideDay }) {
+function GuideRow({
+    day: d,
+    slots,
+    onEasier,
+    onHarder,
+    onUndo,
+}: {
+    day: GuideDay
+    slots: WeekSlot[]
+    onEasier: (key: string) => void
+    onHarder: (key: string) => void
+    onUndo: (key: string) => void
+}) {
     const resting = !d.items.some((x) => x.change !== 'remove' && x.change !== 'movedAway')
     return (
         <li
@@ -1187,9 +1384,19 @@ function GuideRow({ day: d }: { day: GuideDay }) {
             <span className="min-w-0">
                 {d.items.length > 0 && (
                     <ul className="flex flex-col gap-2.5">
-                        {d.items.map((x) => (
-                            <GuideEntry key={x.key} x={x} />
-                        ))}
+                        {d.items.map((x) => {
+                            const key = x.key.replace(/-moved$/, '')
+                            return (
+                                <GuideEntry
+                                    key={x.key}
+                                    x={x}
+                                    slot={slots.find((sl) => sl.key === key)}
+                                    onEasier={() => onEasier(key)}
+                                    onHarder={() => onHarder(key)}
+                                    onUndo={() => onUndo(key)}
+                                />
+                            )
+                        })}
                     </ul>
                 )}
                 {resting && <span className={`block text-[15px] font-medium text-neutral-600 ${d.items.length ? 'mt-2.5' : ''}`}>Rest</span>}

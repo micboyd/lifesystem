@@ -51,6 +51,7 @@ export interface IGarminDay extends Document {
     endurance?: number
     hillScore?: number
     vo2max?: number
+    race5k?: number
     createdAt: Date
     updatedAt: Date
 }
@@ -88,6 +89,7 @@ const garminDaySchema = new Schema<IGarminDay>(
         endurance: { type: Number, min: 0 },
         hillScore: { type: Number, min: 0 },
         vo2max: { type: Number, min: 0 },
+        race5k: { type: Number, min: 0 },
         // Overnight Body Battery change can, rarely, be negative.
         bbCharge: { type: Number },
         hrvStatus: { type: String },

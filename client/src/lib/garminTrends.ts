@@ -46,6 +46,8 @@ export interface WatchDay {
     hillScore?: number
     /** Only on days the watch changed it. */
     vo2max?: number
+    /** Garmin's predicted 5K time, seconds. */
+    race5k?: number
 }
 
 export type TrendMetric = 'kcal' | 'activeKcal' | 'steps' | 'sleepMin' | 'sleepScore' | 'restingHr'
