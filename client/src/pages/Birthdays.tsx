@@ -11,6 +11,8 @@ import { useToast } from '../context/ToastContext'
 import type { Birthday } from '../types'
 import { listBirthdays, createBirthday, updateBirthday, deleteBirthday } from '../services/birthdays'
 import { bulkDeleteBirthdays } from '../services/bulkDelete'
+import { birthdayDaysAway } from '../lib/birthdays'
+import { todayKey } from '../lib/calendar'
 
 const MONTHS = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -33,13 +35,7 @@ function formatDate(mmdd: string): string {
 }
 
 /** Days from today to the next time this birthday comes round (0 = today). */
-function daysAway(mmdd: string, now = new Date()): number {
-    const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    const [mm, dd] = mmdd.split('-').map(Number)
-    let d = new Date(now.getFullYear(), mm - 1, dd)
-    if (d.getTime() < t0) d = new Date(now.getFullYear() + 1, mm - 1, dd)
-    return Math.round((d.getTime() - t0) / 86_400_000)
-}
+const daysAway = (mmdd: string) => birthdayDaysAway(mmdd, todayKey())
 
 function awayLabel(days: number): string {
     if (days === 0) return 'Today'

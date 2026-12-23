@@ -284,7 +284,8 @@ function Checklist({
     )
 }
 
-function BigButton({
+/** The thumb-height buttons along the bottom of a cooking screen. */
+export function BigButton({
     variant,
     onClick,
     disabled,

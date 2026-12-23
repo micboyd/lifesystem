@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { useInvalidate } from '../../context/DataSyncContext'
+import { useDataVersion, useInvalidate } from '../../context/DataSyncContext'
 import {
     addDays,
     eventCoversAllDay,
@@ -26,6 +26,9 @@ import { listPlanEntries as listMealPlanEntries } from '../../services/mealPlan'
 import { listEvents } from '../../services/events'
 import { listWalks } from '../../services/walks'
 import { listDaysUntil } from '../../services/daysUntil'
+import { listReminders } from '../../services/reminders'
+import { listBirthdays } from '../../services/birthdays'
+import { upcomingBirthdays } from '../../lib/birthdays'
 import { daysUntil } from '../../lib/daysUntil'
 import { fetchForecast, weatherInfo, type Forecast } from '../../lib/weather'
 import { useDayRecords, useMinutes } from '../dashboard/YourDayWidget'
@@ -36,7 +39,7 @@ import { useCaloriesBurned } from '../dashboard/useCaloriesBurned'
 import { BedtimeWidget, useBedtime } from '../dashboard/BedtimeWidget'
 import type { Bedtime } from '../../lib/bedtime'
 import { CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
-import type { DaysUntilItem, Event, Part } from '../../types'
+import type { Birthday, DaysUntilItem, Event, Part, Reminder } from '../../types'
 import TodoSnapshot from '../todos/TodoSnapshot'
 
 /* AdminLife 3.0 Today. The day's progress, the one next thing in black, the
@@ -369,6 +372,8 @@ export default function Today() {
                             item.step?.habitId ? toggleHabit(item.step.habitId) : moveOn(item.id)
                         }
                     />
+
+                    <DontForget today={today} />
 
                     <FigureStrip
                         cols={3}
@@ -996,37 +1001,160 @@ function AreaBox({
         (i) => i.step && (i.step.state === 'done' || i.step.state === 'handled')
     )
     return (
+        <BoxShell
+            area={box.area}
+            color={allQuiet ? '#dce3de' : box.color}
+            to={to}
+            count={box.items.length}
+        >
+            {box.items.map((item) => (
+                <li key={item.id} className="border-t border-black/[0.07]">
+                    {item.event ? (
+                        <ItemRow
+                            title={item.event.title}
+                            meta={[item.event.time, item.event.location]}
+                            length={null}
+                            to={to}
+                            end={<Chevron />}
+                        />
+                    ) : (
+                        <StepItem step={item.step!} onTick={onTick} />
+                    )}
+                </li>
+            ))}
+        </BoxShell>
+    )
+}
+
+/** The box itself: a colour bar, the area's name linking to its page, and a list of rows. */
+function BoxShell({
+    area,
+    color,
+    to,
+    count,
+    children,
+}: {
+    area: string
+    color: string
+    to: string
+    count: number
+    children: ReactNode
+}) {
+    return (
         <div className="grid grid-cols-[5px_minmax(0,1fr)] bg-[#f4f4f4] sm:grid-cols-[6px_minmax(0,1fr)]">
-            <span style={{ background: allQuiet ? '#dce3de' : box.color }} aria-hidden="true" />
+            <span style={{ background: color }} aria-hidden="true" />
             <div className="min-w-0">
                 <Link
                     to={to}
                     className="flex min-h-10 items-center justify-between gap-3 pl-3.5 pr-4 pt-1 no-underline sm:pl-4"
                 >
-                    <span className={CAPS}>{box.area}</span>
-                    {box.items.length > 1 && (
-                        <span className="text-[13px] text-neutral-600">{box.items.length}</span>
-                    )}
+                    <span className={CAPS}>{area}</span>
+                    {count > 1 && <span className="text-[13px] text-neutral-600">{count}</span>}
                 </Link>
-                <ul>
-                    {box.items.map((item) => (
-                        <li key={item.id} className="border-t border-black/[0.07]">
-                            {item.event ? (
-                                <ItemRow
-                                    title={item.event.title}
-                                    meta={[item.event.time, item.event.location]}
-                                    length={null}
-                                    to={to}
-                                    end={<Chevron />}
-                                />
-                            ) : (
-                                <StepItem step={item.step!} onTick={onTick} />
-                            )}
-                        </li>
-                    ))}
-                </ul>
+                <ul>{children}</ul>
             </div>
         </div>
+    )
+}
+
+// ─── Reminders and birthdays ─────────────────────────────────────────────────
+
+const REMINDER_COLOR = '#c2a35c'
+const BIRTHDAY_COLOR = '#b58c93'
+
+/** Today's reminders, and birthdays from today to ten days ahead. Nothing at all on a quiet day. */
+function DontForget({ today }: { today: string }) {
+    const version = useDataVersion('reminders')
+    const [reminders, setReminders] = useState<Reminder[]>([])
+    const [birthdays, setBirthdays] = useState<Birthday[]>([])
+    const [failed, setFailed] = useState<{ reminders?: boolean; birthdays?: boolean }>({})
+
+    useEffect(() => {
+        let active = true
+        const settle = (list: Reminder[], bad: boolean) => {
+            if (!active) return
+            setReminders(list)
+            setFailed((f) => ({ ...f, reminders: bad }))
+        }
+        listReminders(today, today)
+            .then((list) => settle(list, false))
+            .catch(() => settle([], true))
+        return () => {
+            active = false
+        }
+    }, [today, version])
+
+    useEffect(() => {
+        let active = true
+        listBirthdays()
+            .then((list) => active && setBirthdays(list))
+            .catch(() => active && setFailed((f) => ({ ...f, birthdays: true })))
+        return () => {
+            active = false
+        }
+    }, [])
+
+    const coming = upcomingBirthdays(birthdays, today)
+    const missing = [failed.reminders && 'reminders', failed.birthdays && 'birthdays'].filter(
+        Boolean
+    )
+    if (reminders.length === 0 && coming.length === 0 && missing.length === 0) return null
+    const calendar = `/calendar?date=${today}`
+
+    return (
+        <section aria-label="Reminders and birthdays" className="flex flex-col gap-1.5">
+            {reminders.length > 0 && (
+                <BoxShell
+                    area="Reminders"
+                    color={REMINDER_COLOR}
+                    to={calendar}
+                    count={reminders.length}
+                >
+                    {reminders.map((r) => (
+                        <li key={r._id} className="border-t border-black/[0.07]">
+                            <ItemRow
+                                title={r.text}
+                                meta={[]}
+                                length={null}
+                                to={calendar}
+                                end={<Chevron />}
+                            />
+                        </li>
+                    ))}
+                </BoxShell>
+            )}
+            {coming.length > 0 && (
+                <BoxShell
+                    area="Birthdays"
+                    color={BIRTHDAY_COLOR}
+                    to="/birthdays"
+                    count={coming.length}
+                >
+                    {coming.map((b) => (
+                        <li key={b.id} className="border-t border-black/[0.07]">
+                            <ItemRow
+                                title={b.name}
+                                meta={[
+                                    b.days === 0
+                                        ? 'Today'
+                                        : b.days === 1
+                                          ? 'Tomorrow'
+                                          : longDate(b.date),
+                                ]}
+                                length={b.days > 1 ? `${b.days} days` : null}
+                                to="/birthdays"
+                                end={<Chevron />}
+                            />
+                        </li>
+                    ))}
+                </BoxShell>
+            )}
+            {missing.length > 0 && (
+                <p role="status" className="text-[13px] text-neutral-600">
+                    Couldn’t load your {missing.join(' or ')}.
+                </p>
+            )}
+        </section>
     )
 }
 

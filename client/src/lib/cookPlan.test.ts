@@ -1,0 +1,272 @@
+import { describe, expect, it } from 'vitest'
+import { ALL_MEALS, BBQ, BOXED, busyWeek, EGGS, entry, FAJITA, GREEK, MOZZARELLA, TIKKA, YOGURT } from './__cookFixtures'
+import { bucketOf, buildCookPlan, defaultCookDay, minutesLeft, onTheGo, plannedMeals, roughTime, type CookPlan } from './cookPlan'
+import { spoons, wholeOnes } from './cookMeasures'
+import { minutesIn, parseMethod, prepClauses } from './cookRecipe'
+
+const SUN = '2026-12-27'
+const plan = (entries = busyWeek(), shelves = 2): CookPlan =>
+    buildCookPlan(plannedMeals(entries, ALL_MEALS, SUN, '2027-01-10').meals, { cookDay: SUN, shelves })!
+const find = (p: CookPlan, text: RegExp) => p.steps.filter((s) => text.test(s.text))
+const last = <T,>(list: T[]): T => list[list.length - 1]
+const times = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
+
+describe('reading a method', () => {
+    it('takes the longer end of a range, and hours', () => {
+        expect(minutesIn('Roast for another 10-15 minutes')).toBe(15)
+        expect(minutesIn('Bake for 1 hour 20 minutes')).toBe(80)
+        expect(minutesIn('Cook until done')).toBeNull()
+    })
+
+    it('splits chopping into jobs that can be shared', () => {
+        const text = (s: string) => prepClauses(s)?.map((c) => c.text)
+        expect(text('Cut the chicken into 3 cm chunks and slice the peppers and onion.')).toEqual([
+            'Cut the chicken into 3 cm chunks',
+            'Slice the peppers',
+            'Slice the onion',
+        ])
+        expect(text('Cut the chicken into 3 cm chunks and the broccoli into florets.')).toEqual([
+            'Cut the chicken into 3 cm chunks',
+            'Cut the broccoli into florets',
+        ])
+        expect(text('Wash the spinach, then wilt it in a pan.')).toBeUndefined()
+    })
+
+    it('leaves slicing something already cooked in the recipe', () => {
+        const r = parseMethod(['Roast the chicken for 40 minutes.', 'Slice the chicken.'])
+        expect(r.prep).toEqual([])
+        expect(r.steps.map((s) => s.text)).toEqual(['Roast the chicken for 40 minutes.', 'Slice the chicken.'])
+    })
+
+    it('keeps every line somewhere, even ones it can’t place', () => {
+        const r = parseMethod(['Do something unusual with the tofu.', 'Simmer gently for 25 minutes.'])
+        expect(r.steps[0]).toMatchObject({ text: 'Do something unusual with the tofu.', kind: 'do' })
+        expect(r.steps[1].passive).toEqual({ mins: 25, heat: 'hob' })
+    })
+})
+
+describe('what gets cooked', () => {
+    it('cooks boxed meals now, leaves the rest for the day', () => {
+        expect(bucketOf(BBQ)).toBe('cook')
+        expect(bucketOf(EGGS)).toBe('day')
+        expect(bucketOf(YOGURT)).toBe('none')
+        expect(bucketOf({ ...BBQ, method: [] })).toBe('noRecipe')
+    })
+
+    it('counts only what’s still to be eaten from the cooking day', () => {
+        const { meals, unknown } = plannedMeals(
+            [
+                entry(BBQ, '2026-12-26'),
+                entry(BBQ, '2026-12-28'),
+                entry(BBQ, '2026-12-29', { status: 'eaten' }),
+                entry(BBQ, '2026-12-30', { status: 'skipped' }),
+                entry(BBQ, '2026-12-31', { away: true }),
+                entry(BBQ, '2026-12-31', { meal: undefined, name: 'Pizza out' }),
+            ],
+            ALL_MEALS,
+            SUN,
+            '2027-01-03'
+        )
+        expect(meals.map((m) => m.dates)).toEqual([['2026-12-28']])
+        expect(unknown).toEqual(['Pizza out'])
+    })
+
+    it('cooks the day before a week that’s still ahead', () => {
+        expect(defaultCookDay('2026-12-28', '2026-12-23')).toBe('2026-12-27')
+        expect(defaultCookDay('2026-12-21', '2026-12-23')).toBe('2026-12-23')
+        expect(defaultCookDay('2026-12-28', '2026-12-28')).toBe('2026-12-28')
+    })
+})
+
+describe('merging', () => {
+    it('cuts all the chicken once, last, with each meal’s share', () => {
+        const p = plan()
+        const chicken = find(p, /^Cut the chicken/)
+        expect(chicken).toHaveLength(1)
+        expect(chicken[0].amounts[0]).toMatchObject({ amount: '3.2 kg' })
+        expect(chicken[0].amounts[0].shares).toContainEqual({ meal: 'BBQ chicken & broccoli', amount: '457 g' })
+        expect(chicken[0].text).toBe('Cut the chicken (3.2 kg) into 3 cm chunks.')
+        const prep = p.steps.filter((s) => s.kind === 'prep')
+        expect(prep[prep.length - 1]).toBe(chicken[0])
+    })
+
+    it('makes one lot of rice', () => {
+        const rice = find(plan(), /^Cook the rice/)
+        expect(rice).toHaveLength(1)
+        expect(rice[0].amounts[0].amount).toBe('1.5 kg')
+        expect(rice[0].text).toBe('Cook the rice (1.5 kg, 750 g in each of 2 pans) to the packet instructions.')
+        expect(rice[0].amounts).toMatchObject([
+            { split: '750 g in each of 2 pans' },
+            { name: 'Boiling water', amount: 'about 3 litres a pan' },
+        ])
+    })
+
+    it('splits "half the sauce… the rest of the sauce"', () => {
+        const sauce = plan()
+            .steps.filter((s) => s.kind === 'cook')
+            .flatMap((s) => s.amounts)
+            .filter((a) => a.name === 'BBQ sauce')
+        expect(sauce.map((a) => a.amount)).toEqual(['30 g', '30 g'])
+    })
+
+    it('puts the right number of boxes in the wording', () => {
+        expect(find(plan(), /between 6 boxes/)).toHaveLength(2)
+        expect(find(plan(), /between 2 boxes/)).toHaveLength(1)
+        expect(plan().boxes).toBe(14)
+    })
+
+    it('carries the allergy notes to the first step', () => {
+        expect(plan().steps[0].notes.join()).toContain('check the BBQ sauce and rice labels')
+    })
+
+    it('freezes what won’t keep', () => {
+        const store = last(plan().steps)
+        const bbq = store.amounts.filter((a) => a.name.startsWith('BBQ'))
+        expect(bbq.map((a) => [a.group, a.split])).toEqual([
+            ['Fridge', 'Mon 28'],
+            ['Freezer', 'Tue 29'],
+        ])
+    })
+})
+
+describe('amounts in the instructions', () => {
+    const seven = (m: (typeof BOXED)[number]) => plan(times(7, () => entry(m, '2026-12-28')))
+    const cooking = (p: CookPlan) => p.steps.filter((s) => s.kind === 'cook').map((s) => s.text)
+
+    it('spells them out where they go in', () => {
+        expect(cooking(seven(TIKKA))[0]).toBe(
+            'Toss both (chicken breast 1.6 kg, cauliflower 900 g) with the oil (20 g, about 1½ tbsp), spice powder (40 g, about 5½ tbsp) and half the yogurt (200 g) in a large roasting tray. Roast for 20 minutes.'
+        )
+        expect(cooking(seven(BBQ))[1]).toContain('the broccoli (900 g) and the rest of the sauce (105 g, about 6 tbsp) and roast')
+        expect(cooking(seven(MOZZARELLA))[2]).toContain('the tomatoes (800 g) and spinach (from earlier), tear over the mozzarella (250 g)')
+        const creamy = BOXED.find((m) => m.name.startsWith('Creamy'))!
+        expect(cooking(seven(creamy))[1]).toContain('the soft cheese (300 g) and peas (400 g)')
+    })
+
+    // The one that matters: what the steps say to put in is exactly what was weighed out.
+    it.each(BOXED.map((m) => [m.name, m] as const))('uses all of everything, once: %s', (_, m) => {
+        const p = seven(m)
+        const inKg = (a: string) => Number(a.match(/([\d.]+) k?g/)![1]) * (/kg/.test(a) ? 1000 : 1)
+        const added = new Map<string, number>()
+        for (const s of p.steps.filter((x) => x.kind === 'cook' || x.kind === 'staple'))
+            for (const a of s.amounts.filter((x) => / k?g$/.test(x.amount))) {
+                added.set(a.name, (added.get(a.name) ?? 0) + inKg(a.amount))
+                expect(s.text).toContain(`${a.amount}`)
+            }
+        const toppings = p.steps.find((s) => s.kind === 'box')!.text
+        for (const i of m.ingredients) {
+            if (/feta/i.test(i.name) && /feta \(200 g\)/.test(toppings)) continue
+            expect(Math.abs((added.get(i.name) ?? 0) - i.grams * 7), i.name).toBeLessThan(6)
+        }
+        expect(p.steps.flatMap((s) => s.notes).join()).not.toContain('doesn’t say when to add')
+    })
+
+    it('speaks up about an ingredient the recipe forgets', () => {
+        const odd = { ...BBQ, ingredients: [...BBQ.ingredients, { name: 'Lime', grams: 20 }] }
+        const p = buildCookPlan([{ meal: odd, dates: ['2026-12-28', '2026-12-28'], bucket: 'cook' }], { cookDay: SUN, shelves: 2 })!
+        expect(p.steps.flatMap((s) => s.notes)).toContain('Your recipe doesn’t say when to add: lime 40 g.')
+    })
+
+    it('swaps a number already in the wording', () => {
+        const p = buildCookPlan([{ meal: EGGS, dates: times(3, () => '2026-12-28'), bucket: 'cook' }], { cookDay: SUN, shelves: 2 })!
+        expect(cooking(p).join(' ')).toContain('Beat the 12 eggs, pour in')
+    })
+
+    it('says how much per tray when it takes two', () => {
+        const toss = plan(times(10, () => entry(FAJITA, '2026-12-28'))).steps.find((s) => s.kind === 'cook')!
+        expect(toss.text).toContain('in 2 large roasting trays')
+        expect(toss.amounts[0]).toMatchObject({ amount: '2.29 kg', split: '1.14 kg on each tray' })
+    })
+
+    it('says what goes in each box', () => {
+        const box = seven(GREEK).steps.find((s) => s.kind === 'box')!
+        expect(box.amounts.map((a) => [a.name, a.amount])).toEqual([
+            ['Cooked rice', 'about 290 g'],
+            ['Cooked chicken', 'about 165 g'],
+            ['Feta', '29 g'],
+            ['Everything else', '1/7 of the tray'],
+        ])
+    })
+
+    it('gives spoons and whole veg where they help', () => {
+        expect(spoons('Olive oil', 9)).toBe('about 2 tsp')
+        expect(spoons('Passata', 400)).toBeNull()
+        expect(wholeOnes('Mixed peppers', 514)).toBe('about 3½ peppers')
+        expect(wholeOnes('Black beans (tin, drained)', 240)).toBe('about 1 tin')
+    })
+})
+
+describe('timing', () => {
+    const weeks: [string, CookPlan][] = [
+        ['a full week', plan()],
+        ['one shelf', plan(busyWeek(), 1)],
+        ['one meal', plan([entry(TIKKA, '2026-12-28')])],
+        ['more than the oven holds', plan(times(20, (i) => entry(FAJITA, `2026-12-${28 + (i % 4)}`)), 1)],
+        ['five recipes', plan([BBQ, FAJITA, TIKKA, GREEK, MOZZARELLA].flatMap((m) => times(4, (i) => entry(m, `2026-12-${28 + i}`))))],
+    ]
+
+    it.each(weeks)('never needs two pairs of hands: %s', (_, p) => {
+        for (let i = 1; i < p.steps.length; i++) {
+            expect(p.steps[i].start).toBeGreaterThanOrEqual(p.steps[i - 1].start + p.steps[i - 1].hands)
+        }
+        expect(p.total).toBe(last(p.steps).start + last(p.steps).hands)
+    })
+
+    it.each(weeks)('waits for the oven and hob, without leaving them long: %s', (_, p) => {
+        const byId = new Map(p.steps.map((s) => [s.id, s]))
+        for (const s of p.steps) {
+            const before = s.after && byId.get(s.after)
+            if (!before) continue
+            const ready = before.start + before.hands + before.passive!.mins
+            expect(s.start).toBeGreaterThanOrEqual(ready)
+            expect(s.start - ready).toBeLessThanOrEqual(12)
+        }
+    })
+
+    it.each(weeks)('boxes the rice within the hour: %s', (_, p) => {
+        const drained = p.steps.find((s) => s.id === 'pot-0-drain')!
+        const boxed = last(p.steps.filter((s) => s.kind === 'box'))
+        expect(boxed.start + boxed.hands - drained.start).toBeLessThanOrEqual(60)
+    })
+
+    it('never has more in the oven than fits', () => {
+        // Six and six are a large tray each: with one shelf they take turns.
+        const p = plan([...times(6, (i) => entry(TIKKA, `2026-12-${27 + (i % 5)}`)), ...times(6, (i) => entry(FAJITA, `2026-12-${27 + (i % 5)}`))], 1)
+        const oven = p.steps.filter((s) => s.kind === 'cook' && s.passive?.heat === 'oven').map((s) => s.meals[0])
+        expect(oven[0]).toBe(oven[1])
+        expect(oven[2]).toBe(oven[3])
+        expect(oven[0]).not.toBe(oven[2])
+    })
+
+    it('has the oven hot when the first tray is ready', () => {
+        const p = plan()
+        const heat = p.steps.find((s) => s.kind === 'preheat')!
+        const first = p.steps.find((s) => s.kind === 'cook')!
+        expect(first.start - (heat.start + heat.hands)).toBeGreaterThanOrEqual(15)
+        expect(first.free).toBe(0)
+    })
+
+    it('has nothing to say when nothing needs cooking', () => {
+        expect(buildCookPlan(plannedMeals([entry(EGGS, '2026-12-28')], ALL_MEALS, SUN, '2027-01-03').meals, { cookDay: SUN, shelves: 2 })).toBeNull()
+    })
+})
+
+describe('cooking it', () => {
+    it('times the oven from when the tray really went in', () => {
+        const p = plan()
+        const tray = p.steps.find((s) => s.kind === 'cook')!
+        const going = onTheGo(p.steps, { [tray.id]: 1_000_000 })
+        expect(going).toEqual([expect.objectContaining({ id: tray.id, due: 1_000_000 + 20 * 60_000, heat: 'oven' })])
+        expect(onTheGo(p.steps, { [tray.id]: 1, [going[0].next!]: 2 }).map((g) => g.id)).toEqual([going[0].next])
+    })
+
+    it('counts down the plan', () => {
+        const p = plan()
+        expect(minutesLeft(p, {})).toBe(p.total)
+        expect(minutesLeft(p, Object.fromEntries(p.steps.map((s) => [s.id, 1])))).toBe(0)
+    })
+
+    it('rounds times to something believable', () => {
+        expect([roughTime(162), roughTime(120), roughTime(12)]).toEqual(['2 h 40 min', '2 h', '12 min'])
+    })
+})

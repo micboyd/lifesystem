@@ -8,6 +8,7 @@ import Home from './pages/Home'
 import Calendar from './pages/Calendar'
 import Fitness from './pages/Fitness'
 import Nutrition from './pages/Nutrition'
+import CookPlan from './pages/CookPlan'
 import FinanceLayout from './pages/FinanceLayout'
 import Finances from './pages/Finances'
 import FinanceImportPanel from './components/finance/FinanceImportPanel'
@@ -98,6 +99,7 @@ export default function App() {
                 <Route path="/habits" element={<Navigate to="/goals" replace />} />
                 <Route path="/fitness" element={<Fitness />} />
                 <Route path="/nutrition" element={<Nutrition />} />
+                <Route path="/nutrition/cook" element={<CookPlan />} />
                 <Route path="/finances/breakdown/:rowId" element={<FinanceBreakdown />} />
                 <Route path="/finances" element={<FinanceLayout />}>
                     <Route index element={<Finances />} />

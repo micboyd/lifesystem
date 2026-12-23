@@ -695,6 +695,9 @@ export default function NutritionPlanner({
         })
     }
     const isThisWeek = mondayOf(today) === range.start
+    // Cooking is for meals still ahead, so past weeks don't offer it.
+    const canCook = entries.some((e) => clearable(e) && !e.away && e.date >= today && e.date >= range.start && e.date <= range.end)
+    const cookLink = `/nutrition/cook?from=${range.start}&to=${range.end}`
     const weekMenu: MenuEntry[] = [
         { label: 'Copy week…', icon: 'fa-solid fa-copy', onClick: () => setCopying(true) },
         ...(clipboard && clipboard.from !== range.start
@@ -761,6 +764,7 @@ export default function NutritionPlanner({
                             </span>
                         )}
                         {onShopping && <BarButton onClick={onShopping}>Shopping list</BarButton>}
+                        {canCook && <BarButton to={cookLink}>Cook the plan</BarButton>}
                         <BarButton solid onClick={addNext}>
                             + Add meal
                         </BarButton>
@@ -781,6 +785,13 @@ export default function NutritionPlanner({
                         <TodayFigures day={todayNumbers} />
                     </div>
                 </div>
+            )}
+
+            {/* The hero's buttons are hidden on phones, and the kitchen is where the phone is. */}
+            {canCook && !loading && (
+                <BarButton to={cookLink} arrow className="mt-4 w-full sm:hidden">
+                    Cook the plan
+                </BarButton>
             )}
 
             <div className="mt-10 flex flex-col gap-5 sm:mt-12">
