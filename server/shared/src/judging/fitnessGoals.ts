@@ -700,7 +700,9 @@ function readBody(goal: FitnessGoal, data: GoalData): Reading {
             if (!fatHit) notes.push(`${Math.round((latest - F) * 10) / 10} points of body fat to go (now ${latest}%).`)
         } else {
             shares.push(0)
-            const scale = readings.find((r) => r.bodyFat !== undefined && r.bodyFat !== null && (r.bodyFat as number) <= F)
+            // Readings that don't count (a scan goal read from scales): one at or under the target, else the latest.
+            const other = readings.filter((r) => r.bodyFat !== undefined && r.bodyFat !== null)
+            const scale = other.find((r) => (r.bodyFat as number) <= F) ?? other[other.length - 1]
             notes.push(goal.needsScan && scale ? `${scale.bodyFat}% on ${scale.bodyFatMethod ?? 'an unknown method'} doesn’t count: this goal needs a scan.` : 'No body-fat reading yet.')
         }
     }

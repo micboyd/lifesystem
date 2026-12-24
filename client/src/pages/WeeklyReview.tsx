@@ -504,7 +504,7 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
             ...(g.due && g.due >= today && g.due <= until ? [{ id: `${g.id}-due`, date: g.due, title: g.on_date ? `${g.name}: race day` : `${g.name} is due`, goal: g }] : []),
             ...g.checkpoints
                 .filter((c) => c.state !== 'met' && c.due >= today && c.due <= until)
-                .map((c) => ({ id: `${g.id}-${c.due}-${c.label}`, date: c.due, title: c.target ? `${c.label}: ${c.target}` : c.label, goal: g })),
+                .map((c) => ({ id: `${g.id}-${c.due}-${c.label}`, date: c.due, title: c.target && !c.target.startsWith(c.label) ? `${c.label}: ${c.target}` : c.label, goal: g })),
         ])
         .sort((a, b) => a.date.localeCompare(b.date))
 

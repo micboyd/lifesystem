@@ -1018,11 +1018,11 @@ function OverviewTab({ plan }: { plan: TrainingPlan }) {
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                                         <p className="font-semibold text-neutral-900">{p.name}</p>
-                                        {p.dates && (
+                                        {(p.start && p.end) || p.dates ? (
                                             <p className="text-[13px] text-neutral-500">
-                                                {readableDates(p.dates)}
+                                                {p.start && p.end ? `${formatDateShort(p.start)} – ${formatDateShort(p.end)}` : readableDates(p.dates!)}
                                             </p>
-                                        )}
+                                        ) : null}
                                     </div>
                                     {p.focus && (
                                         <p className="mt-1 text-sm leading-relaxed text-neutral-600">

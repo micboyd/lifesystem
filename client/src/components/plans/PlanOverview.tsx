@@ -37,6 +37,8 @@ export function planWeeks(plan: TrainingPlan): number {
  * when nothing in it reads as a date.
  */
 function phaseSpan(phase: PlanPhase, plan: TrainingPlan, prevEnd: string | null): { start: string; end: string } | null {
+    // Real dates win: what the planner and the MCP place a day by (judging.trainingPlans.phaseOn).
+    if (phase.start && phase.end) return { start: phase.start, end: phase.end }
     const text = phase.dates ?? ''
     const iso = text.match(/\d{4}-\d{2}-\d{2}/g)
     if (iso?.length) return { start: iso[0], end: iso[iso.length - 1] }
@@ -90,8 +92,13 @@ function daysIn(a: string, b: string): number {
 
 /** "7–13 Dec", "30 Nov – 6 Dec". */
 function weekLabel(monday: string): string {
-    const a = parseDateKey(monday)
-    const b = parseDateKey(addDays(monday, 6))
+    return rangeLabel(monday, addDays(monday, 6))
+}
+
+/** "7–13 Dec", "21 Dec – 28 Feb". */
+function rangeLabel(from: string, to: string): string {
+    const a = parseDateKey(from)
+    const b = parseDateKey(to)
     return a.month === b.month
         ? `${a.day}–${b.day} ${MONTHS[a.month].slice(0, 3)}`
         : `${a.day} ${MONTHS[a.month].slice(0, 3)} – ${b.day} ${MONTHS[b.month].slice(0, 3)}`
@@ -174,7 +181,7 @@ export default function PlanOverview({ plan, onOpenWeek }: { plan: TrainingPlan;
                                     key={i}
                                     className={`min-w-0 px-3 py-3 ${now ? 'bg-[#d5cce0]' : past ? 'bg-[#f4f4f4] text-neutral-600' : 'bg-[#f7f7f7]'}`}
                                 >
-                                    <p className="label-caps truncate text-[11px]">{r.phase.dates?.trim() || weekLabel(mondayOf(r.start))}</p>
+                                    <p className="label-caps truncate text-[11px]">{r.phase.start && r.phase.end ? rangeLabel(r.start, r.end) : r.phase.dates?.trim() || weekLabel(mondayOf(r.start))}</p>
                                     <p className={`mt-1 truncate ${now ? 'font-semibold' : 'font-medium'}`}>{r.phase.name}</p>
                                     {(r.phase.focus || now) && (
                                         <p className="truncate text-[12px]">{[r.phase.focus, now ? 'now' : null].filter(Boolean).join(' · ')}</p>

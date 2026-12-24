@@ -43,6 +43,7 @@ import { listLogs as listWorkoutLogs } from '../../services/workoutLogs'
 import { listLogs as listConditioningLogs } from '../../services/conditioningLogs'
 import { listSessions } from '../../services/conditioning'
 import { getGarminHistory, listGarminRuns } from '../../services/garmin'
+import { listWeightLogs } from '../../services/weightLogs'
 import type { FitnessGoal } from '../../types'
 
 /** Status colours: the bar down each row and the progress bar. */
@@ -67,6 +68,7 @@ export interface GoalView {
 function useGoalData(goals: FitnessGoal[] | null) {
     const [data, setData] = useState<GoalData | null>(null)
     const needsHr = !!goals?.some((g) => g.kind === 'restingHr')
+    const needsBody = !!goals?.some((g) => g.kind === 'body')
     const earliest = goals?.length ? goals.map((g) => g.startDate).sort()[0] : undefined
 
     useEffect(() => {
@@ -78,7 +80,8 @@ function useGoalData(goals: FitnessGoal[] | null) {
             listSessions().catch(() => []),
             listGarminRuns(earliest).catch(() => []),
             needsHr ? getGarminHistory().catch(() => null) : Promise.resolve(null),
-        ]).then(([workouts, conditioning, sessions, runs, history]) => {
+            needsBody ? listWeightLogs(earliest).catch(() => []) : Promise.resolve([]),
+        ]).then(([workouts, conditioning, sessions, runs, history, weighIns]) => {
             if (!live) return
             setData({
                 workouts,
@@ -88,6 +91,7 @@ function useGoalData(goals: FitnessGoal[] | null) {
                 restingHr: (history?.days ?? [])
                     .filter((d) => typeof d.restingHr === 'number' && d.restingHr > 0)
                     .map((d) => ({ date: d.date, bpm: d.restingHr! })),
+                body: weighIns.map((w) => ({ date: w.date, weight: w.weight, bodyFat: w.bodyFat, bodyFatMethod: w.bodyFatMethod })),
             })
         })
         return () => {
@@ -95,7 +99,7 @@ function useGoalData(goals: FitnessGoal[] | null) {
         }
         // Reload only when what's needed changes, not on every stamp of a goal.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [!!goals, earliest, needsHr])
+    }, [!!goals, earliest, needsHr, needsBody])
 
     return data
 }

@@ -78,6 +78,12 @@ describe('judgeFitnessGoal', () => {
         const scan = { date: '2027-02-03', weight: 88, bodyFat: 22, bodyFatMethod: 'scan' as const }
         expect(judgeFitnessGoal(fat, { ...empty, body: [scale, scan] }, '2027-02-04').verdict).toBe('done')
     })
+
+    it('a scan goal read only from scales says why the reading doesn’t count', () => {
+        const fat = goal({ kind: 'body', targetBodyFatPct: 22, needsScan: true })
+        const scale = { date: '2027-02-01', weight: 88, bodyFat: 23, bodyFatMethod: 'scale' as const }
+        expect(judgeFitnessGoal(fat, { ...empty, body: [scale] }, '2027-02-02').note).toBe('23% on scale doesn’t count: this goal needs a scan.')
+    })
 })
 
 describe('judgeLifeGoal', () => {
