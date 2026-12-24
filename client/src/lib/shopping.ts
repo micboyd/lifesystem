@@ -120,8 +120,17 @@ export interface PackSize {
     grams: number
 }
 
-/** "Broccoli, small florets" → "Broccoli": the prep notes after a comma aren't what's bought. Mirrors the server. */
-export const baseName = (name: string) => name.split(',')[0].trim().replace(/\s+/g, ' ')
+/**
+ * What's bought, without the notes: "Broccoli, small florets" → "Broccoli",
+ * "Butter beans (tin, drained)" → "Butter beans". Brackets go first, then
+ * anything after a comma. Mirrors the server.
+ */
+export const baseName = (name: string) =>
+    name
+        .replace(/\([^)]*\)?/g, ' ')
+        .split(',')[0]
+        .trim()
+        .replace(/\s+/g, ' ')
 
 /** The key a pack size is saved under for a line of this name. */
 export const packKey = (name: string) => lineKey(baseName(name))

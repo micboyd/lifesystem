@@ -181,6 +181,9 @@ describe('pack sizes', () => {
         expect(packFor('Broccoli, small florets', sizes)?.key).toBe('broccoli')
         expect(packFor('Red onions', sizes)?.key).toBe('red onion')
         expect(packKey('Red onions, sliced')).toBe('red onion')
+        expect(packKey('Butter beans (tin, drained)')).toBe('butter bean')
+        expect(packKey('High protein yogurt pot (200 g)')).toBe('high protein yogurt pot')
+        expect(packKey('Chicken breast (raw)')).toBe('chicken breast')
     })
 
     it('falls back to the longest size the name ends with, whole words only', () => {

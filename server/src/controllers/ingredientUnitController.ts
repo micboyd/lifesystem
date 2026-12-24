@@ -9,9 +9,13 @@ import { keyOf } from './shoppingController'
  * "Broccoli, small florets" and "broccoli" share one.
  */
 
-/** "Broccoli, small florets" → "Broccoli": the prep notes after a comma aren't what's bought. */
+/** What's bought, without the notes: "Broccoli, small florets" → "Broccoli", "Butter beans (tin, drained)" → "Butter beans". */
 export function baseName(name: string): string {
-    return name.split(',')[0].trim().replace(/\s+/g, ' ')
+    return name
+        .replace(/\([^)]*\)?/g, ' ')
+        .split(',')[0]
+        .trim()
+        .replace(/\s+/g, ' ')
 }
 
 /** Reads `{ name, unit, grams }` — or says why it isn’t one. */

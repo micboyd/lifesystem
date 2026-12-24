@@ -5,6 +5,8 @@ describe('baseName', () => {
     it('drops the prep notes after a comma', () => {
         expect(baseName('Broccoli, small florets')).toBe('Broccoli')
         expect(baseName('  red   onion ')).toBe('red onion')
+        expect(baseName('Butter beans (tin, drained)')).toBe('Butter beans')
+        expect(baseName('Chopped tomatoes (tin)')).toBe('Chopped tomatoes')
     })
 })
 
