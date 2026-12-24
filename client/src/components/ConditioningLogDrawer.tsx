@@ -3,10 +3,12 @@ import Drawer from './Drawer'
 import Button from './Button'
 import DatePicker from './DatePicker'
 import Textarea from './Textarea'
+import Input from './Input'
 import SessionSteps from './session/SessionSteps'
 import { SaveStatus } from './SessionPace'
 import { SummaryExerciseList, SummaryStats, type SummaryRow } from './session/WorkoutSummary'
-import { conditioningPayload, useConditioningLog } from './useConditioningLog'
+import { conditioningPayload, useConditioningLog, type RunFields } from './useConditioningLog'
+import { parseTime } from '../lib/fitnessGoals'
 import LiveRouteMap, { type LiveProgress } from './route/LiveRouteMap'
 import { listRoutes, type RunRoute } from '../services/routes'
 import { routeStepMarkers, sessionDistance } from '../lib/routeDistance'
@@ -81,6 +83,17 @@ export default function ConditioningLogDrawer({
     const [date, setDate] = useState(target?.date ?? todayKey())
     /** Undefined until edited, so autosaves leave the log's notes alone. */
     const [notes, setNotes] = useState<string | undefined>(undefined)
+    /** A run's distance and time as typed, undefined until edited (like notes). */
+    const [runText, setRunText] = useState<{ km: string; time: string } | undefined>(undefined)
+    const run = useMemo((): RunFields | undefined => {
+        if (!runText) return undefined
+        const km = Number(runText.km)
+        const mins = runText.time.trim() ? parseTime(runText.time) : null
+        return {
+            distanceKm: runText.km.trim() && Number.isFinite(km) && km > 0 ? km : null,
+            durationSec: mins && mins > 0 ? Math.round(mins * 60) : null,
+        }
+    }, [runText])
     const [finishing, setFinishing] = useState(false)
     /** The big rep-you're-on view, or the whole session as a list. */
     const [mode, setMode] = useState<'now' | 'list'>('now')
@@ -95,6 +108,7 @@ export default function ConditioningLogDrawer({
         setStep(parts > 0 && done >= parts ? 'wrap' : 'log')
         setDate(target.date)
         setNotes(undefined)
+        setRunText(undefined)
     }
 
     const session = view?.session ?? null
@@ -104,6 +118,7 @@ export default function ConditioningLogDrawer({
         date,
         existingLogId: view?.existingLogId ?? null,
         notes,
+        run,
         onCreated: (logId) => onLogged?.(logId, date),
     })
     // In the gym the phone sits on the treadmill or the floor: keep it awake.
@@ -354,6 +369,12 @@ export default function ConditioningLogDrawer({
                                 setNotes(v)
                                 logger.touch()
                             }}
+                            run={runText ?? { km: '', time: '' }}
+                            runBad={!!runText?.time.trim() && !run?.durationSec}
+                            onRun={(v) => {
+                                setRunText(v)
+                                logger.touch()
+                            }}
                             onDate={(v) => {
                                 setDate(v)
                                 logger.touch()
@@ -379,7 +400,15 @@ function WrapUp({
     onNotes,
     onDate,
     onBack,
+    run,
+    runBad,
+    onRun,
 }: {
+    /** A run's distance and time as typed. */
+    run: { km: string; time: string }
+    /** The time doesn't read as minutes, mm:ss or h:mm:ss. */
+    runBad: boolean
+    onRun: (v: { km: string; time: string }) => void
     session: ConditioningSession
     completedAt: Record<number, number>
     counts: Record<number, number>
@@ -408,6 +437,30 @@ function WrapUp({
                 duration={duration}
                 onPartClick={onBack}
             />
+
+            {(session.category === 'Cardio' || session.category === 'Endurance' || run.km || run.time) && (
+                <div className="grid grid-cols-2 gap-3">
+                    <Input
+                        label="Distance (km)"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.01"
+                        placeholder="Optional"
+                        value={run.km}
+                        onChange={(e) => onRun({ ...run, km: e.target.value })}
+                    />
+                    <Input
+                        label="Time"
+                        inputMode="numeric"
+                        placeholder="e.g. 26:30"
+                        value={run.time}
+                        onChange={(e) => onRun({ ...run, time: e.target.value })}
+                        error={runBad ? 'Write it as mm:ss or h:mm:ss' : undefined}
+                        hint="For a run without the watch. A watch run brings its own."
+                    />
+                </div>
+            )}
 
             <Textarea
                 label="Notes"

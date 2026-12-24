@@ -7,6 +7,7 @@ import { readCalendar } from '../imports/calendar'
 import { readBodyLog } from '../imports/body'
 import { readGoals } from '../imports/goals'
 import { readTrainingPlans } from '../imports/trainingPlans'
+import { readPersonalBests } from '../imports/logs'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
@@ -151,4 +152,11 @@ export async function exportTrainingPlans(req: AuthRequest, res: Response) {
         if (err instanceof ApiError) res.status(err.status).json({ message: err.message })
         else throw err
     }
+}
+
+/** GET /api/export/personal-bests?exercise=&since= */
+export async function exportPersonalBests(req: AuthRequest, res: Response) {
+    const exercise = typeof req.query.exercise === 'string' && req.query.exercise.trim() ? req.query.exercise.trim() : undefined
+    const since = typeof req.query.since === 'string' && isRealDate(req.query.since) ? req.query.since : undefined
+    res.json({ message: 'OK', data: await readPersonalBests(req.userId!, { exercise, since }) })
 }

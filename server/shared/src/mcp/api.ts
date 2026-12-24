@@ -8,6 +8,7 @@ import type { FitnessLibraryView, FitnessPlannerView, TrainingPlansView } from '
 import type { CalendarRead } from '../calendar/read'
 import type { BodyLogView } from '../body/read'
 import type { GoalsView } from '../goals/read'
+import type { PersonalBestsView } from '../logs/read'
 
 /**
  * What the MCP tools need from AdminLife. The tools depend only on this, so
@@ -40,6 +41,8 @@ export interface ApiClient {
     saveFitnessLibrary(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
     editFitnessPlanner(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
     deleteFitnessItems(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    saveFitnessLogs(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    getPersonalBests(q: { exercise?: string; since?: string }): Promise<PersonalBestsView>
     getTrainingPlans(q: { plan?: string; schedule: boolean }): Promise<TrainingPlansView>
     saveTrainingPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 

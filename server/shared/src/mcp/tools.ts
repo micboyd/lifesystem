@@ -8,6 +8,7 @@ import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPE
 import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
+import { GetPersonalBestsInput, SaveFitnessLogsInput } from '../logs/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -413,6 +414,46 @@ export const editFitnessPlanner = define({
     },
 })
 
+export const saveFitnessLogs = define({
+    name: 'save_fitness_logs',
+    title: 'Log, edit or delete workouts and sessions',
+    description:
+        'Record what was done, as the app does. add: a strength workout (by id or name; its lines are copied into the ' +
+        'log, with the sets you send by exercise) or a conditioning session (by id or name, or just a name), on a day, ' +
+        'with minutes, a run’s distance_km and time, RPE, feel and notes. A second log of the same workout or session ' +
+        'on the same day is refused, naming the one there: update it instead. update: change a log by id (null clears ' +
+        'a field). remove: delete logs by id; a run linked from the watch is let go, not deleted. Runs logged here ' +
+        'count for goals and personal bests like watch runs, and a log linked to a watch run counts once.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...SaveFitnessLogsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.saveFitnessLogs(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const getPersonalBests = define({
+    name: 'get_personal_bests',
+    title: 'Read personal bests',
+    description:
+        'Personal bests from the logs: for each exercise the heaviest set, the best estimated one-rep max and the ' +
+        'biggest session; the latest days a lift’s heaviest set was beaten; and the fastest 1 km, 5 km, 10 km, half ' +
+        'and full marathon from watch runs and logged runs (the fastest stretch of a longer watch run counts), plus ' +
+        'the longest run.',
+    scope: 'read',
+    inputSchema: GetPersonalBestsInput.shape,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        return { result: await api.getPersonalBests({ exercise: input.exercise, since: input.since }) }
+    },
+})
+
 export const getTrainingPlans = define({
     name: 'get_training_plans',
     title: 'Read training plans',
@@ -689,6 +730,8 @@ export const TOOLS: ToolDefinition[] = [
     saveFitnessLibrary,
     editFitnessPlanner,
     deleteFitnessItems,
+    saveFitnessLogs,
+    getPersonalBests,
     getTrainingPlans,
     saveTrainingPlan,
     getCalendar,

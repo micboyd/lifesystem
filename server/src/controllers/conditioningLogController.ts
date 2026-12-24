@@ -12,7 +12,7 @@ import ConditioningSession, {
 } from '../models/ConditioningSession'
 
 /** Coerce a request value to a non-negative number, or a fallback if invalid. */
-function toAmount(raw: unknown, fallback = 0): number {
+export function toAmount(raw: unknown, fallback = 0): number {
     const n =
         typeof raw === 'number'
             ? raw
@@ -23,18 +23,38 @@ function toAmount(raw: unknown, fallback = 0): number {
 }
 
 /** Keep the category if recognised, else fall back to the first option. */
-function toCategory(raw: unknown): ConditioningCategory {
+export function toCategory(raw: unknown): ConditioningCategory {
     return CONDITIONING_CATEGORIES.includes(raw as ConditioningCategory)
         ? (raw as ConditioningCategory)
         : CONDITIONING_CATEGORIES[0]
 }
 
 /** Clamp an optional RPE to 1–10, or return undefined when absent/invalid. */
-function toRpe(raw: unknown): number | undefined {
+export function toRpe(raw: unknown): number | undefined {
     if (raw === undefined || raw === null || raw === '') return undefined
     const n = typeof raw === 'number' ? raw : Number(raw)
     if (!Number.isFinite(n)) return undefined
     return Math.min(10, Math.max(1, Math.round(n)))
+}
+
+/**
+ * A run's distance (km) and time (seconds) from a request: positive numbers,
+ * null to clear, undefined when not sent. A time with no minutes given sets
+ * the minutes too, so the log's duration agrees with it.
+ */
+export function readRunFields(b: Record<string, unknown>): { distanceKm?: number | null; durationSec?: number | null } {
+    const read = (raw: unknown, max: number) => {
+        if (raw === undefined) return undefined
+        if (raw === null || raw === '') return null
+        const n = typeof raw === 'number' ? raw : Number(raw)
+        return Number.isFinite(n) && n > 0 && n <= max ? Math.round(n * 1000) / 1000 : undefined
+    }
+    const out: { distanceKm?: number | null; durationSec?: number | null } = {}
+    const km = read(b.distanceKm, 1000)
+    const sec = read(b.durationSec, 7 * 86_400)
+    if (km !== undefined) out.distanceKm = km
+    if (sec !== undefined) out.durationSec = sec === null ? null : Math.round(sec)
+    return out
 }
 
 /** Validate a YYYY-MM-DD date string. */
@@ -43,7 +63,7 @@ function isValidDate(raw: unknown): raw is string {
 }
 
 /** Normalise the rounds snapshot, dropping malformed or unnamed entries. */
-function toRounds(raw: unknown): { name: string; done: number; target: number }[] | undefined {
+export function toRounds(raw: unknown): { name: string; done: number; target: number }[] | undefined {
     if (!Array.isArray(raw)) return undefined
     const out: { name: string; done: number; target: number }[] = []
     for (const item of raw) {
@@ -59,7 +79,7 @@ function toRounds(raw: unknown): { name: string; done: number; target: number }[
 }
 
 /** Normalise the per-part timing snapshot, dropping unnamed entries. */
-function toCheckpoints(raw: unknown) {
+export function toCheckpoints(raw: unknown) {
     if (!Array.isArray(raw)) return undefined
     const out: { name: string; startMin?: number; endMin?: number; completedAt?: Date }[] = []
     for (const item of raw) {
@@ -118,13 +138,16 @@ export async function createLog(req: AuthRequest, res: Response) {
         return
     }
 
+    const run = readRunFields(b)
     const log = await ConditioningLog.create({
         user: req.userId,
         session,
         name,
         category,
         date: b.date,
-        duration: toAmount(b.duration),
+        duration: b.duration === undefined && run.durationSec ? Math.round(run.durationSec / 60) : toAmount(b.duration),
+        ...(run.distanceKm ? { distanceKm: run.distanceKm } : {}),
+        ...(run.durationSec ? { durationSec: run.durationSec } : {}),
         rpe: toRpe(b.rpe),
         rounds: toRounds(b.rounds),
         checkpoints: toCheckpoints(b.checkpoints),
@@ -145,10 +168,17 @@ export async function updateLog(req: AuthRequest, res: Response) {
     if (b.rounds !== undefined) fields.rounds = toRounds(b.rounds)
     if (b.checkpoints !== undefined) fields.checkpoints = toCheckpoints(b.checkpoints)
     if (typeof b.notes === 'string') fields.notes = b.notes.trim() || undefined
+    const run = readRunFields(b)
+    const unset: Record<string, 1> = {}
+    for (const [k, v] of Object.entries(run)) {
+        if (v === null) unset[k] = 1
+        else fields[k] = v
+    }
+    if (run.durationSec && b.duration === undefined) fields.duration = Math.round(run.durationSec / 60)
 
     const log = await ConditioningLog.findOneAndUpdate(
         { _id: req.params.id, user: req.userId },
-        { $set: fields },
+        { $set: fields, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
         { new: true }
     )
     if (!log) {

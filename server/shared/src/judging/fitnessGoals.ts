@@ -26,6 +26,24 @@ export interface GoalRun {
     movingS: number | null
     t?: (number | null)[]
     d?: (number | null)[]
+    /** The conditioning log a watch run is linked to, if any. */
+    log?: string | null
+}
+
+/**
+ * Every run: the watch's, plus conditioning logs with a distance (typed in,
+ * or from Claude). A log linked to a watch run is that run, so it counts once,
+ * and the watch's copy (with its pace series) is the one kept.
+ */
+export function allRuns(data: Pick<GoalData, 'runs' | 'conditioning'>): GoalRun[] {
+    const linked = new Set(data.runs.flatMap((r) => (r.log ? [r.log] : [])))
+    const logged: GoalRun[] = (data.conditioning ?? [])
+        .filter((l) => (l.distanceKm ?? 0) > 0 && !l.garminActivity && !linked.has(String(l._id)))
+        .map((l) => {
+            const secs = l.durationSec ?? (l.duration ? l.duration * 60 : null)
+            return { date: l.date, typeKey: 'running', distanceM: l.distanceKm! * 1000, durationS: secs, movingS: null, log: String(l._id) }
+        })
+    return [...data.runs, ...logged].sort((a, b) => a.date.localeCompare(b.date))
 }
 
 export interface GoalData {
@@ -106,6 +124,20 @@ export function kgText(n: number): string {
 }
 
 /** 26:40, 1:02:05. */
+/** "25", "25:30", "1:05:00" → minutes. Null when it doesn't read. */
+export function parseTime(raw: string): number | null {
+    const parts = raw
+        .trim()
+        .split(':')
+        .map((p) => p.trim())
+    if (!parts[0] || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null
+    const n = parts.map(Number)
+    if (n.length === 1) return n[0]
+    if (n.length === 2) return n[0] + n[1] / 60
+    if (n.length === 3) return n[0] * 60 + n[1] + n[2] / 60
+    return null
+}
+
 export function clock(seconds: number): string {
     const s = Math.round(seconds)
     const h = Math.floor(s / 3600)
@@ -384,15 +416,13 @@ export function fastestStretch(run: GoalRun, metres: number): number | null {
 
 function readRun(goal: FitnessGoal, data: GoalData): Reading {
     const metres = (goal.distanceKm ?? 0) * 1000
-    const runs = data.runs
-        .filter((r) => isRun(r) && r.date >= goal.startDate)
-        .sort((a, b) => a.date.localeCompare(b.date))
-    const source = 'Garmin runs'
+    const runs = allRuns(data).filter((r) => isRun(r) && r.date >= goal.startDate)
+    const source = 'Runs from your watch and logs'
     if (!runs.length)
         return {
             pct: 0,
             best: null,
-            note: 'No runs from your watch yet.',
+            note: 'No runs yet.',
             hitOn: null,
             hitNote: null,
             recent: [],
@@ -527,11 +557,11 @@ function readTotal(goal: FitnessGoal, data: GoalData, today: string): Reading {
     let unit: (n: number) => string
     let source: string
     if (goal.metric === 'runKm') {
-        items = data.runs
+        items = allRuns(data)
             .filter((r) => isRun(r) && r.date >= goal.startDate && r.date <= end)
             .map((r) => ({ date: r.date, value: (r.distanceM ?? 0) / 1000 }))
         unit = (n) => km(n)
-        source = 'Garmin runs'
+        source = 'Runs from your watch and logs'
     } else {
         const sessions = sessionsIn(data, goal.scope, goal.group, goal.startDate).filter(
             (s) => s.date <= end

@@ -5,5 +5,7 @@ export * from './fitness'
 export * from './calendar'
 export * from './body'
 export * from './goals'
-export * from './mcp'
+
 export * as judging from './judging'
+export * from './logs'
+export * from './mcp'

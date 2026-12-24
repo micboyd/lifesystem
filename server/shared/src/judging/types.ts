@@ -321,6 +321,10 @@ export interface ConditioningLog {
     date: string
     /** Actual minutes spent. */
     duration: number
+    /** A run's distance, in km, when it was typed in rather than read from the watch. */
+    distanceKm?: number
+    /** A run's time to the second, for pace; `duration` stays the minutes. */
+    durationSec?: number
     /** Rate of perceived exertion, 1 (easy) – 10 (max). */
     rpe?: number
     /** Completed rounds for each counted part, if any were tracked. */

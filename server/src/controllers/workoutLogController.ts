@@ -10,7 +10,7 @@ import { flattenPhases, type Phased } from '../lib/phases'
 import { toTimestamp } from '../lib/timeWindow'
 
 /** Coerce a request value to a non-negative number, or undefined when absent/invalid. */
-function toDuration(raw: unknown): number | undefined {
+export function toDuration(raw: unknown): number | undefined {
     if (raw === undefined || raw === null || raw === '') return undefined
     const n = typeof raw === 'number' ? raw : Number(raw)
     return Number.isFinite(n) && n >= 0 ? n : undefined
@@ -47,7 +47,7 @@ function sanitizeLoggedSets(raw: unknown): (ILoggedSet[] | undefined)[] {
  * pass through untouched; otherwise each line's loggedSets is set or cleared to
  * match, so re-saving an edited log with everything blank removes the weights.
  */
-function applyLoggedSets(lines: IWorkoutLogExercise[], raw: unknown): IWorkoutLogExercise[] {
+export function applyLoggedSets(lines: IWorkoutLogExercise[], raw: unknown): IWorkoutLogExercise[] {
     if (!Array.isArray(raw)) return lines
     const perExercise = sanitizeLoggedSets(raw)
     return lines.map((line, i) => {
@@ -175,7 +175,7 @@ function isValidDate(raw: unknown): raw is string {
  * by. Each exercise id resolves to its current library name, keeping the
  * prescribed sets/reps and the phase; any that no longer resolves is dropped.
  */
-async function snapshotExercises(
+export async function snapshotExercises(
     workout: Phased<{
         exercise: Types.ObjectId
         sets?: number

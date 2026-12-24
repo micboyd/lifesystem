@@ -1,6 +1,7 @@
 import { addDays, dayNumber, formatDateShort } from './dates'
 import {
     DISTANCE_SLACK,
+    allRuns,
     countsForFat,
     e1rm,
     fastestStretch,
@@ -131,7 +132,7 @@ function metOnFitness(goal: FitnessGoal, data: GoalData, a: Ask, until: string, 
             return setsOf(data.workouts, goal.exercise ?? '', goal.startDate).find((s) => ok(s.date) && s.reps >= (a.reps ?? 1))?.date ?? null
         case 'run': {
             const metres = (a.distanceKm ?? 0) * 1000
-            const runs = data.runs.filter((r) => isRun(r) && ok(r.date)).sort((x, y) => x.date.localeCompare(y.date))
+            const runs = allRuns(data).filter((r) => isRun(r) && ok(r.date)).sort((x, y) => x.date.localeCompare(y.date))
             for (const r of runs) {
                 if ((r.distanceM ?? 0) < metres * DISTANCE_SLACK) continue
                 if (!a.timeMin) return r.date
@@ -198,7 +199,7 @@ function projectFitness(goal: FitnessGoal, data: GoalData, a: Ask, today: string
         }
         case 'run': {
             if (a.timeMin) return null
-            const pts = data.runs.filter((r) => isRun(r) && r.date >= goal.startDate).map((r) => ({ date: r.date, value: (r.distanceM ?? 0) / 1000 }))
+            const pts = allRuns(data).filter((r) => isRun(r) && r.date >= goal.startDate).map((r) => ({ date: r.date, value: (r.distanceM ?? 0) / 1000 }))
             const v = project(bestPerDay(pts), today, date)
             if (v === null) return null
             return { meets: v >= (a.distanceKm ?? 0) * DISTANCE_SLACK, text: `a longest run of ${round1(v)} km` }

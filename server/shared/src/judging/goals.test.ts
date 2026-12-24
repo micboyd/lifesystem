@@ -101,3 +101,18 @@ describe('judgeLifeGoal', () => {
         expect(j.verdict).toBe('done')
     })
 })
+
+describe('logged runs', () => {
+    it('a run logged with a distance counts, and one linked to a watch run counts once', () => {
+        const total = goal({ kind: 'total', metric: 'runKm', amount: 20, deadline: '2027-03-31' })
+        const log = (id: string, date: string, km: number, linked = false) =>
+            ({ _id: id, session: null, name: 'Run', category: 'Cardio', date, duration: 30, distanceKm: km, garminActivity: linked ? 'g' : null }) as never
+        const watch = { date: '2027-02-01', typeKey: 'running', distanceM: 10000, durationS: 3000, movingS: 3000, log: 'l1' }
+        const data = { ...empty, runs: [watch], conditioning: [log('l1', '2027-02-01', 10), log('l2', '2027-02-08', 10)] }
+        expect(judgeFitnessGoal(total, data, '2027-02-10').verdict).toBe('done')
+        const onlyLinked = { ...empty, runs: [watch], conditioning: [log('l1', '2027-02-01', 10)] }
+        expect(judgeFitnessGoal(total, onlyLinked, '2027-02-10').verdict).not.toBe('done')
+        const race = goal({ kind: 'run', distanceKm: 10, onDate: '2027-02-08', deadline: '2027-02-08' })
+        expect(judgeFitnessGoal(race, { ...empty, conditioning: [log('l2', '2027-02-08', 10)] }, '2027-02-08').verdict).toBe('done')
+    })
+})

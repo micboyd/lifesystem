@@ -10,6 +10,10 @@ export interface ConditioningLogInput {
     /** YYYY-MM-DD. */
     date: string
     duration?: number
+    /** A run's distance, km; null clears it. */
+    distanceKm?: number | null
+    /** A run's time to the second; null clears it. */
+    durationSec?: number | null
     rpe?: number
     /** Completed rounds per counted part, if tracked. */
     rounds?: RoundProgress[]

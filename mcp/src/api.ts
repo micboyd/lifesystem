@@ -6,6 +6,7 @@ import {
     type BodyLogView,
     type GoalsView,
     type TrainingPlansView,
+    type PersonalBestsView,
     type CalendarRead,
     type FinanceApplyResult,
     type FinanceMonth,
@@ -125,6 +126,13 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
                 return read<TrainingPlansView>(`/export/training-plans${params.size ? `?${params}` : ''}`)
             },
             saveTrainingPlan: (input, { dryRun }) => write('/plans/save', input, dryRun),
+            saveFitnessLogs: (input, { dryRun }) => write('/workout-logs/apply', input, dryRun),
+            getPersonalBests: (q) => {
+                const params = new URLSearchParams()
+                if (q.exercise) params.set('exercise', q.exercise)
+                if (q.since) params.set('since', q.since)
+                return read<PersonalBestsView>(`/export/personal-bests${params.size ? `?${params}` : ''}`)
+            },
         }
 
         async function read<T>(path: string): Promise<T> {

@@ -32,6 +32,10 @@ export interface IConditioningLog extends Document {
     date: string
     /** Actual minutes spent. */
     duration: number
+    /** A run's distance in km, typed in or sent by Claude. Watch runs keep theirs on the GarminActivity. */
+    distanceKm?: number
+    /** A run's time to the second, for pace; `duration` stays the minutes. */
+    durationSec?: number
     /** Rate of perceived exertion, 1 (easy) – 10 (max). */
     rpe?: number
     /** Completed rounds for each counted part, if any were tracked. */
@@ -74,6 +78,8 @@ const conditioningLogSchema = new Schema<IConditioningLog>(
         category: { type: String, enum: CONDITIONING_CATEGORIES, default: 'HIIT' },
         date: { type: String, required: true },
         duration: { type: Number, default: 0, min: 0 },
+        distanceKm: { type: Number, min: 0 },
+        durationSec: { type: Number, min: 0 },
         rpe: { type: Number, min: 1, max: 10 },
         rounds: { type: [roundProgressSchema], default: undefined },
         checkpoints: { type: [checkpointSchema], default: undefined },

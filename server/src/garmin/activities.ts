@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongoose'
 /**
  * Pulling finished runs back from Garmin and linking each to its planned
  * conditioning entry and that entry's log.
@@ -169,10 +170,11 @@ export async function unlinkActivity(userId: string, entryId: string): Promise<v
 }
 
 /** A log was deleted ("Mark as not done"): its run stops counting for that entry too. */
-export async function releaseLogActivity(userId: string, logId: string): Promise<void> {
+export async function releaseLogActivity(userId: string, logId: string, session?: ClientSession): Promise<void> {
     await GarminActivity.updateMany(
         { user: userId, log: logId },
-        { $set: { entry: null, log: null, linkedBy: null, dismissed: true } }
+        { $set: { entry: null, log: null, linkedBy: null, dismissed: true } },
+        { session }
     )
 }
 

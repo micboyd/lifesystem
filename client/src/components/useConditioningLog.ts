@@ -17,7 +17,8 @@ export function conditioningPayload(
     session: ConditioningSession,
     date: string,
     taps: SessionTaps,
-    notes?: string
+    notes?: string,
+    run?: RunFields
 ): ConditioningLogInput {
     const parts = allInPhases(session)
     const rounds: RoundProgress[] = parts
@@ -62,7 +63,15 @@ export function conditioningPayload(
         // Left out until the wrap-up's notes are touched, so a save from the
         // session itself never blanks notes already on the log.
         ...(notes !== undefined ? { notes } : {}),
+        // The same for a run's distance and time: sent once typed in the wrap-up.
+        ...(run ?? {}),
     }
+}
+
+/** A run's distance and time from the wrap-up; null clears one. */
+export interface RunFields {
+    distanceKm?: number | null
+    durationSec?: number | null
 }
 
 /**
@@ -78,8 +87,11 @@ export function useConditioningLog({
     date,
     existingLogId,
     notes,
+    run,
     onCreated,
 }: {
+    /** The wrap-up's run distance and time, once edited. */
+    run?: RunFields
     /** Where this session's presses are kept on the device, or null when none is open. */
     entryId: string | null
     session: ConditioningSession | null
@@ -147,7 +159,7 @@ export function useConditioningLog({
         saving.current = true
         setSaveState('saving')
         try {
-            const fields = conditioningPayload(session, date, taps, notes)
+            const fields = conditioningPayload(session, date, taps, notes, run)
             if (logId) {
                 await updateLog(logId, fields)
             } else {
@@ -168,7 +180,7 @@ export function useConditioningLog({
                 setPending((n) => n + 1)
             }
         }
-    }, [session, date, taps, notes, logId])
+    }, [session, date, taps, notes, run, logId])
 
     // Autosave a beat after the last change.
     useEffect(() => {

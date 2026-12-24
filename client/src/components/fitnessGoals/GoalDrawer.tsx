@@ -13,6 +13,7 @@ import { trackedExercises } from '../../lib/exerciseProgress'
 import {
     clock,
     goalTitle,
+    parseTime,
     periodEnd,
     periodOf,
     periodStart,
@@ -87,7 +88,7 @@ const KIND_OPTIONS: { value: FitnessGoalKind; label: string; hint: string }[] = 
     {
         value: 'run',
         label: 'Run a distance',
-        hint: 'A distance, and a time to beat if you want one. Read from your Garmin runs — the fastest stretch of a longer run counts.',
+        hint: 'A distance, and a time to beat if you want one. Read from your watch runs and runs logged with a distance — the fastest stretch of a longer watch run counts.',
     },
     {
         value: 'body',
@@ -111,19 +112,6 @@ const KIND_OPTIONS: { value: FitnessGoalKind; label: string; hint: string }[] = 
     },
 ]
 
-/** "25", "25:30", "1:05:00" → minutes. Null when it doesn't read. */
-export function parseTime(raw: string): number | null {
-    const parts = raw
-        .trim()
-        .split(':')
-        .map((p) => p.trim())
-    if (!parts[0] || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null
-    const n = parts.map(Number)
-    if (n.length === 1) return n[0]
-    if (n.length === 2) return n[0] + n[1] / 60
-    if (n.length === 3) return n[0] * 60 + n[1] + n[2] / 60
-    return null
-}
 
 interface Draft {
     kind: FitnessGoalKind
