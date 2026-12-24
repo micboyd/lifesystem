@@ -13,6 +13,7 @@ import HabitRow from '../components/goals/HabitRow'
 import HabitModal from '../components/goals/HabitModal'
 import AddLine from '../components/goals/AddLine'
 import AllGoalsList from '../components/goals/AllGoalsList'
+import FitnessGoalsPanel from '../components/goals/FitnessGoalsPanel'
 import { useGoalsData } from '../components/goals/useGoalsData'
 import { MoreTrigger, SectionLabel } from '../components/goals/ui'
 import { createGoal } from '../services/goals'
@@ -286,6 +287,8 @@ export default function Goals() {
                             habitMenu={archivedHabitMenu}
                         />
                     )}
+
+                    {tab !== 'By date' && <FitnessGoalsPanel />}
                 </>
             )}
 
