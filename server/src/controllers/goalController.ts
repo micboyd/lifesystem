@@ -6,10 +6,10 @@ import Goal, {
     GoalStatus,
     PROGRESS_MODES,
     ProgressMode,
-    IGoal,
 } from '../models/Goal'
-import HabitLog from '../models/HabitLog'
-import { daysBetween } from '../lib/dates'
+import { serialize } from '../lib/lifeGoalProgress'
+import { readServedBy } from '../lib/fitnessGoalRules'
+import { putEntry, readDue, readMeasure, readTargetValue } from '../lib/lifeGoalRules'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -25,11 +25,6 @@ function isDateKey(v: unknown): v is string {
     return typeof v === 'string' && DATE_PATTERN.test(v)
 }
 
-/** Today as a UTC "YYYY-MM-DD" key, consistent with daysBetween's UTC math. */
-function todayKey(): string {
-    return new Date().toISOString().slice(0, 10)
-}
-
 /** Parse a stringified list of habit ids into unique, valid ObjectIds. */
 function parseHabitIds(v: unknown): Types.ObjectId[] {
     if (!Array.isArray(v)) return []
@@ -43,66 +38,6 @@ function parseHabitIds(v: unknown): Types.ObjectId[] {
         }
     }
     return out
-}
-
-export interface DerivedProgress {
-    windowDays: number
-    elapsedDays: number
-    habits: { habit: string; completedDays: number; rate: number }[]
-}
-
-/**
- * For an 'auto' goal, computes progress as the mean per-habit consistency rate:
- * completed days ÷ total days in the goal window. The window runs from
- * `startDate` (or the creation date) to `targetDate` (or today if open-ended).
- * Completions are only counted up to today, so future days count against the
- * denominator but can't yet be filled.
- */
-async function computeDerived(goal: IGoal, userId: string): Promise<DerivedProgress | null> {
-    if (goal.progressMode !== 'auto' || goal.linkedHabits.length === 0) return null
-
-    const today = todayKey()
-    const start = goal.startDate ?? goal.createdAt.toISOString().slice(0, 10)
-    const end = goal.targetDate && goal.targetDate >= start ? goal.targetDate : today
-    // Inclusive day counts.
-    const windowDays = Math.max(1, daysBetween(start, end) + 1)
-    const elapsedDays = Math.max(
-        0,
-        Math.min(daysBetween(start, today), daysBetween(start, end)) + 1
-    )
-    const countTo = end < today ? end : today
-
-    const logs = await HabitLog.find({
-        user: userId,
-        habit: { $in: goal.linkedHabits },
-        completed: true,
-        date: { $gte: start, $lte: countTo },
-    }).select('habit date')
-
-    const counts = new Map<string, number>()
-    for (const log of logs) {
-        const key = log.habit.toString()
-        counts.set(key, (counts.get(key) ?? 0) + 1)
-    }
-
-    const habits = goal.linkedHabits.map((h) => {
-        const id = h.toString()
-        const completedDays = counts.get(id) ?? 0
-        return { habit: id, completedDays, rate: Math.min(1, completedDays / windowDays) }
-    })
-
-    return { windowDays, elapsedDays, habits }
-}
-
-/** Serialises a goal, overriding `progress` with the derived value for 'auto' goals. */
-async function serialize(goal: IGoal, userId: string) {
-    const derived = await computeDerived(goal, userId)
-    const base = goal.toObject()
-    if (derived) {
-        const mean = derived.habits.reduce((s, h) => s + h.rate, 0) / derived.habits.length
-        return { ...base, progress: Math.round(mean * 100), derived }
-    }
-    return base
 }
 
 export async function listGoals(req: AuthRequest, res: Response) {
@@ -131,6 +66,8 @@ export async function createGoal(req: AuthRequest, res: Response) {
         progressMode: isMode(req.body.progressMode) ? req.body.progressMode : 'manual',
         linkedHabits: parseHabitIds(req.body.linkedHabits),
         startDate: isDateKey(req.body.startDate) ? req.body.startDate : undefined,
+        measure: readMeasure(req.body.measure) ?? undefined,
+        servedBy: req.body.servedBy && typeof req.body.servedBy === 'object' ? readServedBy(req.body.servedBy) : undefined,
     })
     res.status(201).json({ message: 'Created', data: await serialize(goal, req.userId!) })
 }
@@ -153,6 +90,17 @@ export async function updateGoal(req: AuthRequest, res: Response) {
         fields.linkedHabits = parseHabitIds(req.body.linkedHabits)
     if (isDateKey(req.body.startDate)) fields.startDate = req.body.startDate
     if (req.body.startDate === null || req.body.startDate === '') fields.startDate = undefined
+    if (req.body.servedBy === null) fields.servedBy = undefined
+    else if (req.body.servedBy && typeof req.body.servedBy === 'object') fields.servedBy = readServedBy(req.body.servedBy)
+    if (req.body.measure !== undefined) {
+        const held = await Goal.findOne({ _id: req.params.id, user: req.userId }).select('measure').lean()
+        const measure = readMeasure(req.body.measure, held?.measure)
+        if (measure === undefined) {
+            res.status(400).json({ message: 'A number goal needs a unit and a target' })
+            return
+        }
+        fields.measure = measure ?? undefined
+    }
 
     // Fields set to undefined above are being cleared.
     const $set: Record<string, unknown> = {}
@@ -196,7 +144,9 @@ export async function addMilestone(req: AuthRequest, res: Response) {
         return
     }
     const order = goal.milestones.length
-    goal.milestones.push({ title, completed: false, order } as never)
+    const dueDate = readDue(req.body.dueDate) ?? undefined
+    const targetValue = readTargetValue(req.body.targetValue) ?? undefined
+    goal.milestones.push({ title, completed: false, order, dueDate, targetValue } as never)
     await goal.save()
     res.status(201).json({ message: 'Created', data: await serialize(goal, req.userId!) })
 }
@@ -216,6 +166,10 @@ export async function updateMilestone(req: AuthRequest, res: Response) {
         ms.title = req.body.title.trim()
     if (typeof req.body.completed === 'boolean') ms.completed = req.body.completed
     if (typeof req.body.notes === 'string') ms.notes = req.body.notes.trim() || undefined
+    const due = readDue(req.body.dueDate)
+    if (due !== undefined) ms.dueDate = due ?? undefined
+    const value = readTargetValue(req.body.targetValue)
+    if (value !== undefined) ms.targetValue = value ?? undefined
     // If all milestones are now complete, snap manual progress to 100.
     // ('auto' goals derive progress from habits, so leave it alone.)
     if (
@@ -262,6 +216,50 @@ export async function deleteMilestone(req: AuthRequest, res: Response) {
     goal.milestones = goal.milestones.filter(
         (m) => m._id.toString() !== req.params.milestoneId
     ) as never
+    await goal.save()
+    res.json({ message: 'Deleted', data: await serialize(goal, req.userId!) })
+}
+
+// ── Number goals ─────────────────────────────────────────────────────────────
+
+/**
+ * POST /api/goals/:id/entries { date, value, note? } — the running total on a
+ * day. One per day: a second for the same day replaces it.
+ */
+export async function addMeasureEntry(req: AuthRequest, res: Response) {
+    const goal = await Goal.findOne({ _id: req.params.id, user: req.userId })
+    if (!goal) {
+        res.status(404).json({ message: 'Goal not found' })
+        return
+    }
+    if (!goal.measure) {
+        res.status(400).json({ message: 'This goal has no number to log against' })
+        return
+    }
+    const { date, value, note } = req.body ?? {}
+    if (!isDateKey(date) || typeof value !== 'number' || !Number.isFinite(value)) {
+        res.status(400).json({ message: 'date (YYYY-MM-DD) and value (a number) are required' })
+        return
+    }
+    goal.measure.entries = putEntry(goal.measure.entries, {
+        date,
+        value,
+        ...(typeof note === 'string' && note.trim() ? { note: note.trim().slice(0, 400) } : {}),
+    }) as never
+    goal.markModified('measure')
+    await goal.save()
+    res.status(201).json({ message: 'Saved', data: await serialize(goal, req.userId!) })
+}
+
+/** DELETE /api/goals/:id/entries/:date — take one day's entry off. */
+export async function deleteMeasureEntry(req: AuthRequest, res: Response) {
+    const goal = await Goal.findOne({ _id: req.params.id, user: req.userId })
+    if (!goal?.measure) {
+        res.status(404).json({ message: 'Goal not found' })
+        return
+    }
+    goal.measure.entries = goal.measure.entries.filter((e) => e.date !== req.params.date) as never
+    goal.markModified('measure')
     await goal.save()
     res.json({ message: 'Deleted', data: await serialize(goal, req.userId!) })
 }

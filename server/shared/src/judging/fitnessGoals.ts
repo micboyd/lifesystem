@@ -2,7 +2,7 @@ import { exerciseKey } from './exerciseProgress'
 import { estimatedMax, MAX_USABLE_REPS } from './strengthTrend'
 import { isMainWork } from './phases'
 import { addDays, addMonths, formatDateShort, parseDateKey } from './dates'
-import type { CoachGoalStage, ConditioningLog, FitnessGoal, FitnessGoalScope, WorkoutLog } from './types'
+import type { CoachGoalStage, ConditioningLog, FitnessGoal, FitnessGoalScope, WeightLog, WorkoutLog } from './types'
 
 /**
  * Fitness goals, judged from what's already logged.
@@ -36,6 +36,8 @@ export interface GoalData {
     runs: GoalRun[]
     /** Resting heart rate by day, from the watch. */
     restingHr: { date: string; bpm: number }[]
+    /** Weigh-ins, for body goals. */
+    body?: BodyReading[]
     /**
      * Reads a Coach goal against today's Garmin Coach report. The page passes
      * one (lib/coachGoals.ts); the server has no Coach report, so a Coach goal
@@ -59,6 +61,9 @@ export interface CoachReading {
     hitNote: string | null
     stages: StageView[]
 }
+
+/** A weigh-in as a body goal reads it. */
+export type BodyReading = Pick<WeightLog, 'date' | 'weight' | 'bodyFat' | 'bodyFatMethod'>
 
 export type GoalStatus = 'hit' | 'close' | 'going' | 'none' | 'missed'
 
@@ -130,7 +135,7 @@ export function goalTitle(goal: FitnessGoal, groupName?: string): string {
     return targetText(goal, groupName)
 }
 
-function targetText(goal: FitnessGoal, groupName?: string): string {
+export function targetText(goal: FitnessGoal, groupName?: string): string {
     switch (goal.kind) {
         case 'lift':
             return `${goal.exercise} ${kgText(goal.weightKg ?? 0)} × ${goal.reps ?? 1}`
@@ -153,6 +158,13 @@ function targetText(goal: FitnessGoal, groupName?: string): string {
             return `Resting heart rate ${goal.bpm} bpm`
         case 'coach':
             return `${goal.areaTitle ?? goal.area}: ${goal.tier}${goal.targetText ? ` (${goal.targetText})` : ''}`
+        case 'body': {
+            const parts = [
+                goal.targetWeightKg ? kgText(goal.targetWeightKg) : null,
+                goal.targetBodyFatPct ? `${goal.targetBodyFatPct}% body fat${goal.needsScan ? ' on a scan' : ''}` : null,
+            ].filter(Boolean)
+            return `Reach ${parts.join(' and ') || 'a body target'}`
+        }
     }
 }
 
@@ -213,7 +225,7 @@ interface Reading {
 }
 
 /** Every set of one exercise on or after `from`, oldest first. */
-function setsOf(workouts: WorkoutLog[], exercise: string, from: string) {
+export function setsOf(workouts: WorkoutLog[], exercise: string, from: string) {
     const key = exerciseKey(exercise)
     const out: { date: string; weight: number; reps: number }[] = []
     for (const log of workouts) {
@@ -246,7 +258,7 @@ function recentBest<T extends { date: string }>(
         .map((x) => ({ date: x.date, label: label(x) }))
 }
 
-function e1rm(weight: number, reps: number): number {
+export function e1rm(weight: number, reps: number): number {
     return estimatedMax(weight, Math.min(reps, MAX_USABLE_REPS)) ?? 0
 }
 
@@ -333,7 +345,7 @@ export function isRun(run: GoalRun): boolean {
 }
 
 /** GPS distance wobbles a little: a run this close to the distance counts as it. */
-const DISTANCE_SLACK = 0.98
+export const DISTANCE_SLACK = 0.98
 
 /**
  * The fastest time a run covered `metres` in, in seconds, or null when it was
@@ -390,8 +402,10 @@ function readRun(goal: FitnessGoal, data: GoalData): Reading {
     const longestKm = (longest.distanceM ?? 0) / 1000
     const distLabel = (r: GoalRun) => km((r.distanceM ?? 0) / 1000)
 
+    // A race goal: only a run on the day can complete it; earlier runs still show the build-up.
+    const counts = (date: string) => !goal.onDate || date === goal.onDate
     if (!goal.timeMin) {
-        const hit = runs.find((r) => (r.distanceM ?? 0) >= metres * DISTANCE_SLACK) ?? null
+        const hit = runs.find((r) => counts(r.date) && (r.distanceM ?? 0) >= metres * DISTANCE_SLACK) ?? null
         return {
             pct: Math.min(100, ((longest.distanceM ?? 0) / metres) * 100),
             best: km(longestKm),
@@ -421,7 +435,7 @@ function readRun(goal: FitnessGoal, data: GoalData): Reading {
             recent: recentBest(runs, (r) => r.distanceM ?? 0, distLabel),
             source,
         }
-    const hit = timed.find((x) => x.secs <= targetS) ?? null
+    const hit = timed.find((x) => counts(x.date) && x.secs <= targetS) ?? null
     const fastest = timed.reduce((a, b) => (b.secs < a.secs ? b : a))
     return {
         pct: Math.min(100, (targetS / fastest.secs) * 100),
@@ -616,6 +630,71 @@ function readRestingHr(goal: FitnessGoal, data: GoalData): Reading {
     }
 }
 
+/** Body fat that can count for a goal: any reading, or only a scan's when the goal needs one. */
+export function countsForFat(goal: Pick<FitnessGoal, 'needsScan'>, r: BodyReading): boolean {
+    return r.bodyFat !== undefined && r.bodyFat !== null && (!goal.needsScan || r.bodyFatMethod === 'scan')
+}
+
+/** Whether a weight moves toward a target from where it started: down for a loss, up for a gain. */
+export function reaches(value: number, target: number, from: number): boolean {
+    return target <= from ? value <= target + 1e-9 : value >= target - 1e-9
+}
+
+function readBody(goal: FitnessGoal, data: GoalData): Reading {
+    const readings = (data.body ?? []).filter((r) => r.date >= goal.startDate).sort((a, b) => a.date.localeCompare(b.date))
+    const source = goal.needsScan ? 'Weigh-ins (body fat from scans only)' : 'Weigh-ins'
+    const W = goal.targetWeightKg
+    const F = goal.targetBodyFatPct
+    const fats = readings.filter((r) => countsForFat(goal, r))
+    const firstW = readings[0]?.weight
+    const firstF = fats[0]?.bodyFat
+    const notes: string[] = []
+    const shares: number[] = []
+    let weightHit: BodyReading | null = null
+    let fatHit: BodyReading | null = null
+    if (W) {
+        if (firstW !== undefined) {
+            weightHit = readings.find((r) => reaches(r.weight, W, firstW)) ?? null
+            const latest = readings[readings.length - 1].weight
+            const span = Math.abs(firstW - W)
+            shares.push(weightHit ? 100 : span > 0 ? Math.max(0, Math.min(99, ((firstW - latest) / (firstW - W)) * 100)) : 0)
+            if (!weightHit) notes.push(`${kgText(Math.abs(latest - W))} to go (now ${kgText(latest)}).`)
+        } else shares.push(0)
+    }
+    if (F) {
+        if (firstF !== undefined) {
+            fatHit = fats.find((r) => (r.bodyFat as number) <= F + 1e-9) ?? null
+            const latest = fats[fats.length - 1].bodyFat as number
+            const span = (firstF as number) - F
+            shares.push(fatHit ? 100 : span > 0 ? Math.max(0, Math.min(99, (((firstF as number) - latest) / span) * 100)) : 0)
+            if (!fatHit) notes.push(`${Math.round((latest - F) * 10) / 10} points of body fat to go (now ${latest}%).`)
+        } else {
+            shares.push(0)
+            const scale = readings.find((r) => r.bodyFat !== undefined && r.bodyFat !== null && (r.bodyFat as number) <= F)
+            notes.push(goal.needsScan && scale ? `${scale.bodyFat}% on ${scale.bodyFatMethod ?? 'an unknown method'} doesn’t count: this goal needs a scan.` : 'No body-fat reading yet.')
+        }
+    }
+    if (!readings.length)
+        return { pct: 0, best: null, note: 'No weigh-ins since the goal started.', hitOn: null, hitNote: null, recent: [], source }
+    const met = (!W || weightHit) && (!F || fatHit) && (W || F)
+    const hitOn = met ? [weightHit?.date, fatHit?.date].filter((d): d is string => !!d).sort().pop() ?? null : null
+    const latest = readings[readings.length - 1]
+    const lastFat = fats[fats.length - 1]
+    const bestBits = [W ? kgText(latest.weight) : null, F && lastFat ? `${lastFat.bodyFat}%${lastFat.bodyFatMethod ? ` (${lastFat.bodyFatMethod})` : ''}` : null].filter(Boolean)
+    return {
+        pct: met ? 100 : shares.length ? shares.reduce((a, b) => a + b, 0) / shares.length : 0,
+        best: bestBits.join(', ') || null,
+        note: met ? `Done — ${targetText(goal)}.` : notes.join(' '),
+        hitOn,
+        hitNote: met ? bestBits.join(', ') : null,
+        recent: readings
+            .slice(-5)
+            .reverse()
+            .map((r) => ({ date: r.date, label: `${kgText(r.weight)}${r.bodyFat ? ` · ${r.bodyFat}%${r.bodyFatMethod ? ` ${r.bodyFatMethod}` : ''}` : ''}` })),
+        source,
+    }
+}
+
 function readCoach(goal: FitnessGoal, data: GoalData, today: string): Reading {
     const r = data.readCoach?.(goal, today) ?? {
         pct: 0,
@@ -650,7 +729,9 @@ export function goalProgress(
                     ? readTotal(goal, data, today)
                     : goal.kind === 'coach'
                       ? readCoach(goal, data, today)
-                      : readRestingHr(goal, data)
+                      : goal.kind === 'body'
+                        ? readBody(goal, data)
+                        : readRestingHr(goal, data)
 
     // A hit after the deadline is still a hit, just a late one; the stamp wins over everything.
     const hitOn = goal.achievedAt ?? reading.hitOn

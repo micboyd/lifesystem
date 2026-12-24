@@ -18,6 +18,7 @@ import {
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary, readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars, readCalendar } from '../imports/calendar'
 import { applySaveBodyLog, readBodyLog } from '../imports/body'
+import { applyDeleteGoals, applySaveGoals, readGoals } from '../imports/goals'
 
 /**
  * The ApiClient the remote MCP server's tools use: the same functions the
@@ -135,6 +136,19 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async saveBodyLog(input, opts) {
             admit()
             return applySaveBodyLog(ctx, input, opts)
+        },
+        async getGoals(q) {
+            admit()
+            if (q.dueBefore && !isRealDate(q.dueBefore)) throw new ApiError(400, 'due_before must be YYYY-MM-DD')
+            return readGoals(caller.userId, q)
+        },
+        async saveGoals(input, opts) {
+            admit()
+            return applySaveGoals(ctx, input, opts)
+        },
+        async deleteGoals(input, opts) {
+            admit()
+            return applyDeleteGoals(ctx, input, opts)
         },
     }
 

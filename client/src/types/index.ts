@@ -1,6 +1,6 @@
 // Types the shared judging code reads live in @adminlife/shared, so the page and the MCP agree.
 export * from '@adminlife/shared/judging/types'
-import type { MacroGoals, MealType, Macros, SessionPhase, FitnessPlanKind, FitnessPlanPart, StarlingSpendItem, NutritionPhaseKind, GoalMode, AdaptiveSettings, MacroPolicy, PhaseGoal, AdjustmentSource, TargetStrategy } from '@adminlife/shared/judging/types'
+import type { GoalMeasure, ServedBy, MacroGoals, MealType, Macros, SessionPhase, FitnessPlanKind, FitnessPlanPart, StarlingSpendItem, NutritionPhaseKind, GoalMode, AdaptiveSettings, MacroPolicy, PhaseGoal, AdjustmentSource, TargetStrategy } from '@adminlife/shared/judging/types'
 export interface WeatherLocation {
     /** Display name, e.g. "Glasgow". */
     name: string
@@ -503,6 +503,10 @@ export interface Milestone {
     completed: boolean
     order: number
     notes?: string
+    /** "YYYY-MM-DD" the milestone is due. */
+    dueDate?: string
+    /** For a goal with a number: the running total this milestone asks for. */
+    targetValue?: number
 }
 
 export type ProgressMode = 'manual' | 'auto'
@@ -532,6 +536,9 @@ export interface Goal {
     startDate?: string
     /** Present only for 'auto' goals — the computed consistency breakdown. */
     derived?: GoalDerived
+    /** A number to reach (£ raised, app users); progress comes from the latest entry. */
+    measure?: GoalMeasure
+    servedBy?: ServedBy
     createdAt: string
     updatedAt: string
 }

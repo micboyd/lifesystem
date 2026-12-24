@@ -1,3 +1,4 @@
+import { storedRuns } from '../lib/goalData'
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
@@ -330,24 +331,7 @@ export const entryRun = handle(async (req, res) => {
  */
 export const listRuns = handle(async (req, res) => {
     const from = typeof req.query.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from) ? req.query.from : null
-    const runs = await GarminActivity.find({ user: req.userId, dismissed: false, ...(from ? { date: { $gte: from } } : {}) })
-        .select('activityId date summary chart.t chart.d')
-        .sort({ date: 1 })
-        .lean()
-    res.json({
-        message: 'OK',
-        data: runs.map((r) => ({
-            activityId: r.activityId,
-            date: r.date,
-            name: r.summary?.name ?? '',
-            typeKey: r.summary?.typeKey ?? '',
-            distanceM: r.summary?.distanceM ?? null,
-            durationS: r.summary?.durationS ?? null,
-            movingS: r.summary?.movingS ?? null,
-            t: r.chart?.t ?? [],
-            d: r.chart?.d ?? [],
-        })),
-    })
+    res.json({ message: 'OK', data: await storedRuns(req.userId!, from) })
 })
 
 /** POST /api/garmin/activities/entry/:id/link — { activityId } */

@@ -6,6 +6,7 @@ import { applyClearPlanner, applyCreatePlan, applyDeleteMeals, applyDeletePlan, 
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars } from '../imports/calendar'
 import { applySaveBodyLog } from '../imports/body'
+import { applyDeleteGoals, applySaveGoals } from '../imports/goals'
 
 /**
  * The nutrition write tools over HTTP, for the stdio MCP build and scripts.
@@ -52,3 +53,7 @@ export const editCalendarEventsHttp = handler(applyEditCalendarEvents)
 export const editCalendarsHttp = handler(applyEditCalendars)
 /** POST /api/weight-logs/apply { readings?, remove? } */
 export const saveBodyLogHttp = handler(applySaveBodyLog)
+/** POST /api/goals/apply { goals?, log?, tick? } */
+export const saveGoalsHttp = handler(applySaveGoals)
+/** POST /api/goals/delete { goals } */
+export const deleteGoalsHttp = handler(applyDeleteGoals)

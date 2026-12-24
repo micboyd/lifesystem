@@ -116,8 +116,8 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
 }
 
 /** Methods added for the 2027 plan: reads answer {}, writes an empty result. */
-const LATER_READS = ['getBodyLog'] as const
-const LATER_WRITES = ['saveBodyLog'] as const
+const LATER_READS = ['getBodyLog', 'getGoals'] as const
+const LATER_WRITES = ['saveBodyLog', 'saveGoals', 'deleteGoals'] as const
 function later(tool: string, calls: { tool: string; method: string; args: unknown[] }[]): Pick<ApiClient, (typeof LATER_READS)[number] | (typeof LATER_WRITES)[number]> {
     const out: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
     for (const m of LATER_READS)
@@ -179,8 +179,11 @@ describe('AdminLife MCP tools', () => {
             'edit_calendars',
             'get_body_log',
             'save_body_log',
+            'get_goals',
+            'save_goals',
+            'delete_goals',
         ])
-        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars', 'save_body_log']
+        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars', 'save_body_log', 'delete_goals']
         for (const t of tools) {
             const writes = !t.name.startsWith('get_')
             expect(t.annotations?.readOnlyHint).toBe(!writes)

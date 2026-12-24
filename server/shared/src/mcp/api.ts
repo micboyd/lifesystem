@@ -7,6 +7,7 @@ import type { MealSlot } from '../nutrition/state'
 import type { FitnessLibraryView, FitnessPlannerView } from '../fitness/read'
 import type { CalendarRead } from '../calendar/read'
 import type { BodyLogView } from '../body/read'
+import type { GoalsView } from '../goals/read'
 
 /**
  * What the MCP tools need from AdminLife. The tools depend only on this, so
@@ -46,6 +47,11 @@ export interface ApiClient {
 
     getBodyLog(q: { start: string; end: string }): Promise<BodyLogView>
     saveBodyLog(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+
+    /** Every goal in both models, in due order; `status` and `dueBefore` narrow it. */
+    getGoals(q: { status?: string; dueBefore?: string }): Promise<GoalsView>
+    saveGoals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    deleteGoals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 }
 
 /** Makes the client for one call of the named tool. */

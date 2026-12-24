@@ -7,6 +7,7 @@ import { isRealDate } from '../nutrition/state'
 import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, SaveFitnessLibraryInput } from '../fitness/schema'
 import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
+import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -559,6 +560,71 @@ export const saveBodyLog = define({
     },
 })
 
+export const getGoals = define({
+    name: 'get_goals',
+    title: 'Read goals',
+    description:
+        'Read every goal, fitness and life alike, in due order: what it measures, its target, progress and best so ' +
+        'far, its checkpoints or milestones (met, missed, next or upcoming), what serves it, and a verdict: done, ' +
+        'on_track, at_risk (a checkpoint passed unmet, or the trend misses the next one), missed or no_data (too ' +
+        'little logged to judge), with the reason in one sentence. Fitness goals are judged from the logs the same ' +
+        'way the app’s Goals page judges them.',
+    scope: 'read',
+    inputSchema: {
+        status: z.enum(GOAL_STATUSES).optional().describe('Only goals with this status. Defaults to every goal.'),
+        due_before: DateString.optional().describe('Only goals due on or before this day.'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        return { result: await api.getGoals({ status: input.status, dueBefore: input.due_before }) }
+    },
+})
+
+export const saveGoals = define({
+    name: 'save_goals',
+    title: 'Add or edit goals',
+    description:
+        'Add goals or edit them by name (or id), matched ignoring case across fitness and life goals. A new goal ' +
+        'needs a track: lift (exercise, kg, reps), reps (exercise, reps), run (km, optional minutes, optional on_date ' +
+        'for a race), body (kg and/or body_fat_pct, needs_scan), number (unit, start, target, such as £ raised) or ' +
+        'milestones. An edit changes only the fields sent; checkpoints and served_by, when sent, replace the list. A ' +
+        'checkpoint with a number is judged from the logs; one without is ticked by hand. log adds dated entries to ' +
+        'number goals (the running total that day). tick ticks or unticks a checkpoint or milestone. The older kinds ' +
+        '(frequency, total, restingHr, coach) are read only here: edit them in the app.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...SaveGoalsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.saveGoals(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const deleteGoals = define({
+    name: 'delete_goals',
+    title: 'Delete goals',
+    description:
+        'Delete goals by name or id, fitness or life. The whole goal goes, with its checkpoints, milestones and ' +
+        'entries; the logs it read are not touched. A name two goals share is refused: name one by id.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...DeleteGoalsInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.deleteGoals(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
 /** Every tool, in the order clients list them. */
 export const TOOLS: ToolDefinition[] = [
     getFinanceMonth,
@@ -583,4 +649,7 @@ export const TOOLS: ToolDefinition[] = [
     editCalendars,
     getBodyLog,
     saveBodyLog,
+    getGoals,
+    saveGoals,
+    deleteGoals,
 ] as unknown as ToolDefinition[]

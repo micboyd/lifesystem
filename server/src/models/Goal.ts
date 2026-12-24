@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose'
+import { servedBySchema, type IServedBy } from './FitnessGoal'
 
 export const GOAL_STATUSES = ['active', 'completed', 'abandoned'] as const
 export type GoalStatus = (typeof GOAL_STATUSES)[number]
@@ -12,6 +13,26 @@ export interface IMilestone {
     completed: boolean
     order: number
     notes?: string
+    /** YYYY-MM-DD the milestone is due. */
+    dueDate?: string
+    /** For a goal with a measure: the running total this milestone asks for. */
+    targetValue?: number
+}
+
+/** One dated reading of a number goal. `value` is the running total on that day. */
+export interface IMeasureEntry {
+    _id?: Types.ObjectId
+    date: string
+    value: number
+    note?: string
+}
+
+/** A number to reach, such as £ raised or app users. Progress comes from the latest entry. */
+export interface IGoalMeasure {
+    unit: string
+    start: number
+    target: number
+    entries: IMeasureEntry[]
 }
 
 export interface IGoal extends Document {
@@ -28,6 +49,8 @@ export interface IGoal extends Document {
     linkedHabits: Types.ObjectId[]
     /** Window start (YYYY-MM-DD) for the consistency calculation. Defaults to the goal's creation date. */
     startDate?: string
+    measure?: IGoalMeasure
+    servedBy?: IServedBy
     createdAt: Date
     updatedAt: Date
 }
@@ -38,8 +61,32 @@ const milestoneSchema = new Schema<IMilestone>(
         completed: { type: Boolean, default: false },
         order: { type: Number, default: 0 },
         notes: { type: String, trim: true },
+        dueDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+        targetValue: { type: Number },
     },
     { _id: true }
+)
+
+const measureSchema = new Schema<IGoalMeasure>(
+    {
+        unit: { type: String, required: true, trim: true, maxlength: 40 },
+        start: { type: Number, required: true, default: 0 },
+        target: { type: Number, required: true },
+        entries: {
+            type: [
+                new Schema<IMeasureEntry>(
+                    {
+                        date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+                        value: { type: Number, required: true },
+                        note: { type: String, trim: true, maxlength: 400 },
+                    },
+                    { _id: true }
+                ),
+            ],
+            default: [],
+        },
+    },
+    { _id: false }
 )
 
 const goalSchema = new Schema<IGoal>(
@@ -54,6 +101,8 @@ const goalSchema = new Schema<IGoal>(
         progressMode: { type: String, enum: PROGRESS_MODES, default: 'manual' },
         linkedHabits: { type: [{ type: Schema.Types.ObjectId, ref: 'HabitDef' }], default: [] },
         startDate: { type: String },
+        measure: { type: measureSchema, default: undefined },
+        servedBy: { type: servedBySchema, default: undefined },
     },
     { timestamps: true }
 )

@@ -12,6 +12,7 @@ import SystemCard from '../components/goals/SystemCard'
 import HabitRow from '../components/goals/HabitRow'
 import HabitModal from '../components/goals/HabitModal'
 import AddLine from '../components/goals/AddLine'
+import AllGoalsList from '../components/goals/AllGoalsList'
 import { useGoalsData } from '../components/goals/useGoalsData'
 import { MoreTrigger, SectionLabel } from '../components/goals/ui'
 import { createGoal } from '../services/goals'
@@ -20,7 +21,7 @@ import { buildSystems, lastDays, streakFor } from '../lib/habitSystem'
 import type { Goal, HabitDef } from '../types'
 
 const DOT_DAYS = 14
-const TABS = ['Active', 'Done'] as const
+const TABS = ['Active', 'By date', 'Done'] as const
 type Tab = (typeof TABS)[number]
 
 type Confirm = { kind: 'goal'; goal: Goal } | { kind: 'habit'; habit: HabitDef }
@@ -269,6 +270,13 @@ export default function Goals() {
                                     ))}
                                 </div>
                             )}
+                        </>
+                    ) : tab === 'By date' ? (
+                        <>
+                            <p className="mb-4 max-w-3xl text-[13px] text-neutral-600">
+                                Every goal here and on the Fitness page, soonest due first.
+                            </p>
+                            <AllGoalsList />
                         </>
                     ) : (
                         <DoneTab

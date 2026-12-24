@@ -4,6 +4,7 @@ import {
     type ApiClientFactory,
     type ApplyResult,
     type BodyLogView,
+    type GoalsView,
     type CalendarRead,
     type FinanceApplyResult,
     type FinanceMonth,
@@ -108,6 +109,14 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             editCalendars: (input, { dryRun }) => write('/calendars/apply', input, dryRun),
             getBodyLog: (q) => read<BodyLogView>(`/export/body-log?${new URLSearchParams({ start: q.start, end: q.end })}`),
             saveBodyLog: (input, { dryRun }) => write('/weight-logs/apply', input, dryRun),
+            getGoals: (q) => {
+                const params = new URLSearchParams()
+                if (q.status) params.set('status', q.status)
+                if (q.dueBefore) params.set('due_before', q.dueBefore)
+                return read<GoalsView>(`/export/goals${params.size ? `?${params}` : ''}`)
+            },
+            saveGoals: (input, { dryRun }) => write('/goals/apply', input, dryRun),
+            deleteGoals: (input, { dryRun }) => write('/goals/delete', input, dryRun),
         }
 
         async function read<T>(path: string): Promise<T> {

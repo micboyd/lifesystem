@@ -10,9 +10,8 @@ export default defineConfig({
         // The judging code (goals, trends, day types, the weekly review) is
         // compiled from the shared package's source, so the page and the MCP
         // run the same functions and the client needs no separate build step.
-        alias: {
-            '@adminlife/shared/judging': fileURLToPath(new URL('../server/shared/src/judging', import.meta.url)),
-        },
+        // Only zod-free files (judging/, the read views) are imported this way.
+        alias: [{ find: /^@adminlife\/shared\/(.*)$/, replacement: `${fileURLToPath(new URL('../server/shared/src', import.meta.url))}/$1` }],
     },
     server: {
         proxy: {

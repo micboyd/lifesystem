@@ -637,7 +637,7 @@ export interface MenuItem {
 // ─── Fitness goals ───────────────────────────────────────────────────────────
 
 /** What a fitness goal measures — see server/src/models/FitnessGoal.ts. */
-export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr', 'coach'] as const
+export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr', 'coach', 'body'] as const
 export type FitnessGoalKind = (typeof FITNESS_GOAL_KINDS)[number]
 export type FitnessGoalScope = 'any' | 'strength' | 'conditioning' | 'group'
 export type FitnessGoalMetric = 'sessions' | 'minutes' | 'runKm'
@@ -690,6 +690,58 @@ export interface FitnessGoal {
     achievedAt?: string | null
     achievedNote?: string
     notes?: string
+    /** Body goals: the bodyweight to reach, kg. */
+    targetWeightKg?: number
+    /** Body goals: the body fat to reach, %. */
+    targetBodyFatPct?: number
+    /** Body goals: only a scan's body fat can complete it. */
+    needsScan?: boolean
+    /** Run goals: only a run on this day can complete it. */
+    onDate?: string | null
+    checkpoints?: GoalCheckpoint[]
+    servedBy?: ServedBy
+    /** Set when the goal was dropped. */
+    abandonedAt?: string | null
     createdAt: string
     updatedAt: string
+}
+
+/**
+ * A dated step on the way to a goal. One with a number is judged from the
+ * logs, read the way the goal is; one without is ticked by hand.
+ */
+export interface GoalCheckpoint {
+    _id?: string
+    due: string
+    label: string
+    weightKg?: number
+    bodyFatPct?: number
+    distanceKm?: number
+    timeMin?: number
+    reps?: number
+    /** Ticked by hand: the day it was ticked. */
+    doneAt?: string | null
+}
+
+/** What serves a goal: training plan and nutrition Plan ids, and free-text areas. */
+export interface ServedBy {
+    trainingPlans?: string[]
+    nutritionPlans?: string[]
+    areas?: string[]
+}
+
+/** One dated reading of a number goal; `value` is the running total that day. */
+export interface MeasureEntry {
+    _id?: string
+    date: string
+    value: number
+    note?: string
+}
+
+/** A number to reach, such as £ raised. Progress comes from the latest entry. */
+export interface GoalMeasure {
+    unit: string
+    start: number
+    target: number
+    entries: MeasureEntry[]
 }

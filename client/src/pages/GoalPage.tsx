@@ -12,6 +12,10 @@ import HabitRow from '../components/goals/HabitRow'
 import HabitModal from '../components/goals/HabitModal'
 import MilestoneList from '../components/goals/MilestoneList'
 import AddLine from '../components/goals/AddLine'
+import EntryDrawer from '../components/goals/EntryDrawer'
+import Input from '../components/Input'
+import { measureProgress } from '@adminlife/shared/judging/goals'
+import { formatDateShort } from '../lib/calendar'
 import { SectionLabel, deadlineLabel, deadlineTone } from '../components/goals/ui'
 import { useGoalsData } from '../components/goals/useGoalsData'
 import { updateGoal } from '../services/goals'
@@ -338,12 +342,15 @@ export default function GoalPage() {
                 </div>
 
                 <aside className="flex flex-col gap-12">
-                    <ProgressPanel
-                        key={goal._id}
-                        goal={goal}
-                        habits={habits}
-                        onChange={replaceGoal}
-                    />
+                    <NumberPanel key={`num-${goal._id}`} goal={goal} onChange={replaceGoal} />
+                    {!goal.measure && (
+                        <ProgressPanel
+                            key={goal._id}
+                            goal={goal}
+                            habits={habits}
+                            onChange={replaceGoal}
+                        />
+                    )}
                     <GoalNotes key={`notes-${goal._id}`} goal={goal} onChange={replaceGoal} />
                 </aside>
             </div>
@@ -540,6 +547,152 @@ function GoalNotes({ goal, onChange }: { goal: Goal; onChange: (g: Goal) => void
                 placeholder="What getting there will change, how you'll know…"
                 rows={Math.max(4, text.split('\n').length + 1)}
                 className="w-full resize-y bg-[#f7f7f7] px-3 py-2.5 text-[14px] leading-relaxed outline-none focus:shadow-[inset_0_0_0_1px_#111111]"
+            />
+        </section>
+    )
+}
+
+/**
+ * A number to reach, such as £ raised or app users: entries are the running
+ * total on a day, and the goal is as far along as the latest one.
+ */
+function NumberPanel({ goal, onChange }: { goal: Goal; onChange: (g: Goal) => void }) {
+    const [adding, setAdding] = useState(false)
+    const [setting, setSetting] = useState(false)
+    const [unit, setUnit] = useState(goal.measure?.unit ?? '')
+    const [start, setStart] = useState(String(goal.measure?.start ?? 0))
+    const [target, setTarget] = useState(goal.measure ? String(goal.measure.target) : '')
+    const [error, setError] = useState<string | null>(null)
+    const m = goal.measure
+
+    async function saveMeasure(clear = false) {
+        if (clear) {
+            onChange(await updateGoal(goal._id, { measure: null }))
+            setSetting(false)
+            return
+        }
+        const s = Number(start)
+        const t = Number(target)
+        if (!unit.trim() || !Number.isFinite(s) || !target.trim() || !Number.isFinite(t)) {
+            setError('Give a unit, a starting figure and a target.')
+            return
+        }
+        onChange(
+            await updateGoal(goal._id, { measure: { unit: unit.trim(), start: s, target: t } })
+        )
+        setSetting(false)
+        setError(null)
+    }
+
+    if (setting) {
+        return (
+            <section>
+                <SectionLabel className="mb-3">A number to reach</SectionLabel>
+                <div className="flex flex-col gap-3">
+                    <Input
+                        label="Unit"
+                        placeholder="e.g. £ or users"
+                        value={unit}
+                        onChange={(e) => setUnit(e.target.value)}
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                        <Input
+                            label="Starting at"
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            value={start}
+                            onChange={(e) => setStart(e.target.value)}
+                        />
+                        <Input
+                            label="Target"
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            value={target}
+                            onChange={(e) => setTarget(e.target.value)}
+                        />
+                    </div>
+                    {error && (
+                        <p role="alert" className="text-[13px] text-red-700">
+                            {error}
+                        </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                        <BarButton solid onClick={() => void saveMeasure()}>
+                            Save
+                        </BarButton>
+                        <BarButton line onClick={() => setSetting(false)}>
+                            Cancel
+                        </BarButton>
+                        {m && (
+                            <BarButton line onClick={() => void saveMeasure(true)}>
+                                Stop tracking a number
+                            </BarButton>
+                        )}
+                    </div>
+                </div>
+            </section>
+        )
+    }
+
+    if (!m) {
+        return (
+            <section>
+                <SectionLabel className="mb-3">A number to reach</SectionLabel>
+                <p className="text-[13px] text-neutral-600">
+                    For a goal with a figure, such as £ raised. Its progress then comes from the
+                    entries you add.
+                </p>
+                <div className="mt-3">
+                    <BarButton line onClick={() => setSetting(true)}>
+                        Track a number
+                    </BarButton>
+                </div>
+            </section>
+        )
+    }
+
+    const p = measureProgress(m)
+    const fmt = (n: number) =>
+        m.unit === '£' ? `£${n.toLocaleString('en-GB')}` : `${n.toLocaleString('en-GB')} ${m.unit}`
+    return (
+        <section>
+            <SectionLabel className="mb-3">Progress</SectionLabel>
+            <p className="text-[48px] leading-none tracking-[-0.03em] tabular-nums">
+                {p.pct}
+                <span className="ml-1 text-[20px] text-neutral-500">%</span>
+            </p>
+            <p className="mt-1 text-[13px] text-neutral-600">
+                {p.latest === null
+                    ? `Nothing logged yet · target ${fmt(m.target)}`
+                    : `${fmt(p.latest)} of ${fmt(m.target)} · ${formatDateShort(p.latestOn!)}`}
+            </p>
+            <div
+                className="mt-4 h-1 w-full bg-[#ededed]"
+                role="progressbar"
+                aria-valuenow={p.pct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+            >
+                <div className="h-full bg-neutral-900" style={{ width: `${p.pct}%` }} />
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+                <BarButton solid onClick={() => setAdding(true)}>
+                    Add entry
+                </BarButton>
+                <BarButton line onClick={() => setSetting(true)}>
+                    Change the number
+                </BarButton>
+            </div>
+            <EntryDrawer
+                open={adding}
+                goalId={goal._id}
+                title={goal.title}
+                unit={m.unit}
+                entries={m.entries}
+                onClose={() => setAdding(false)}
+                onSaved={onChange}
             />
         </section>
     )

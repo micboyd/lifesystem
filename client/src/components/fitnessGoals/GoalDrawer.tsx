@@ -90,6 +90,11 @@ const KIND_OPTIONS: { value: FitnessGoalKind; label: string; hint: string }[] = 
         hint: 'A distance, and a time to beat if you want one. Read from your Garmin runs — the fastest stretch of a longer run counts.',
     },
     {
+        value: 'body',
+        label: 'Body weight or fat',
+        hint: 'A weight and/or a body-fat figure. Read from your weigh-ins; the latest reading counts.',
+    },
+    {
         value: 'frequency',
         label: 'Sessions a week',
         hint: 'Train so many times a week, so many weeks in a row (Monday to Sunday).',
@@ -137,7 +142,46 @@ interface Draft {
     startDate: string
     deadline: string | null
     notes: string
+    targetWeightKg: string
+    targetBodyFatPct: string
+    needsScan: boolean
+    onDate: string | null
+    checkpoints: CheckpointDraft[]
+    areas: string
 }
+
+interface CheckpointDraft {
+    due: string
+    label: string
+    /** The figure, in the goal's own unit: kg, reps, km or % fat. Blank for a tick-off step. */
+    value: string
+    doneAt?: string
+}
+
+/** Which checkpoint field a kind's figure goes in. */
+function checkpointField(
+    d: Pick<Draft, 'kind' | 'targetBodyFatPct'>
+): 'weightKg' | 'reps' | 'distanceKm' | 'bodyFatPct' | null {
+    switch (d.kind) {
+        case 'lift':
+            return 'weightKg'
+        case 'reps':
+            return 'reps'
+        case 'run':
+            return 'distanceKm'
+        case 'body':
+            return d.targetBodyFatPct.trim() ? 'bodyFatPct' : 'weightKg'
+        default:
+            return null
+    }
+}
+
+const CHECKPOINT_UNIT = {
+    weightKg: 'kg',
+    reps: 'reps',
+    distanceKm: 'km',
+    bodyFatPct: '% fat',
+} as const
 
 function draftOf(goal: FitnessGoal | null): Draft {
     const s = (n: number | undefined) => (n === undefined || n === null ? '' : String(n))
@@ -160,6 +204,17 @@ function draftOf(goal: FitnessGoal | null): Draft {
         startDate: goal?.startDate ?? addDays(todayKey(), -28),
         deadline: goal?.deadline ?? null,
         notes: goal?.notes ?? '',
+        targetWeightKg: s(goal?.targetWeightKg),
+        targetBodyFatPct: s(goal?.targetBodyFatPct),
+        needsScan: goal?.needsScan ?? false,
+        onDate: goal?.onDate ?? null,
+        checkpoints: (goal?.checkpoints ?? []).map((c) => ({
+            due: c.due,
+            label: c.label,
+            value: s(c.weightKg ?? c.bodyFatPct ?? c.distanceKm ?? c.reps),
+            doneAt: c.doneAt ?? undefined,
+        })),
+        areas: (goal?.servedBy?.areas ?? []).join(', '),
     }
 }
 
@@ -172,12 +227,32 @@ function toInput(d: Draft): FitnessGoalInput | string {
     const [scope, group] = d.scope.startsWith('group:')
         ? (['group', d.scope.slice(6)] as const)
         : ([d.scope as FitnessGoalScope, null] as const)
+    const field = checkpointField(d)
+    const checkpoints = []
+    for (const c of d.checkpoints) {
+        if (!c.due || !c.label.trim()) return 'Each checkpoint needs a date and a name.'
+        const v = c.value.trim() ? Number(c.value) : undefined
+        if (v !== undefined && !(Number.isFinite(v) && v > 0))
+            return `“${c.label}” needs a figure above 0, or none.`
+        checkpoints.push({
+            due: c.due,
+            label: c.label.trim(),
+            ...(v !== undefined && field ? { [field]: v } : {}),
+            ...(c.doneAt ? { doneAt: c.doneAt } : {}),
+        })
+    }
+    const areas = d.areas
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean)
     const out: FitnessGoalInput = {
         kind: d.kind,
         name: d.name.trim(),
         startDate: d.startDate,
         deadline: d.deadline,
         notes: d.notes.trim(),
+        checkpoints: checkpoints.sort((a, b) => a.due.localeCompare(b.due)),
+        servedBy: { areas },
     }
     switch (d.kind) {
         case 'lift':
@@ -197,7 +272,25 @@ function toInput(d: Draft): FitnessGoalInput | string {
             if (!pos(d.distanceKm)) return 'Give a distance.'
             const time = d.time.trim() ? parseTime(d.time) : null
             if (d.time.trim() && !time) return 'Write the time as minutes, mm:ss or h:mm:ss.'
-            return { ...out, distanceKm: pos(d.distanceKm), timeMin: time ?? undefined }
+            return {
+                ...out,
+                distanceKm: pos(d.distanceKm),
+                timeMin: time ?? undefined,
+                onDate: d.onDate,
+            }
+        }
+        case 'body': {
+            const kg = pos(d.targetWeightKg)
+            const fat = pos(d.targetBodyFatPct)
+            if (!kg && !fat) return 'Give a weight, a body-fat figure or both.'
+            if (fat !== undefined && fat >= 70) return 'Body fat is a percentage under 70.'
+            // null clears a figure the goal had.
+            return {
+                ...out,
+                targetWeightKg: kg ?? (null as never),
+                targetBodyFatPct: fat ?? (null as never),
+                needsScan: fat ? d.needsScan : false,
+            }
         }
         case 'frequency':
             if (!pos(d.perWeek) || !pos(d.weeks)) return 'Give sessions a week and weeks in a row.'
@@ -416,6 +509,45 @@ function GoalDetail({
                 </div>
             )}
 
+            {(goal.checkpoints?.length ?? 0) > 0 && (
+                <div className="flex flex-col gap-2">
+                    <p className={FIELD_LABEL}>Checkpoints</p>
+                    <ul className="flex flex-col divide-y divide-[#ededed] bg-[#f4f4f4] px-3.5">
+                        {[...goal.checkpoints!]
+                            .sort((x, y) => x.due.localeCompare(y.due))
+                            .map((c) => (
+                                <li
+                                    key={`${c.due}-${c.label}`}
+                                    className="flex items-center justify-between gap-3 py-2.5 text-[14px]"
+                                >
+                                    <span className="min-w-0">
+                                        <span className="font-medium">{c.label}</span>
+                                        <span className="ml-2 text-neutral-600">
+                                            by {formatDateShort(c.due)}
+                                        </span>
+                                    </span>
+                                    {c.doneAt ? (
+                                        <Tag tone="done">Done</Tag>
+                                    ) : c.due < todayKey() &&
+                                      [
+                                          c.weightKg,
+                                          c.bodyFatPct,
+                                          c.distanceKm,
+                                          c.reps,
+                                          c.timeMin,
+                                      ].every((v) => v == null) ? (
+                                        <Tag tone="warn">Due date passed</Tag>
+                                    ) : null}
+                                </li>
+                            ))}
+                    </ul>
+                    <p className={FIELD_HINT}>
+                        A checkpoint with a figure is ticked from your logs; see it in Goals › By
+                        date.
+                    </p>
+                </div>
+            )}
+
             <dl className="flex flex-col divide-y divide-[#ededed] border-y border-[#ededed] text-[14px]">
                 {goal.name?.trim() && <DetailRow label="Target">{p.target}</DetailRow>}
                 {goal.kind === 'coach' ? (
@@ -461,6 +593,19 @@ function GoalDetail({
                     <DetailRow label="When">{windowText(goal.startDate, goal.deadline)}</DetailRow>
                 )}
                 <DetailRow label="Checked against">{p.source}</DetailRow>
+                {goal.kind === 'run' && goal.onDate && (
+                    <DetailRow label="Race day">
+                        {formatDateShort(goal.onDate)} — only a run that day completes it
+                    </DetailRow>
+                )}
+                {goal.kind === 'body' && goal.targetBodyFatPct != null && (
+                    <DetailRow label="Body fat from">
+                        {goal.needsScan ? 'A scan only' : 'Any reading'}
+                    </DetailRow>
+                )}
+                {(goal.servedBy?.areas?.length ?? 0) > 0 && (
+                    <DetailRow label="Serves">{goal.servedBy!.areas!.join(', ')}</DetailRow>
+                )}
                 {goal.kind === 'coach' && goal.fromTier && (
                     <DetailRow label="Started at">{goal.fromTier}</DetailRow>
                 )}
@@ -604,7 +749,13 @@ function GoalForm({
                         notes: goal.notes ?? '',
                         deadline: goal.deadline ?? null,
                     })
-            const body = goal && changed ? { ...input, achievedAt: null, achievedNote: '' } : input
+            // Plans linked by Claude ride along unchanged; the form edits only the areas.
+            const linked = {
+                ...input,
+                servedBy: { ...goal?.servedBy, areas: input.servedBy?.areas ?? [] },
+            }
+            const body =
+                goal && changed ? { ...linked, achievedAt: null, achievedNote: '' } : linked
             onSaved(goal ? await updateFitnessGoal(goal._id, body) : await createFitnessGoal(body))
         } catch (err) {
             const msg = (err as { response?: { data?: { message?: string } } }).response?.data
@@ -689,6 +840,64 @@ function GoalForm({
                         hint="Optional — mm:ss"
                     />
                 </div>
+            )}
+
+            {d.kind === 'run' && (
+                <div className="flex flex-col gap-1.5">
+                    <span className={FIELD_LABEL}>Race day</span>
+                    <DatePicker
+                        value={d.onDate}
+                        clearable
+                        placeholder="Any day"
+                        onChange={(v) => set('onDate', typeof v === 'string' ? v : null)}
+                    />
+                    <p className={FIELD_HINT}>
+                        Set it and only a run on that day completes the goal. Earlier runs still
+                        count for checkpoints.
+                    </p>
+                </div>
+            )}
+
+            {d.kind === 'body' && (
+                <>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Input
+                            label="Weight (kg)"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="0.1"
+                            value={d.targetWeightKg}
+                            onChange={(e) => set('targetWeightKg', e.target.value)}
+                            hint="At or under"
+                        />
+                        <Input
+                            label="Body fat (%)"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="0.1"
+                            value={d.targetBodyFatPct}
+                            onChange={(e) => set('targetBodyFatPct', e.target.value)}
+                            hint="At or under"
+                        />
+                    </div>
+                    {d.targetBodyFatPct.trim() && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className={FIELD_LABEL}>Body fat counts from</span>
+                            <Segmented
+                                label="Body fat counts from"
+                                options={[
+                                    { value: 'any', label: 'Any reading' },
+                                    { value: 'scan', label: 'A scan only' },
+                                ]}
+                                value={d.needsScan ? 'scan' : 'any'}
+                                onChange={(v) => set('needsScan', v === 'scan')}
+                                className="self-start"
+                            />
+                        </div>
+                    )}
+                </>
             )}
 
             {d.kind === 'frequency' && (
@@ -838,6 +1047,23 @@ function GoalForm({
                 )}
             </div>
 
+            <CheckpointsField
+                rows={d.checkpoints}
+                unit={(() => {
+                    const f = checkpointField(d)
+                    return f ? CHECKPOINT_UNIT[f] : null
+                })()}
+                onChange={(rows) => set('checkpoints', rows)}
+            />
+
+            <Input
+                label="Serves these areas"
+                placeholder="e.g. Running, Rugby"
+                value={d.areas}
+                onChange={(e) => set('areas', e.target.value)}
+                hint="Optional, separated by commas. Claude links training and nutrition plans."
+            />
+
             <Input
                 label="Name"
                 placeholder={autoName || 'Written from the target'}
@@ -871,5 +1097,80 @@ function GoalForm({
                 <Tag tone="warn">Changing the target clears its hit so it&apos;s judged afresh</Tag>
             )}
         </form>
+    )
+}
+
+/** Dated steps on the way: a figure the logs check, or a step ticked by hand. */
+function CheckpointsField({
+    rows,
+    unit,
+    onChange,
+}: {
+    rows: CheckpointDraft[]
+    unit: string | null
+    onChange: (rows: CheckpointDraft[]) => void
+}) {
+    const put = (i: number, patch: Partial<CheckpointDraft>) =>
+        onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+    return (
+        <div className="flex flex-col gap-2">
+            <span className={FIELD_LABEL}>Checkpoints</span>
+            {rows.map((r, i) => (
+                <div key={i} className="flex flex-col gap-2 bg-[#f4f4f4] p-3">
+                    <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                            <Input
+                                aria-label="Checkpoint name"
+                                placeholder="e.g. Run 10 km"
+                                value={r.label}
+                                onChange={(e) => put(i, { label: e.target.value })}
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            aria-label={`Remove checkpoint ${r.label || i + 1}`}
+                            onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                            className="grid h-11 w-11 shrink-0 place-items-center text-neutral-500 hover:text-neutral-900"
+                        >
+                            <i className="fa-solid fa-xmark text-[13px]" aria-hidden="true" />
+                        </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <DatePicker
+                            value={r.due || null}
+                            placeholder="Due"
+                            onChange={(v) => typeof v === 'string' && put(i, { due: v })}
+                        />
+                        {unit && (
+                            <Input
+                                aria-label={`Figure (${unit})`}
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                step="any"
+                                placeholder={`${unit}, or blank`}
+                                value={r.value}
+                                onChange={(e) => put(i, { value: e.target.value })}
+                            />
+                        )}
+                    </div>
+                </div>
+            ))}
+            <div>
+                <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => onChange([...rows, { due: '', label: '', value: '' }])}
+                >
+                    Add checkpoint
+                </Button>
+            </div>
+            <p className={FIELD_HINT}>
+                {unit
+                    ? `With a figure, your logs tick it off by its date. Leave it blank for a step you tick yourself.`
+                    : 'Steps you tick yourself.'}{' '}
+                A missed one puts the goal at risk.
+            </p>
+        </div>
     )
 }

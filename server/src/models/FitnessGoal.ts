@@ -11,8 +11,10 @@ import { Schema, model, Document, Types } from 'mongoose'
  *  - restingHr  a 7-day average resting heart rate at or under a figure (watch)
  *  - coach      a Coach area (sleep, VO2 max…) reaching a level, with dated
  *               checkpoints on the way (judged against the Coach report)
+ *  - body       a bodyweight, a body-fat figure, or both (weigh-ins); with
+ *               `needsScan`, only a scan's body fat counts
  */
-export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr', 'coach'] as const
+export const FITNESS_GOAL_KINDS = ['lift', 'reps', 'run', 'frequency', 'total', 'restingHr', 'coach', 'body'] as const
 export type FitnessGoalKind = (typeof FITNESS_GOAL_KINDS)[number]
 
 /** Which sessions count, for frequency and total goals. */
@@ -32,6 +34,54 @@ export interface CoachGoalStage {
     due: string
     steps: string[]
 }
+
+/**
+ * A dated step on the way. One with a number is judged from the logs, read
+ * the same way as the goal (a lift's weight, a run's distance, a bodyweight);
+ * one without is ticked by hand, such as "Enter the race".
+ */
+export interface IGoalCheckpoint {
+    _id?: Types.ObjectId
+    due: string
+    label: string
+    weightKg?: number
+    bodyFatPct?: number
+    distanceKm?: number
+    timeMin?: number
+    reps?: number
+    /** Ticked by hand: the day it was ticked. */
+    doneAt?: string | null
+}
+
+/** What serves a goal: training plans, nutrition Plans, and free-text areas ("Rugby"). */
+export interface IServedBy {
+    trainingPlans?: Types.ObjectId[]
+    nutritionPlans?: Types.ObjectId[]
+    areas?: string[]
+}
+
+export const checkpointSchema = new Schema<IGoalCheckpoint>(
+    {
+        due: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+        label: { type: String, required: true, trim: true, maxlength: 200 },
+        weightKg: { type: Number, min: 0 },
+        bodyFatPct: { type: Number, min: 0, max: 100 },
+        distanceKm: { type: Number, min: 0 },
+        timeMin: { type: Number, min: 0 },
+        reps: { type: Number, min: 1 },
+        doneAt: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
+    },
+    { _id: true }
+)
+
+export const servedBySchema = new Schema<IServedBy>(
+    {
+        trainingPlans: { type: [{ type: Schema.Types.ObjectId, ref: 'TrainingPlan' }], default: undefined },
+        nutritionPlans: { type: [{ type: Schema.Types.ObjectId, ref: 'NutritionPhase' }], default: undefined },
+        areas: { type: [{ type: String, trim: true, maxlength: 80 }], default: undefined },
+    },
+    { _id: false }
+)
 
 export interface IFitnessGoal extends Document {
     user: Types.ObjectId
@@ -74,6 +124,18 @@ export interface IFitnessGoal extends Document {
     /** What met it, in words: "100 kg × 5", "5 km in 24:52". */
     achievedNote?: string
     notes?: string
+    /** Body goals: the bodyweight to reach, kg. */
+    targetWeightKg?: number
+    /** Body goals: the body fat to reach, %. */
+    targetBodyFatPct?: number
+    /** Body goals: only a scan's body fat can complete it. */
+    needsScan?: boolean
+    /** Run goals: only a run on this day can complete it (a race). Earlier runs still count toward checkpoints. */
+    onDate?: string | null
+    checkpoints?: IGoalCheckpoint[]
+    servedBy?: IServedBy
+    /** YYYY-MM-DD — set when the goal is dropped. */
+    abandonedAt?: string | null
     createdAt: Date
     updatedAt: Date
 }
@@ -119,6 +181,13 @@ const fitnessGoalSchema = new Schema<IFitnessGoal>(
         achievedAt: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
         achievedNote: { type: String, trim: true, maxlength: 200 },
         notes: { type: String, trim: true, maxlength: 2000 },
+        targetWeightKg: { type: Number, min: 0 },
+        targetBodyFatPct: { type: Number, min: 0, max: 100 },
+        needsScan: { type: Boolean },
+        onDate: { type: String, default: undefined, match: /^\d{4}-\d{2}-\d{2}$/ },
+        checkpoints: { type: [checkpointSchema], default: undefined },
+        servedBy: { type: servedBySchema, default: undefined },
+        abandonedAt: { type: String, default: undefined, match: /^\d{4}-\d{2}-\d{2}$/ },
     },
     { timestamps: true }
 )

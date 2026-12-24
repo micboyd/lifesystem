@@ -5,6 +5,7 @@ import { readFinanceMonth } from '../imports/finance'
 import { readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { readCalendar } from '../imports/calendar'
 import { readBodyLog } from '../imports/body'
+import { readGoals } from '../imports/goals'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
@@ -132,3 +133,10 @@ export function windowRead<T>(max: number, read: (userId: string, q: { start: st
 
 /** GET /api/export/body-log?start=&end= */
 export const exportBodyLog = windowRead(MAX_BODY_LOG_DAYS, (userId, q) => readBodyLog(userId, q))
+
+/** GET /api/export/goals?status=&due_before= — every goal, both models, judged; the Goals page reads it too. */
+export async function exportGoals(req: AuthRequest, res: Response) {
+    const status = typeof req.query.status === 'string' && ['active', 'completed', 'abandoned'].includes(req.query.status) ? req.query.status : undefined
+    const dueBefore = typeof req.query.due_before === 'string' && isRealDate(req.query.due_before) ? req.query.due_before : undefined
+    res.json({ message: 'OK', data: await readGoals(req.userId!, { status, dueBefore }) })
+}

@@ -1,6 +1,9 @@
 import { useState, type KeyboardEvent } from 'react'
 import DropdownMenu, { type MenuEntry } from '../DropdownMenu'
 import { BarButton, DoneTick } from '../Blok'
+import DatePicker from '../DatePicker'
+import Input from '../Input'
+import { formatDateShort, todayKey } from '../../lib/calendar'
 import { useToast } from '../../context/ToastContext'
 import {
     addMilestone,
@@ -33,6 +36,8 @@ export default function MilestoneList({ goal, onChange }: Props) {
     const [newText, setNewText] = useState('')
     const [editingId, setEditingId] = useState<string | null>(null)
     const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set())
+    const [datingId, setDatingId] = useState<string | null>(null)
+    const unit = goal.measure?.unit
     const milestones = [...goal.milestones].sort((a, b) => a.order - b.order)
 
     async function run(fn: () => Promise<Goal>) {
@@ -93,6 +98,15 @@ export default function MilestoneList({ goal, onChange }: Props) {
                 label: notesOpen.has(ms._id) ? 'Hide notes' : ms.notes ? 'Show notes' : 'Add notes',
                 icon: 'fa-regular fa-note-sticky',
                 onClick: () => toggleNotes(ms._id),
+            },
+            {
+                label: ms.dueDate
+                    ? 'Change due date'
+                    : unit
+                      ? 'Set a date and target'
+                      : 'Set a due date',
+                icon: 'fa-regular fa-calendar',
+                onClick: () => setDatingId(ms._id),
             },
             ...(i > 0
                 ? [{ label: 'Move up', icon: 'fa-solid fa-arrow-up', onClick: () => shift(ms, -1) }]
@@ -155,6 +169,13 @@ export default function MilestoneList({ goal, onChange }: Props) {
                         onCancelEdit={() => setEditingId(null)}
                         onRename={(t) => rename(ms, t)}
                         onToggleNotes={() => toggleNotes(ms._id)}
+                        unit={unit}
+                        dating={datingId === ms._id}
+                        onDating={() => setDatingId(ms._id)}
+                        onDue={(fields) => {
+                            setDatingId(null)
+                            if (fields) void run(() => updateMilestone(goal._id, ms._id, fields))
+                        }}
                         onNotes={(notes) => {
                             if ((ms.notes ?? '') === notes.trim()) return
                             void run(() => updateMilestone(goal._id, ms._id, { notes }))
@@ -224,7 +245,16 @@ function MilestoneRow({
     onRename,
     onToggleNotes,
     onNotes,
+    unit,
+    dating,
+    onDating,
+    onDue,
 }: {
+    unit?: string
+    dating: boolean
+    onDating: () => void
+    /** The new date and target; null when cancelled. */
+    onDue: (fields: { dueDate: string | null; targetValue?: number | null } | null) => void
     ms: Milestone
     editing: boolean
     showNotes: boolean
@@ -239,6 +269,9 @@ function MilestoneRow({
 }) {
     const [draft, setDraft] = useState(ms.title)
     const [notes, setNotes] = useState(ms.notes ?? '')
+    const [due, setDue] = useState<string | null>(ms.dueDate ?? null)
+    const [target, setTarget] = useState(ms.targetValue == null ? '' : String(ms.targetValue))
+    const overdue = !ms.completed && !!ms.dueDate && ms.dueDate < todayKey()
 
     return (
         <li>
@@ -294,6 +327,66 @@ function MilestoneRow({
                         >
                             {ms.title}
                         </button>
+                    )}
+                    {(ms.dueDate || ms.targetValue != null) && !dating && (
+                        <button
+                            type="button"
+                            onClick={onDating}
+                            className={`mt-0.5 block text-left text-[12px] ${overdue ? 'font-medium text-[#8a3b1e]' : 'text-neutral-600'} hover:text-neutral-900`}
+                        >
+                            {ms.dueDate &&
+                                `${overdue ? 'Was due' : 'Due'} ${formatDateShort(ms.dueDate)}`}
+                            {ms.dueDate && ms.targetValue != null && ' · '}
+                            {ms.targetValue != null &&
+                                `${ms.targetValue.toLocaleString('en-GB')} ${unit ?? ''}`.trim()}
+                        </button>
+                    )}
+                    {dating && (
+                        <div className="mt-2 flex flex-col gap-2 bg-[#f7f7f7] p-3">
+                            <div className={`grid gap-2 ${unit ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                                <DatePicker
+                                    value={due}
+                                    clearable
+                                    placeholder="No date"
+                                    onChange={(v) => setDue(typeof v === 'string' ? v : null)}
+                                />
+                                {unit && (
+                                    <Input
+                                        aria-label={`Total by then (${unit})`}
+                                        type="number"
+                                        inputMode="decimal"
+                                        step="any"
+                                        placeholder={`Total by then, ${unit}`}
+                                        value={target}
+                                        onChange={(e) => setTarget(e.target.value)}
+                                    />
+                                )}
+                            </div>
+                            <div className="flex gap-2">
+                                <BarButton
+                                    solid
+                                    onClick={() =>
+                                        onDue({
+                                            dueDate: due,
+                                            ...(unit
+                                                ? {
+                                                      targetValue:
+                                                          target.trim() &&
+                                                          Number.isFinite(Number(target))
+                                                              ? Number(target)
+                                                              : null,
+                                                  }
+                                                : {}),
+                                        })
+                                    }
+                                >
+                                    Save
+                                </BarButton>
+                                <BarButton line onClick={() => onDue(null)}>
+                                    Cancel
+                                </BarButton>
+                            </div>
+                        </div>
                     )}
                     {ms.notes && !showNotes && !editing && (
                         <button

@@ -16,7 +16,7 @@
         "noUnusedParameters": true,
         "noFallthroughCasesInSwitch": true,
         "paths": {
-            "@adminlife/shared/judging/*": ["../server/shared/src/judging/*"]
+            "@adminlife/shared/*": ["../server/shared/src/*"]
         }
     },
     "include": ["src"]

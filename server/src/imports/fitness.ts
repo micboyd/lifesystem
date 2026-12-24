@@ -1,10 +1,9 @@
-import { Types, type ClientSession } from 'mongoose'
+import { Types } from 'mongoose'
 import {
     DeleteFitnessItemsInput,
     EditFitnessPlannerInput,
     SaveFitnessLibraryInput,
     type ApplyError,
-    type ApplyResult,
     type Change,
     type FitnessLibraryView,
     type FitnessLogView,
@@ -23,10 +22,9 @@ import FitnessPlanNote from '../models/FitnessPlanNote'
 import TrainingPlan from '../models/TrainingPlan'
 import { libraryShapes, previewLibraryImport, readLibraryWithIds, runLibraryImport, type LibraryKind } from '../controllers/fitnessLibraryController'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
-import type { SoftDeleteBy } from '../lib/softDelete'
 import { inAmbientTransaction } from '../lib/transaction'
 import { runWrite } from './apply'
-import { ukToday, withRemovedDocs } from './nutrition'
+import { ukToday } from './nutrition'
 import { applyResult, plain, resolveRef, zodErrors } from './refs'
 
 /**
