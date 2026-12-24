@@ -229,6 +229,21 @@ describe('timing', () => {
         expect(boxed.start + boxed.hands - drained.start).toBeLessThanOrEqual(60)
     })
 
+    it('says when a tray made up early goes in the oven', () => {
+        const days = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']
+        const p = plan([
+            ...days.map((d) => entry(BBQ, d)),
+            ...days.slice(0, 3).map((d) => entry(FAJITA, d)),
+            ...days.slice(2).map((d) => entry(TIKKA, d)),
+            ...days.slice(0, 2).map((d) => entry(GREEK, d)),
+        ])
+        const toss = p.steps.find((s) => s.meals[0] === 'Greek lemon & feta chicken' && /^Toss/.test(s.text))!
+        const roast = p.steps.find((s) => s.meals[0] === 'Greek lemon & feta chicken' && s.passive?.heat === 'oven')!
+        const n = p.steps.indexOf(roast) + 1
+        expect(toss.text).toMatch(new RegExp(`Don’t put it in the oven yet: set it to one side until step ${n}\\.$`))
+        expect(roast.text).toMatch(new RegExp(`^Put the tray from step ${p.steps.indexOf(toss) + 1} in the oven\\. Roast`))
+    })
+
     it('never has more in the oven than fits', () => {
         // Six and six are a large tray each: with one shelf they take turns.
         const p = plan([...times(6, (i) => entry(TIKKA, `2026-12-${27 + (i % 5)}`)), ...times(6, (i) => entry(FAJITA, `2026-12-${27 + (i % 5)}`))], 1)

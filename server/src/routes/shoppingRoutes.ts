@@ -10,6 +10,7 @@ import {
     clearShopping,
     setPrep,
 } from '../controllers/shoppingController'
+import { listIngredientUnits, saveIngredientUnit, deleteIngredientUnit } from '../controllers/ingredientUnitController'
 
 const router = Router()
 router.use(requireAuth)
@@ -22,5 +23,10 @@ router.delete('/groups/:id', deleteShoppingGroup)
 router.post('/tick', tickShopping)
 router.post('/clear', clearShopping)
 router.put('/prep', setPrep)
+
+// Pack sizes: how each ingredient is sold, for "≈ 3 heads" on the list.
+router.get('/units', listIngredientUnits)
+router.put('/units', saveIngredientUnit)
+router.delete('/units/:id', deleteIngredientUnit)
 
 export default router

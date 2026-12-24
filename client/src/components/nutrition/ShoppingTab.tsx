@@ -4,6 +4,8 @@ import ConfirmModal from '../ConfirmModal'
 import { ArrowButton, Bar, BarButton, DoneTick, Eyebrow, PageHero } from '../Blok'
 import { CategoryIcon } from './mealUi'
 import { CountStepper, ICON_BTN, MealPicker } from './ShopParts'
+import PackSizes from './PackSizes'
+import { deletePackSize, listPackSizes, savePackSize } from '../../services/packSizes'
 import { plannedMeals, plural } from './ShoppingList'
 import {
     addShoppingItem,
@@ -15,7 +17,7 @@ import {
     markShoppingLine,
     type LineState,
 } from '../../services/shopping'
-import { lineAmount, mergeLines, tickedKeys, trayOf } from '../../lib/shopping'
+import { lineAmount, mergeLines, packAmount, tickedKeys, trayOf, type PackSize } from '../../lib/shopping'
 import { addDays, formatWeekLong, formatWeekRange, todayKey } from '../../lib/calendar'
 import { mondayOf } from './NutritionPlanner'
 import { useToast } from '../../context/ToastContext'
@@ -55,6 +57,33 @@ export default function ShoppingTab({
     const [text, setText] = useState('')
     const [clearing, setClearing] = useState(false)
     const [quick, setQuick] = useState<'confirm' | 'busy' | null>(null)
+    const [sizes, setSizes] = useState<PackSize[]>([])
+    const [sizing, setSizing] = useState(false)
+
+    useEffect(() => {
+        listPackSizes()
+            .then(setSizes)
+            .catch(() => {})
+    }, [])
+
+    async function saveSize(name: string, unit: string, grams: number) {
+        try {
+            const saved = await savePackSize(name, unit, grams)
+            setSizes((all) => [...all.filter((s) => s.key !== saved.key), saved].sort((a, b) => a.key.localeCompare(b.key)))
+        } catch {
+            toast.show('Could not save that size.', 'danger')
+            throw new Error('not saved')
+        }
+    }
+
+    async function removeSize(size: PackSize) {
+        try {
+            if (size._id) await deletePackSize(size._id)
+            setSizes((all) => all.filter((s) => s.key !== size.key))
+        } catch {
+            toast.show('Could not remove that size.', 'danger')
+        }
+    }
 
     const thisMonday = mondayOf(todayKey())
     const thisWeek = week === thisMonday
@@ -120,7 +149,7 @@ export default function ShoppingTab({
         const state: LineState = ticked.has(l.key) ? 'basket' : have.has(l.key) ? 'have' : 'none'
         const item = l.item
         const mark = (next: LineState) => run(() => markShoppingLine(week, l.name, next))
-        const amount = lineAmount(l)
+        const amount = [lineAmount(l), packAmount(l, sizes)].filter(Boolean).join(' · ')
         const detail = [amount, l.from.join(', ')].filter(Boolean).join(' · ')
         const muted = state !== 'none'
         return (
@@ -267,15 +296,24 @@ export default function ShoppingTab({
                 <section>
                     <div className="flex items-center justify-between gap-4 pb-3">
                         <Eyebrow>To buy</Eyebrow>
-                        {inBasket.length + alreadyHave.length > 0 && (
+                        <div className="flex items-center gap-4">
                             <button
                                 type="button"
-                                onClick={() => run(() => clearShopping(week, true))}
+                                onClick={() => setSizing(true)}
                                 className="text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
                             >
-                                Clear done
+                                Pack sizes
                             </button>
-                        )}
+                            {inBasket.length + alreadyHave.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => run(() => clearShopping(week, true))}
+                                    className="text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
+                                >
+                                    Clear done
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     {lines.length > 0 && (
@@ -351,6 +389,8 @@ export default function ShoppingTab({
                     run(() => addToShopping(week, 'meal', meal._id, 1))
                 }}
             />
+
+            <PackSizes open={sizing} onClose={() => setSizing(false)} lines={lines} sizes={sizes} onSave={saveSize} onRemove={removeSize} />
 
             <ConfirmModal
                 open={quick === 'confirm'}

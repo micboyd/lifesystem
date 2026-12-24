@@ -110,3 +110,59 @@ export function lineAmount(l: ShoppingLine): string {
 
 /** The ticked names as line keys — older ticks were saved before names were made singular. */
 export const tickedKeys = (ticked: string[]) => new Set(ticked.map(lineKey))
+
+/** How one ingredient is sold — what the "≈ 3 heads" on a line is worked out from. */
+export interface PackSize {
+    _id?: string
+    key: string
+    name: string
+    unit: string
+    grams: number
+}
+
+/** "Broccoli, small florets" → "Broccoli": the prep notes after a comma aren't what's bought. Mirrors the server. */
+export const baseName = (name: string) => name.split(',')[0].trim().replace(/\s+/g, ' ')
+
+/** The key a pack size is saved under for a line of this name. */
+export const packKey = (name: string) => lineKey(baseName(name))
+
+/**
+ * The pack size for a line: its own ("broccoli" for "Broccoli, small florets"),
+ * else the longest one its name ends with, word for word ("tenderstem broccoli"
+ * takes broccoli's). None if nothing fits.
+ */
+export function packFor(name: string, sizes: PackSize[]): PackSize | undefined {
+    const key = packKey(name)
+    if (!key) return undefined
+    let best: PackSize | undefined
+    for (const s of sizes) {
+        if (s.key === key) return s
+        if (key.endsWith(` ${s.key}`) && (!best || s.key.length > best.key.length)) best = s
+    }
+    return best
+}
+
+/** head → heads, bunch → bunches, box → boxes. */
+export function unitPlural(unit: string, n: number): string {
+    if (n === 1) return unit
+    if (/(s|x|z|ch|sh)$/.test(unit)) return `${unit}es`
+    return `${unit}s`
+}
+
+/**
+ * How many to pick up for `grams`, whole ones: rounded up, but a sliver over
+ * (under a tenth of one) doesn't buy another. Never less than one.
+ */
+export function packCount(grams: number, size: number): number {
+    if (grams <= 0 || size <= 0) return 0
+    return Math.max(1, Math.ceil(grams / size - 0.1))
+}
+
+/** "≈ 3 heads" for a weighed line with a pack size — nothing otherwise. */
+export function packAmount(l: Pick<ShoppingLine, 'name' | 'grams'>, sizes: PackSize[]): string {
+    if (l.grams <= 0) return ''
+    const s = packFor(l.name, sizes)
+    if (!s) return ''
+    const n = packCount(l.grams, s.grams)
+    return `≈ ${n} ${unitPlural(s.unit, n)}`
+}

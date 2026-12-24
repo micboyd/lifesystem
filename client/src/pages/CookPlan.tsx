@@ -6,7 +6,8 @@ import Spinner from '../components/Spinner'
 import CookSession from '../components/nutrition/CookSession'
 import { clearSession, loadSession, saveSession, type SavedSession } from '../components/nutrition/savedCook'
 import { mealColours } from '../components/nutrition/cookColours'
-import { StepAmounts, StepText, stepTitle, Swatch } from '../components/nutrition/cookParts'
+import RunningOrder from '../components/nutrition/RunningOrder'
+import { StepAmounts } from '../components/nutrition/cookParts'
 import { addDays, formatWeekRange, getWeekStart, todayKey } from '../lib/calendar'
 import {
     buildCookPlan,
@@ -25,9 +26,6 @@ import type { Meal, MealPlanEntry } from '../types'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const SHELVES_KEY = 'nutrition.cookShelves'
-
-/** "0:00", "1:25": how far into the session a step starts. */
-const offset = (mins: number) => `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`
 
 /**
  * "Cook the plan": a week of the planner as one cooking session. What's being
@@ -219,32 +217,9 @@ export default function CookPlan() {
                     {plan && (
                         <section className="mt-12">
                             <SectionTitle>Running order</SectionTitle>
-                            <SessionBar plan={plan} colour={colour} />
-                            <ol className="mt-5">
-                                {plan.steps.map((s) => (
-                                    <li key={s.id}>
-                                        {s.free >= 5 && (
-                                            <p className="border-t border-hairline py-3 pl-14 text-[13px] text-neutral-500 sm:pl-20">
-                                                {s.free} min free. Wash up, or sit down.
-                                            </p>
-                                        )}
-                                        <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] border-t border-hairline py-3.5 sm:grid-cols-[5rem_minmax(0,1fr)_auto]">
-                                            <span className="pt-px text-[14px] tabular-nums text-neutral-500">{offset(s.start)}</span>
-                                            <div className="min-w-0">
-                                                <p className="flex items-baseline gap-2 text-[12px] text-neutral-600">
-                                                    <Swatch colour={colour(s.meals)} />
-                                                    {stepTitle(s)}
-                                                </p>
-                                                <p className="mt-0.5 text-[15px] leading-snug text-neutral-900">
-                                                    <StepText text={s.text} />
-                                                </p>
-                                            </div>
-                                            <span className="pl-3 pt-px text-[13px] tabular-nums text-neutral-600">{s.hands} min</span>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ol>
-                            <p className="border-t border-hairline pt-4 text-[13px] text-neutral-500">
+                            <p className="mt-2 text-[14px] text-neutral-600">Do each step in number order. Coloured edges show which meal a step is for.</p>
+                            <RunningOrder plan={plan} colour={colour} />
+                            <p className="pt-4 text-[13px] text-neutral-500">
                                 Oven times come from your recipes. Chopping, rice and boxing times are estimates.
                             </p>
                         </section>
@@ -254,25 +229,6 @@ export default function CookPlan() {
             )}
 
             {cooking && session && <CookSession session={session} onChange={change} onClose={() => setCooking(false)} onFinish={finish} />}
-        </div>
-    )
-}
-
-/** The whole session as one strip: each job in its meal's colour, gaps where you're free. */
-function SessionBar({ plan, colour }: { plan: Plan; colour: (meals: string[]) => string }) {
-    return (
-        <div className="mt-5" aria-hidden="true">
-            <div className="flex h-8 gap-px">
-                {plan.steps.flatMap((s) => [
-                    ...(s.free > 0 ? [<span key={`${s.id}-free`} className="min-w-0 bg-neutral-100" style={{ flex: `${s.free} 0 0` }} />] : []),
-                    <span key={s.id} className="min-w-0" style={{ flex: `${s.hands} 0 0`, background: colour(s.meals) }} />,
-                ])}
-            </div>
-            <p className="mt-2 flex justify-between text-[12px] tabular-nums text-neutral-600">
-                <span>{offset(0)}</span>
-                <span>Pale grey is free time</span>
-                <span>{offset(plan.total)}</span>
-            </p>
         </div>
     )
 }

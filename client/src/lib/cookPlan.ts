@@ -680,11 +680,26 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             if (late) notes.push('Not everything fits in the oven at once, so keep the later trays’ share in the fridge.')
         }
         const after = j.needs.find((n) => n !== 'preheat' && passiveOf.has(n))
+        let text = j.text
+        // A tray made up in one step and roasted in the next: say plainly when it goes in.
+        const roast = j.kind === 'cook' && !j.load ? ordered.find((k) => firstOven.includes(k.id) && k.needs.includes(j.id)) : undefined
+        if (roast) {
+            const wait = at.get(roast.id)!.start - handsEnd
+            const n = ordered.indexOf(roast) + 1
+            if (wait >= 5) {
+                text += ` Don’t put it in the oven yet: set it to one side until step ${n}.`
+                if (wait > 30 && RAW_MEAT.test(j.text)) notes.unshift('Cover it and keep it in the fridge until then.')
+            } else text += ' It goes in the oven next.'
+        }
+        if (j.load && firstOven.includes(j.id) && !/\b(?:in(?:to)? the oven|put|pop|place)\b/i.test(text)) {
+            const made = ordered.find((k) => j.needs.includes(k.id) && k.kind === 'cook' && !k.load)
+            if (made) text = `Put the tray from step ${ordered.indexOf(made) + 1} in the oven. ${text}`
+        }
         return {
             id: j.id,
             kind: j.kind,
             meals: j.meals,
-            text: j.text,
+            text,
             amounts: j.amounts,
             notes,
             start,

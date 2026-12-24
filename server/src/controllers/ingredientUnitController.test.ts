@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { baseName, readUnit } from './ingredientUnitController'
+
+describe('baseName', () => {
+    it('drops the prep notes after a comma', () => {
+        expect(baseName('Broccoli, small florets')).toBe('Broccoli')
+        expect(baseName('  red   onion ')).toBe('red onion')
+    })
+})
+
+describe('readUnit', () => {
+    it('keys it the way the shopping list does', () => {
+        expect(readUnit({ name: 'Red onions, sliced', unit: ' Head ', grams: '150.4' })).toEqual({
+            name: 'Red onions',
+            key: 'red onion',
+            unit: 'head',
+            grams: 150,
+        })
+    })
+    it('says what is missing', () => {
+        expect(readUnit({ unit: 'head', grams: 300 })).toBe('name is required')
+        expect(readUnit({ name: 'Broccoli', grams: 300 })).toMatch(/unit/)
+        expect(readUnit({ name: 'Broccoli', unit: 'head', grams: 0 })).toMatch(/grams/)
+        expect(readUnit(null)).toBe('name is required')
+    })
+})

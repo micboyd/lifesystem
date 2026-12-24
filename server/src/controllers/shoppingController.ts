@@ -56,7 +56,7 @@ function singular(word: string): string {
 }
 
 /** A line's key: lower case, spaces tidied, last word singular ("Red onions" → "red onion"). */
-function keyOf(name: string): string {
+export function keyOf(name: string): string {
     const words = name.trim().toLowerCase().split(/\s+/).filter(Boolean)
     if (words.length === 0) return ''
     words[words.length - 1] = singular(words[words.length - 1])

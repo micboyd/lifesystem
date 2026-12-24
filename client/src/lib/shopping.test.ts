@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineAmount, lineKey, mergeLines, tickedKeys } from './shopping'
+import { lineAmount, lineKey, mergeLines, packAmount, packCount, packFor, packKey, tickedKeys, type PackSize } from './shopping'
 import type { ShoppingGroup } from '../types'
 
 const box = (name: string, count: number, ingredients: [string, number][]): ShoppingGroup => ({
@@ -165,5 +165,44 @@ describe('mergeLines for batch cooking', () => {
             { id: 't', kind: 'meal', name: 'Tray', count: 6, batchOf: 5, ingredients: [{ name: 'Mince', grams: 1000 }] },
         ])
         expect(lines[0].grams).toBe(2000)
+    })
+})
+
+describe('pack sizes', () => {
+    const sizes: PackSize[] = [
+        { key: 'broccoli', name: 'Broccoli', unit: 'head', grams: 380 },
+        { key: 'onion', name: 'Onion', unit: 'onion', grams: 150 },
+        { key: 'red onion', name: 'Red onion', unit: 'onion', grams: 120 },
+        { key: 'spinach', name: 'Spinach', unit: 'bag', grams: 200 },
+        { key: 'coriander', name: 'Coriander', unit: 'bunch', grams: 30 },
+    ]
+
+    it('finds a line’s own size, ignoring prep notes and plurals', () => {
+        expect(packFor('Broccoli, small florets', sizes)?.key).toBe('broccoli')
+        expect(packFor('Red onions', sizes)?.key).toBe('red onion')
+        expect(packKey('Red onions, sliced')).toBe('red onion')
+    })
+
+    it('falls back to the longest size the name ends with, whole words only', () => {
+        expect(packFor('Tenderstem broccoli', sizes)?.key).toBe('broccoli')
+        expect(packFor('large red onion', sizes)?.key).toBe('red onion')
+        expect(packFor('Spring onions', sizes)?.key).toBe('onion')
+        expect(packFor('Babyspinach', sizes)).toBeUndefined()
+        expect(packFor('Carrots', sizes)).toBeUndefined()
+    })
+
+    it('rounds up to whole ones, letting a sliver over go', () => {
+        expect(packCount(1200, 380)).toBe(4) // 3.16
+        expect(packCount(780, 380)).toBe(2) // 2.05
+        expect(packCount(50, 380)).toBe(1)
+        expect(packCount(0, 380)).toBe(0)
+    })
+
+    it('says it in the unit, pluralised', () => {
+        expect(packAmount({ name: 'Broccoli, small florets', grams: 1200 }, sizes)).toBe('≈ 4 heads')
+        expect(packAmount({ name: 'Coriander', grams: 50 }, sizes)).toBe('≈ 2 bunches')
+        expect(packAmount({ name: 'Spinach', grams: 150 }, sizes)).toBe('≈ 1 bag')
+        expect(packAmount({ name: 'Carrots', grams: 500 }, sizes)).toBe('')
+        expect(packAmount({ name: 'Broccoli', grams: 0 }, sizes)).toBe('')
     })
 })
