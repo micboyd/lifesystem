@@ -12,7 +12,7 @@ import {
     weightChanges,
     DAILY_ALPHA,
 } from './weightTrend'
-import type { WeightLog } from '../types'
+import type { WeightLog } from './types'
 
 /** A weigh-in, with only the fields the trend math reads. */
 function log(date: string, weight: number, bodyFat?: number): WeightLog {

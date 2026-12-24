@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { findOverloads, findFreeSlot, isHardSession, slotOf, type SlotItem } from './overload'
-import type { FitnessPlanKind, FitnessPlanPart } from '../types'
+import type { FitnessPlanKind, FitnessPlanPart } from './types'
 
 /** A planned thing on a day + slot; the date defaults so most cases can skip it. */
 function item(

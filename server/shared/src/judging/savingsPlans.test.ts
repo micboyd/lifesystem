@@ -9,7 +9,7 @@ import {
     isIncluded,
     type PlanInputs,
 } from './savingsPlans'
-import type { SavingsTarget } from '../types'
+import type { SavingsTarget } from './types'
 
 const base: PlanInputs = {
     mode: 'target',

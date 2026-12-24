@@ -23,12 +23,7 @@ export function recurringAmountForMonth(row: FinanceRow, month: string): number 
     return row.recurringAmount
 }
 
-/** Shift a "YYYY-MM" string by a number of months. */
-export function addMonths(ym: string, delta: number): string {
-    const [y, m] = ym.split('-').map(Number)
-    const d = new Date(y, m - 1 + delta, 1)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
+export { shiftYearMonth as addMonths } from '@adminlife/shared/judging/dates'
 
 interface Lifecycle {
     startMonth?: string | null

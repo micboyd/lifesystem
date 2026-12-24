@@ -12,7 +12,7 @@ import {
     MIN_INTAKE_DAYS,
 } from './energy'
 import { trendSeries } from './weightTrend'
-import type { DailyEnergy, MealPlanEntry, EntryStatus, WeightLog } from '../types'
+import type { DailyEnergy, MealPlanEntry, EntryStatus, WeightLog } from './types'
 
 /** A plan entry carrying only the fields the energy math reads. */
 function entry(date: string, calories: number, status: EntryStatus): MealPlanEntry {

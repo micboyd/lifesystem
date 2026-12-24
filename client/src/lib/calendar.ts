@@ -1,3 +1,5 @@
+import { addDays, addMonths, formatDateShort, parseDateKey } from '@adminlife/shared/judging/dates'
+export { addDays, addMonths, formatDateShort, parseDateKey }
 import type { Event, Part } from '../types'
 
 export const MONTHS = [
@@ -75,10 +77,6 @@ export function formatMonthRange(startMonth: string, endMonth: string): string {
     return `${start} → ${formatMonthKey(endMonth)}`
 }
 
-export function parseDateKey(date: string) {
-    const [year, month, day] = date.split('-').map(Number)
-    return { year, month: month - 1, day }
-}
 
 export function todayKey() {
     const now = new Date()
@@ -91,13 +89,6 @@ export function formatDateLong(date: string) {
     return `${weekday} ${day} ${MONTHS[month]} ${year}`
 }
 
-/** "10 Aug 2026". Anything that isn't a YYYY-MM-DD key comes back unchanged. */
-export function formatDateShort(date: string): string {
-    const { year, month, day } = parseDateKey(date)
-    const name = MONTHS[month]
-    if (!name || !year || !day) return date
-    return `${day} ${name.slice(0, 3)} ${year}`
-}
 
 /** Epoch days × 4 slots/day + part index. Matches the server calculation. */
 export function slotOrdinal(date: string, part: Part) {
@@ -142,21 +133,7 @@ export function isPartPast(date: string, part: Part, now: Date): boolean {
     return false // evening: goes red at midnight when the date rolls over to tomorrow
 }
 
-/** Add n days to a YYYY-MM-DD string. */
-export function addDays(date: string, n: number): string {
-    const { year, month, day } = parseDateKey(date)
-    const d = new Date(Date.UTC(year, month, day + n))
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
-}
 
-/** Add n months to a YYYY-MM-DD string (clamps to end of month). */
-export function addMonths(date: string, n: number): string {
-    const { year, month, day } = parseDateKey(date)
-    const d = new Date(Date.UTC(year, month + n, 1))
-    const maxDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
-    d.setUTCDate(Math.min(day, maxDay))
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
-}
 
 /** Return the Sunday that starts the week containing `date`. */
 export function getWeekStart(date: string): string {

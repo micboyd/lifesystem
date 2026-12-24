@@ -16,7 +16,7 @@ import type {
     MealType,
     WeightLog,
     WorkoutLog,
-} from '../types'
+} from './types'
 
 const TODAY = '2026-10-26' // a Monday
 const ZERO = { calories: 0, protein: 0, carbs: 0, fat: 0 }

@@ -8,7 +8,7 @@ import {
     trackedExercises,
     windowChange,
 } from './exerciseProgress'
-import type { LoggedSet, WorkoutLog } from '../types'
+import type { LoggedSet, WorkoutLog } from './types'
 
 /** A logged session carrying one or more exercise lines. */
 function log(

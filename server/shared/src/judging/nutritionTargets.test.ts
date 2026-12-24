@@ -11,7 +11,7 @@ import {
     DEFAULT_REST_KCAL,
 } from './nutritionTargets'
 import { phaseTargetsOn, currentPhaseTargets, targetsFor } from './nutrition'
-import type { FitnessPlanEntry, MacroGoals, NutritionPhase } from '../types'
+import type { FitnessPlanEntry, MacroGoals, NutritionPhase } from './types'
 
 /** A phase carrying only the fields the target maths reads. */
 function phase(over: Partial<NutritionPhase> = {}): NutritionPhase {

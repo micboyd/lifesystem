@@ -1,3 +1,5 @@
+import type { CoachReading, StageState, StageView } from '@adminlife/shared/judging/fitnessGoals'
+export type { CoachReading, StageState, StageView }
 import { addDays, formatDateShort, parseDateKey } from './calendar'
 import { eta, TIERS, type Area, type AreaKey, type CoachReport, type Tier } from './fitnessCoach'
 import type { CoachGoalPace, CoachGoalStage, FitnessGoal } from '../types'
@@ -174,20 +176,7 @@ export function goalFromIdea(idea: CoachGoalIdea, today: string, deadline: strin
 
 // ─── Reading a Coach goal ────────────────────────────────────────────────────
 
-export type StageState = 'done' | 'behind' | 'next' | 'later'
 
-export interface StageView extends CoachGoalStage {
-    state: StageState
-}
-
-export interface CoachReading {
-    pct: number
-    best: string | null
-    note: string
-    hitOn: string | null
-    hitNote: string | null
-    stages: StageView[]
-}
 
 const tierIdx = (t: string | null | undefined) => (t ? TIERS.indexOf(t as Tier) : -1)
 

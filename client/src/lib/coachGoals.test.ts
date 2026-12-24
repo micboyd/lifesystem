@@ -111,13 +111,13 @@ describe('readCoachGoal', () => {
     })
 
     it('is hit once the level is reached', () => {
-        const p = goalProgress(goal, { workouts: [], conditioning: [], sessionGroup: {}, runs: [], restingHr: [], coach: [area('sleep', 'Excellent', [0, 0, 0])] }, '2027-05-01')
+        const p = goalProgress(goal, { workouts: [], conditioning: [], sessionGroup: {}, runs: [], restingHr: [], readCoach: (g, day) => readCoachGoal(g, [area('sleep', 'Excellent', [0, 0, 0])], day) }, '2027-05-01')
         expect(p.status).toBe('hit')
         expect(p.hitOn).toBe('2027-05-01')
     })
 
     it('waits for Coach data', () => {
-        const p = goalProgress(goal, { workouts: [], conditioning: [], sessionGroup: {}, runs: [], restingHr: [], coach: null }, '2027-01-01')
+        const p = goalProgress(goal, { workouts: [], conditioning: [], sessionGroup: {}, runs: [], restingHr: [], readCoach: (g, day) => readCoachGoal(g, null, day) }, '2027-01-01')
         expect(p.status).toBe('none')
         expect(p.target).toBe('Sleep: Excellent (Excellent target)')
     })

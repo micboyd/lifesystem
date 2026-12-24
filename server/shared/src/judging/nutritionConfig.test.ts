@@ -17,7 +17,7 @@ import type {
     MacroPolicy,
     NutritionPhase,
     PhaseGoal,
-} from '../types'
+} from './types'
 
 /**
  * Phase configuration: defaults, normalisation and macro policy. Nothing here

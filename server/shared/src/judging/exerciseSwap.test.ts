@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { inferMuscleGroup, inferEquipment, resolveTags, rankSwaps, tokenise } from './exerciseSwap'
-import type { Exercise } from '../types'
+import type { Exercise } from './types'
 
 const STAMP = { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
 

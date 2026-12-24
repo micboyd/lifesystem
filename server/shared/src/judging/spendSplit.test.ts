@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { splitSpend } from './spendSplit'
 import { buildMonthStatement } from './monthStatement'
-import type { StarlingSpendItem } from '../types'
+import type { StarlingSpendItem } from './types'
 
 let n = 0
 const tx = (amount: number, category: string | null, source = 'MASTER_CARD'): StarlingSpendItem => ({

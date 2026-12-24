@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { clock, fastestStretch, goalProgress, mondayOf, periodEnd, periodOf, periodStart, type GoalData, type GoalRun } from './fitnessGoals'
-import type { ConditioningLog, FitnessGoal, LoggedSet, WorkoutLog } from '../types'
+import type { ConditioningLog, FitnessGoal, LoggedSet, WorkoutLog } from './types'
 
 const TODAY = '2026-12-13' // a Sunday
 

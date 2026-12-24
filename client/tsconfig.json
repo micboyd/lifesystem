@@ -14,7 +14,10 @@
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
-        "noFallthroughCasesInSwitch": true
+        "noFallthroughCasesInSwitch": true,
+        "paths": {
+            "@adminlife/shared/judging/*": ["../server/shared/src/judging/*"]
+        }
     },
     "include": ["src"]
 }

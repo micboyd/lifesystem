@@ -122,15 +122,8 @@ const SLOTS: { slot: MealType; label: string; part: DayPart | null }[] = [
     { slot: 'dinner', label: 'Dinner', part: 'evening' },
 ]
 
-/** A weigh-in only becomes part of the day for someone who weighs in: one in the last month. */
-export const WEIGH_IN_HABIT_DAYS = 30
-
-/**
- * The leeway on a target, as a share of it: calories are on target within it
- * either side, protein is hit from that far under. Not an exact science.
- * Protein has no ceiling — eating more of it is never a miss.
- */
-export const TARGET_BAND = 0.05
+import { TARGET_BAND, WEIGH_IN_HABIT_DAYS } from '@adminlife/shared/judging/consistency'
+export { TARGET_BAND, WEIGH_IN_HABIT_DAYS }
 
 /** Within a part of the day: the weigh-in first, then training, meals, habits. */
 const RANK: Record<StepKind, number> = {

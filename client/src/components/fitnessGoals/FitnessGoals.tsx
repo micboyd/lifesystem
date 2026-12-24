@@ -21,6 +21,7 @@ import { useToast } from '../../context/ToastContext'
 import GoalDrawer from './GoalDrawer'
 import CoachGoalsDrawer from './CoachGoalsDrawer'
 import { useCoachReport } from '../coach/useCoachReport'
+import { readCoachGoal } from '../../lib/coachGoals'
 import { TIER_STYLE } from '../coach/tierStyle'
 import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
 import { findGroup, useConditioningGroups } from '../../lib/conditioningGroups'
@@ -119,7 +120,7 @@ export default function FitnessGoals() {
     const data = useMemo(
         (): GoalData | null =>
             loaded && (!hasCoachGoals || coach !== undefined)
-                ? { ...loaded, coach: coach?.areas ?? null }
+                ? { ...loaded, readCoach: (g, day) => readCoachGoal(g, coach?.areas ?? null, day) }
                 : null,
         [loaded, coach, hasCoachGoals]
     )

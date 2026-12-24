@@ -5,6 +5,8 @@ import prettierConfig from 'eslint-config-prettier'
 import globals from 'globals'
 
 export default [
+  // Build output and the shared package (built JS, linted by its own type-check) aren't server source.
+  { ignores: ['dist/**', 'shared/**', 'garmin-service/**'] },
   js.configs.recommended,
   {
     files: ['src/**/*.ts'],

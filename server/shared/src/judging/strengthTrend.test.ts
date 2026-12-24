@@ -8,7 +8,7 @@ import {
     MAX_USABLE_REPS,
     MEANINGFUL_CHANGE_PCT,
 } from './strengthTrend'
-import type { WorkoutLog } from '../types'
+import type { WorkoutLog } from './types'
 
 function plus(date: string, n: number): string {
     return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { StarlingSpendItem } from '../types'
+import type { StarlingSpendItem } from './types'
 import { ratio, summarise, type Consistency } from './consistency'
 import {
     everydaySpendBetween,

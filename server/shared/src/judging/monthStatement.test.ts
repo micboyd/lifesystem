@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildMonthStatement, categoryLabel, shiftMonth } from './monthStatement'
-import type { StarlingSpendItem } from '../types'
+import type { StarlingSpendItem } from './types'
 
 let n = 0
 function tx(date: string, amount: number, extra: Partial<StarlingSpendItem> = {}): StarlingSpendItem {
