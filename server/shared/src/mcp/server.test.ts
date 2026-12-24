@@ -116,8 +116,8 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
 }
 
 /** Methods added for the 2027 plan: reads answer {}, writes an empty result. */
-const LATER_READS = ['getBodyLog', 'getGoals', 'getTrainingPlans', 'getPersonalBests'] as const
-const LATER_WRITES = ['saveBodyLog', 'saveGoals', 'deleteGoals', 'saveTrainingPlan', 'saveFitnessLogs', 'editNutritionPlan'] as const
+const LATER_READS = ['getBodyLog', 'getGoals', 'getTrainingPlans', 'getPersonalBests', 'getSavingsTargets'] as const
+const LATER_WRITES = ['saveBodyLog', 'saveGoals', 'deleteGoals', 'saveTrainingPlan', 'saveFitnessLogs', 'editNutritionPlan', 'saveSavingsTarget'] as const
 function later(tool: string, calls: { tool: string; method: string; args: unknown[] }[]): Pick<ApiClient, (typeof LATER_READS)[number] | (typeof LATER_WRITES)[number]> {
     const out: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
     for (const m of LATER_READS)
@@ -159,6 +159,8 @@ describe('AdminLife MCP tools', () => {
         expect(tools.map((t) => t.name)).toEqual([
             'get_finance_month',
             'apply_finance_plan',
+            'get_savings_targets',
+            'save_savings_target',
             'get_meal_library',
             'get_nutrition_plans',
             'get_meal_planner',

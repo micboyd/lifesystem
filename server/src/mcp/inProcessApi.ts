@@ -21,6 +21,7 @@ import { applySaveBodyLog, readBodyLog } from '../imports/body'
 import { applyDeleteGoals, applySaveGoals, readGoals } from '../imports/goals'
 import { applySaveTrainingPlan, readTrainingPlans } from '../imports/trainingPlans'
 import { applySaveFitnessLogs, readPersonalBests } from '../imports/logs'
+import { applySaveSavingsTarget, readSavingsTargets } from '../imports/savings'
 
 /**
  * The ApiClient the remote MCP server's tools use: the same functions the
@@ -151,6 +152,14 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async deleteGoals(input, opts) {
             admit()
             return applyDeleteGoals(ctx, input, opts)
+        },
+        async getSavingsTargets() {
+            admit()
+            return readSavingsTargets(caller.userId)
+        },
+        async saveSavingsTarget(input, opts) {
+            admit()
+            return applySaveSavingsTarget(ctx, input, opts)
         },
         async editNutritionPlan(input, opts) {
             admit()

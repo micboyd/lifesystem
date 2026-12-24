@@ -9,6 +9,7 @@ import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
 import { GetPersonalBestsInput, SaveFitnessLogsInput } from '../logs/schema'
+import { SaveSavingsTargetInput } from '../savings/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -100,6 +101,45 @@ const DRY_RUN_RULE =
 const dryRun = z.boolean().default(true).describe('true (default): preview only. false: write the changes.')
 
 const writeHints: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+
+export const getSavingsTargets = define({
+    name: 'get_savings_targets',
+    title: 'Read savings targets',
+    description:
+        'Read the savings target plans, priority first then soonest: for each the pot, the monthly amount, the ' +
+        'start and end months, interest, whether interest alone gets there, its status, whether it counts in the ' +
+        'combined total, and the month the figures were worked out in. Also the combined monthly amount now, the ' +
+        'next month it changes, and the included plans in finishing order. Amounts in £.',
+    scope: 'read',
+    inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api) {
+        return { result: await api.getSavingsTargets() }
+    },
+})
+
+export const saveSavingsTarget = define({
+    name: 'save_savings_target',
+    title: 'Make or change a savings target',
+    description:
+        'Make a savings target plan, or change one by name or id, worked out with the app’s own calculation: ' +
+        'target mode gives the monthly amount to reach target_amount by end_month; contribution mode projects the ' +
+        'pot from monthly_amount. Interest compounds monthly; saving lands at each month’s end. On a change, only ' +
+        'the fields sent change, and any change to the numbers (or rework: true) works the plan out again from this ' +
+        'month, as the app does; name, notes, priority and included change on their own.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...SaveSavingsTargetInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.saveSavingsTarget(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
 
 export const getMealLibrary = define({
     name: 'get_meal_library',
@@ -750,6 +790,8 @@ export const deleteGoals = define({
 export const TOOLS: ToolDefinition[] = [
     getFinanceMonth,
     applyFinancePlan,
+    getSavingsTargets,
+    saveSavingsTarget,
     getMealLibrary,
     getNutritionPlans,
     getMealPlanner,

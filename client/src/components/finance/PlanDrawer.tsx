@@ -9,7 +9,7 @@ import PillToggle from '../PillToggle'
 import { FIELD_HINT, FIELD_LABEL } from '../fieldStyles'
 import { addMonths } from '../../lib/finance'
 import { formatAmount } from '../../lib/money'
-import { computePlan, isIncluded, type PlanInputs, type PlanMode } from '../../lib/savingsPlans'
+import { computePlan, isIncluded, planFigures, type PlanInputs, type PlanMode } from '../../lib/savingsPlans'
 import type { SavingsTargetInput } from '../../services/savingsTargets'
 import { Money, MonthField, OVERLINE, monthLabelLong } from './savingsFigures'
 import type { SavingsTarget } from '../../types'
@@ -242,24 +242,10 @@ function PlanForm({
             onSubmit(meta as Partial<SavingsTargetInput>)
             return
         }
-        onSubmit({
-            ...meta,
-            notes: meta.notes ?? undefined,
-            mode,
-            // A fixed-amount plan stores its projected pot as the target.
-            targetAmount: mode === 'target' ? inputs.targetAmount : live.finalBalance,
-            startingBalance: inputs.startingBalance,
-            annualInterestRate: inputs.annualInterestRate,
-            startMonth: live.firstContribMonth,
-            targetMonth: inputs.endMonth,
-            savedMonth: now,
-            onTrack: live.onTrack,
-            requiredMonthly: live.monthly,
-            contributionMonths: live.contributionMonths,
-            totalContributions: live.totalContributions,
-            interestEarned: live.interestEarned,
-            growthOnly: live.growthOnly,
-        } as SavingsTargetInput)
+        // The same figures save_savings_target stores (shared planFigures).
+        const figures = planFigures(inputs, now)
+        if ('error' in figures) return
+        onSubmit({ ...meta, notes: meta.notes ?? undefined, ...figures } as SavingsTargetInput)
     }
 
     const total = accounts.reduce((s, a) => s + a.balance, 0)

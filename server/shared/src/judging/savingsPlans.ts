@@ -105,6 +105,49 @@ export function computePlan(input: PlanInputs, now: string): PlanResult {
     }
 }
 
+/** The figures a saved plan stores, as the app saves them (PlanDrawer). */
+export type PlanFigures = Pick<
+    SavingsTarget,
+    | 'mode'
+    | 'targetAmount'
+    | 'startingBalance'
+    | 'annualInterestRate'
+    | 'startMonth'
+    | 'targetMonth'
+    | 'savedMonth'
+    | 'onTrack'
+    | 'requiredMonthly'
+    | 'contributionMonths'
+    | 'totalContributions'
+    | 'interestEarned'
+    | 'growthOnly'
+>
+
+/**
+ * Work a plan out and give the figures to store: what the app's plan drawer
+ * saves, and what save_savings_target saves. A fixed-amount plan stores its
+ * projected pot as the target; the start is the first month saved in.
+ */
+export function planFigures(inputs: PlanInputs, now: string): { error: string } | PlanFigures {
+    const live = computePlan(inputs, now)
+    if (live.error) return { error: live.error }
+    return {
+        mode: inputs.mode,
+        targetAmount: inputs.mode === 'target' ? inputs.targetAmount : live.finalBalance,
+        startingBalance: inputs.startingBalance,
+        annualInterestRate: inputs.annualInterestRate,
+        startMonth: live.firstContribMonth,
+        targetMonth: inputs.endMonth,
+        savedMonth: now,
+        onTrack: live.onTrack,
+        requiredMonthly: live.monthly,
+        contributionMonths: live.contributionMonths,
+        totalContributions: live.totalContributions,
+        interestEarned: live.interestEarned,
+        growthOnly: live.growthOnly,
+    }
+}
+
 /** Saved plans without the flag count — the flag only exists once switched off. */
 export function isIncluded(plan: Pick<SavingsTarget, 'included'>): boolean {
     return plan.included !== false
