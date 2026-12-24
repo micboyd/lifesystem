@@ -52,6 +52,7 @@ import {
     type DraftExercise,
 } from '../lib/workoutLogDraft'
 import { seedDrafts, seedFromLog } from '../lib/workoutLogEdit'
+import type { PlanLoad } from '@adminlife/shared/judging/trainingPlans'
 
 function todayISO(): string {
     const d = new Date()
@@ -194,8 +195,11 @@ export default function WorkoutLogWeightsDrawer({
     onSubmit,
     log,
     onSaved,
+    loads,
 }: {
     workout: Workout | null
+    /** The training plan's loads for the day, by exercise id: they prefill the sets. */
+    loads?: ReadonlyMap<string, PlanLoad>
     /**
      * A log of this workout that's already been saved, to reopen for editing.
      * The logger opens on its wrap-up with everything as it was recorded, and
@@ -291,7 +295,7 @@ export default function WorkoutLogWeightsDrawer({
         // writing to that same log; otherwise the rows come from the log itself.
         const draft = log ? (found?.logId === log._id ? found : null) : found
         const fromLog = log && !draft ? seedFromLog(workout, log, byId) : null
-        const rows = draft?.exercises ?? fromLog ?? seedDrafts(workout, byId)
+        const rows = draft?.exercises ?? fromLog ?? seedDrafts(workout, byId, loads)
         setView(workout)
         setDate(draft?.date ?? (fromLog ? log!.date : undefined) ?? defaultDate ?? todayISO())
         setNotes(draft?.notes ?? (fromLog ? (log!.notes ?? '') : ''))
@@ -463,7 +467,7 @@ export default function WorkoutLogWeightsDrawer({
     function discardDraft() {
         if (!view) return
         clearDraft(view._id)
-        const rows = seedDrafts(view, byId)
+        const rows = seedDrafts(view, byId, loads)
         setDrafts(rows)
         setStep(resumeStep(rows))
         setDate(defaultDate ?? todayISO())
@@ -1339,6 +1343,16 @@ function ExerciseStep({
                                 {ex.prescription ||
                                     (ex.added ? 'Added for today' : 'No target set')}
                             </span>
+                            {ex.planTarget && (
+                                <>
+                                    <span aria-hidden="true" className="text-neutral-300">
+                                        ·
+                                    </span>
+                                    <span className="font-medium tabular-nums text-neutral-800">
+                                        Plan: {ex.planTarget}
+                                    </span>
+                                </>
+                            )}
                             {rest && (
                                 <>
                                     <span aria-hidden="true" className="text-neutral-300">

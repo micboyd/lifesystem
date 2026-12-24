@@ -64,6 +64,12 @@ export interface IFitnessPlanEntry extends Document {
      */
     skipped: boolean
     skipReason: string
+    /**
+     * Where an entry was first placed: plan, item, slot and day. A move or a
+     * swap keeps it, so sending the same placement again (a repeat, say) can
+     * tell the day is already handled and doesn't put it back.
+     */
+    originKey?: string
     /** Set once the session has been sent to Garmin. */
     garmin?: IPlanEntryGarmin | null
     createdAt: Date
@@ -84,6 +90,7 @@ const fitnessPlanEntrySchema = new Schema<IFitnessPlanEntry>(
         ignoreOverload: { type: Boolean, default: false },
         skipped: { type: Boolean, default: false },
         skipReason: { type: String, default: '', trim: true, maxlength: 280 },
+        originKey: { type: String },
         garmin: {
             type: new Schema<IPlanEntryGarmin>(
                 {

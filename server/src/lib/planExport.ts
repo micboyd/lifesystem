@@ -157,10 +157,12 @@ export async function buildPlanExport(plan: ITrainingPlan): Promise<PlanExport> 
 
     // ── Strength workouts, and the exercises they prescribe ────────────────────
     const exerciseDocs = await Exercise.find({
-        _id: { $in: workoutDocs.flatMap((w) => flattenPhases(w).map((r) => r.item.exercise)) },
+        // A load's exercise goes in the library too, so importing finds it.
+        _id: { $in: [...workoutDocs.flatMap((w) => flattenPhases(w).map((r) => r.item.exercise)), ...(plan.loads ?? []).map((l) => l.exercise)] },
         user,
     }).lean<ExerciseLean[]>()
     const exercises = index(exerciseDocs)
+    const exerciseName = new Map(exerciseDocs.map((e) => [String(e._id), e.name]))
 
     const strengthWorkouts = workoutItems.map((item) => {
         const doc = workouts.get(String(item.item))
@@ -323,6 +325,8 @@ export async function buildPlanExport(plan: ITrainingPlan): Promise<PlanExport> 
         trainingPhases: plan.phases.map((p) =>
             compact({
                 name: p.name,
+                start: p.start,
+                end: p.end,
                 dates: p.dates,
                 focus: p.focus,
                 conditioning: p.conditioning,
@@ -343,6 +347,19 @@ export async function buildPlanExport(plan: ITrainingPlan): Promise<PlanExport> 
         conditioning: Object.keys(conditioning).length > 0 ? conditioning : undefined,
         scheduleOverrides: sourceOverrides,
         readinessRules: plan.readinessRules,
+        loads: plan.loads?.length
+            ? plan.loads.map((l) =>
+                  compact({
+                      exercise: exerciseName.get(String(l.exercise)) ?? l.label,
+                      from: l.from,
+                      to: l.to,
+                      weightKg: l.weightKg,
+                      sets: l.sets,
+                      reps: l.reps,
+                      notes: l.notes,
+                  })
+              )
+            : undefined,
     })
 
     return { document, warnings }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Exercise, Workout, WorkoutLog } from '../types'
-import { seedFromLog } from './workoutLogEdit'
+import { seedDrafts, seedFromLog } from './workoutLogEdit'
 
 const ex = (id: string, name: string) => ({ _id: id, name }) as Exercise
 const library = [
@@ -83,5 +83,21 @@ describe('seedFromLog', () => {
         expect(
             seedFromLog(workout, log([{ name: 'Deadlift', loggedSets: [{ weight: 140 }] }]), byId)
         ).toBeNull()
+    })
+})
+
+describe('seedDrafts with plan loads', () => {
+    it('prefills the plan’s weight, sets and reps, editable, and leaves other lines as written', () => {
+        const loads = new Map([['a', { exercise: 'a', label: 'Bench press', from: '2027-01-04', weightKg: 100, sets: 5, reps: 5 }]])
+        const rows = seedDrafts(workout, byId, loads)
+        const bench = rows.find((r) => r.exerciseId === 'a')!
+        expect(bench.sets).toHaveLength(5)
+        expect(bench.sets[0]).toEqual({ weight: '100', reps: '5' })
+        expect(bench.planTarget).toBe('100 kg · 5 × 5')
+        const leg = rows.find((r) => r.exerciseId === 'b')!
+        expect(leg.sets).toHaveLength(3)
+        expect(leg.sets[0].weight).toBe('')
+        expect(leg.planTarget).toBeUndefined()
+        expect(seedDrafts(workout, byId).find((r) => r.exerciseId === 'a')!.sets[0].weight).toBe('')
     })
 })

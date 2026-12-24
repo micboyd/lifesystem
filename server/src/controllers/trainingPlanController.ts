@@ -33,6 +33,7 @@ import { readWatchSteps } from '../lib/watchSteps'
 import { applyExerciseVideos } from '../lib/exerciseVideos'
 import { SESSION_PHASES, mapPhases, readPhased, toPhase } from '../lib/phases'
 import { buildPlanExport } from '../lib/planExport'
+import { judging } from '@adminlife/shared'
 import {
     ScheduleBuilder,
     applyOverrides,
@@ -315,6 +316,29 @@ export async function importPlan(req: AuthRequest, res: Response) {
         res.status(400).json({ message: `Import failed. ${badSteps.join('; ')}` })
         return
     }
+
+    // Phase and load dates, checked up front by the rule save_training_plan uses.
+    const phaseRows = arr(doc.trainingPhases).map((p) => ({
+        name: str(p.name) ?? 'Phase',
+        start: str(p.start) && DATE_RE.test(str(p.start)!) ? str(p.start) : undefined,
+        end: str(p.end) && DATE_RE.test(str(p.end)!) ? str(p.end) : undefined,
+    }))
+    const loadRows = arr(doc.loads).flatMap((l) => {
+        const exercise = str(l.exercise)
+        const phase = str(l.phase) ? phaseRows.find((p) => nameKey(p.name) === nameKey(str(l.phase)!)) : undefined
+        const from = str(l.from) ?? phase?.start
+        if (!exercise || !from || !DATE_RE.test(from)) return []
+        const to = str(l.to) ?? (str(l.from) ? undefined : phase?.end)
+        const n = (k: string) => (num(l[k]) !== undefined && num(l[k])! >= 0 ? num(l[k]) : undefined)
+        return [{ exercise: nameKey(exercise), label: exercise, from, ...(to && DATE_RE.test(to) ? { to } : {}), weightKg: n('weightKg'), sets: n('sets') && Math.round(n('sets')!), reps: n('reps') && Math.round(n('reps')!), notes: str(l.notes) }]
+    })
+    const shape = judging.trainingPlans.checkPlanShape({ start: planStart, end: planEnd, phases: phaseRows, loads: loadRows })
+    if (shape.length) {
+        res.status(400).json({ message: `Import failed. ${shape.map((p) => p.message).join('; ')}` })
+        return
+    }
+    if (arr(doc.loads).length > loadRows.length)
+        warnings.push({ source: 'loads', message: `${arr(doc.loads).length - loadRows.length} load(s) had no exercise or start day and were left out.` })
 
     const retired = [
         ...RETIRED_KEYS.filter((k) => doc[k] !== undefined),
@@ -662,8 +686,9 @@ export async function importPlan(req: AuthRequest, res: Response) {
         planStart,
         planEnd,
         goal,
-        phases: arr(doc.trainingPhases).map((p) => ({
+        phases: arr(doc.trainingPhases).map((p, i) => ({
             name: str(p.name) ?? 'Phase',
+            ...(phaseRows[i].start ? { start: phaseRows[i].start, end: phaseRows[i].end } : {}),
             dates: str(p.dates),
             focus: str(p.focus),
             conditioning: str(p.conditioning),
@@ -679,6 +704,16 @@ export async function importPlan(req: AuthRequest, res: Response) {
             .filter((d) => d.day !== ''),
         strengthProgression: obj(doc.strengthProgression) ?? undefined,
         readinessRules: strList(doc.readinessRules),
+        loads: loadRows.flatMap((l) => {
+            const ref = exercises.byKey.get(l.exercise)
+            if (!ref) {
+                warnings.push({ source: 'loads', message: `No exercise “${l.label}” for its load.` })
+                return []
+            }
+            const { exercise: _key, ...rest } = l
+            void _key
+            return [{ ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)), exercise: new Types.ObjectId(ref.id) }]
+        }),
         items,
         createdExercises,
         schedule: schedule.sorted(),
@@ -1225,6 +1260,7 @@ export async function applyPlan(req: AuthRequest, res: Response) {
             kind: e.kind,
             ...refFields(e.kind, e.item),
             plan: plan._id,
+            ...(e.originKey ? { originKey: e.originKey } : {}),
             order,
         }
     })

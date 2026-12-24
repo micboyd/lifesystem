@@ -42,16 +42,38 @@ export interface IPlanScheduleEntry {
     label: string
     /** Guidance carried from the source calendar, e.g. "4-6 km easy". */
     notes?: string
+    /** The planner entry's origin key, when the planner placed it (see FitnessPlanEntry). */
+    originKey?: string
 }
 
 /** One block of the plan's periodisation, e.g. "5K Build". */
 export interface IPlanPhase {
     name: string
+    /** "YYYY-MM-DD" bounds, inclusive. Older plans have only the `dates` text. */
+    start?: string
+    end?: string
     dates?: string
     focus?: string
     conditioning?: string
     strength?: string
     recoveryPriority?: string
+}
+
+/**
+ * A target for one exercise over a stretch of the plan: what the planned
+ * workout and the logging screen prefill. The latest one starting on or
+ * before a day applies, until its `to`.
+ */
+export interface IPlanLoad {
+    exercise: Types.ObjectId
+    /** The exercise's name when saved, so the plan reads if it's deleted. */
+    label: string
+    from: string
+    to?: string
+    weightKg?: number
+    sets?: number
+    reps?: number
+    notes?: string
 }
 
 /** One row of the plan's week-at-a-glance table. */
@@ -100,6 +122,8 @@ export interface ITrainingPlan extends Document {
     /** Progression rules — free-form, rendered as-is. */
     strengthProgression?: unknown
     readinessRules: string[]
+    /** Targets by exercise and date. */
+    loads?: IPlanLoad[]
     /** Every library item the plan links to. */
     items: IPlanItem[]
     /**
@@ -148,6 +172,21 @@ const scheduleEntrySchema = new Schema<IPlanScheduleEntry>(
         item: { type: Schema.Types.ObjectId, required: true },
         label: { type: String, required: true, trim: true },
         notes: { type: String, trim: true },
+        originKey: { type: String },
+    },
+    { _id: false }
+)
+
+const loadSchema = new Schema<IPlanLoad>(
+    {
+        exercise: { type: Schema.Types.ObjectId, ref: 'Exercise', required: true },
+        label: { type: String, required: true, trim: true },
+        from: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+        to: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+        weightKg: { type: Number, min: 0 },
+        sets: { type: Number, min: 1 },
+        reps: { type: Number, min: 1 },
+        notes: { type: String, trim: true },
     },
     { _id: false }
 )
@@ -155,6 +194,8 @@ const scheduleEntrySchema = new Schema<IPlanScheduleEntry>(
 const phaseSchema = new Schema<IPlanPhase>(
     {
         name: { type: String, required: true, trim: true },
+        start: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+        end: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
         dates: { type: String, trim: true },
         focus: { type: String, trim: true },
         conditioning: { type: String, trim: true },
@@ -204,6 +245,7 @@ const trainingPlanSchema = new Schema<ITrainingPlan>(
         weeklyTemplate: { type: [weekDaySchema], default: [] },
         strengthProgression: { type: Schema.Types.Mixed },
         readinessRules: { type: [String], default: [] },
+        loads: { type: [loadSchema], default: undefined },
         items: { type: [planItemSchema], default: [] },
         createdExercises: { type: [Schema.Types.ObjectId], ref: 'Exercise', default: [] },
         schedule: { type: [scheduleEntrySchema], default: [] },

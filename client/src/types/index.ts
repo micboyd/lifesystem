@@ -1,5 +1,6 @@
 // Types the shared judging code reads live in @adminlife/shared, so the page and the MCP agree.
 export * from '@adminlife/shared/judging/types'
+import type { PlanLoad } from '@adminlife/shared/judging/trainingPlans'
 import type { GoalMeasure, ServedBy, MacroGoals, MealType, Macros, SessionPhase, FitnessPlanKind, FitnessPlanPart, StarlingSpendItem, NutritionPhaseKind, GoalMode, AdaptiveSettings, MacroPolicy, PhaseGoal, AdjustmentSource, TargetStrategy } from '@adminlife/shared/judging/types'
 export interface WeatherLocation {
     /** Display name, e.g. "Glasgow". */
@@ -268,6 +269,9 @@ export interface PlanScheduleEntry {
 /** One block of a plan's periodisation, e.g. "5K Build". */
 export interface PlanPhase {
     name: string
+    /** "YYYY-MM-DD" bounds, when the phase has real dates. */
+    start?: string
+    end?: string
     dates?: string
     focus?: string
     conditioning?: string
@@ -323,6 +327,8 @@ export interface TrainingPlan {
     /** Free-form progression rules, rendered as key/value prose. */
     strengthProgression?: Record<string, unknown>
     readinessRules: string[]
+    /** Target weight, sets and reps by exercise and date. */
+    loads?: PlanLoad[]
     items: PlanItem[]
     /** Only present on the detail endpoint. */
     schedule?: PlanScheduleEntry[]

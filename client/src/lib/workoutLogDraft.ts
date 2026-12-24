@@ -29,6 +29,8 @@ export interface DraftExercise {
     phase?: SessionPhase
     swappedFrom?: { id: string; name: string }
     prescription: string
+    /** The training plan's target for the day, e.g. "100 kg · 5 × 5", when it has one. */
+    planTarget?: string
     sets: DraftSet[]
     /** Skipped in this session — kept in place so indices stay aligned. */
     removed?: boolean

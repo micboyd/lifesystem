@@ -23,7 +23,7 @@ import { putEntry } from '../lib/lifeGoalRules'
 import { computeDerived } from '../lib/lifeGoalProgress'
 import { newAuditId, runWrite, type WriteDeps } from './apply'
 import { ukToday } from './nutrition'
-import { nameKey, plain, resolveRef, zodErrors } from './refs'
+import { nameKey, plain, resolveRef, sameValue as same, zodErrors } from './refs'
 
 /**
  * The goal tools' server side. Goals live in two models — FitnessGoal, read
@@ -48,23 +48,6 @@ const ALL_TRACK_FIELDS = [...new Set(Object.values(TRACK_FIELDS).flat())]
 const EDITABLE_KINDS = new Set<string>(FITNESS_TRACKS)
 
 const sid = (v: unknown) => String(v)
-/** A value with keys sorted and nulls dropped, so stored and sent forms compare equal. */
-function canon(v: unknown): unknown {
-    const j = JSON.parse(JSON.stringify(v ?? null)) as unknown
-    const walk = (x: unknown): unknown => {
-        if (Array.isArray(x)) return x.map(walk)
-        if (x && typeof x === 'object')
-            return Object.fromEntries(
-                Object.entries(x as Record<string, unknown>)
-                    .filter(([, y]) => y !== null && y !== undefined)
-                    .sort(([a], [b]) => a.localeCompare(b))
-                    .map(([k, y]) => [k, walk(y)])
-            )
-        return x
-    }
-    return walk(j)
-}
-const same = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
 
 // ---------------------------------------------------------------- reading
 

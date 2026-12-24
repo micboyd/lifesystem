@@ -1,3 +1,4 @@
+import { loadText, type PlanLoad } from '@adminlife/shared/judging/trainingPlans'
 import { useEffect, useState } from 'react'
 import { BringChecklist } from '../BringList'
 import { VideoButton } from '../ExerciseVideo'
@@ -92,7 +93,10 @@ export default function WorkoutDetail({
     stepTicks,
     onToggleStep,
     lastLog = null,
+    loads,
 }: {
+    /** The training plan's loads for the day, by exercise id. */
+    loads?: ReadonlyMap<string, PlanLoad>
     workout: Workout
     exercisesById: Map<string, Exercise>
     /** Where this session's packing ticks are kept (a plan entry or the workout). */
@@ -146,7 +150,7 @@ export default function WorkoutDetail({
                         >
                             <span>#</span>
                             <span>Exercise</span>
-                            <span>Sets</span>
+                            <span>{loads?.size ? 'Plan' : 'Sets'}</span>
                             <span className="text-right">Last time</span>
                         </div>
                         {rows.length === 0 ? (
@@ -155,7 +159,9 @@ export default function WorkoutDetail({
                             <ol className="flex flex-col gap-1">
                                 {rows.map(({ item, ex, index }, n) => {
                                     const last = topWeight(lastLog, ex.name)
-                                    const sr = phase === 'main' ? formatSetsReps(item) : formatAmount(item)
+                                    const load = phase === 'main' ? loads?.get(ex._id) : undefined
+                                    // The plan's target for the day stands in for the workout's own sets.
+                                    const sr = load ? loadText(load) : phase === 'main' ? formatSetsReps(item) : formatAmount(item)
                                     return (
                                         <li key={index} className="bg-[#f4f4f4]">
                                             <div className="grid min-h-14 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2 sm:min-h-[60px] sm:grid-cols-[28px_minmax(0,1fr)_90px_110px] sm:gap-3.5">

@@ -58,3 +58,22 @@ export function applyResult<S extends Record<string, unknown>>(
         ...(opts.auditId ? { auditId: opts.auditId } : {}),
     }
 }
+
+/** A value with keys sorted and nulls dropped, so stored and sent forms compare equal. */
+function canon(v: unknown): unknown {
+    const j = JSON.parse(JSON.stringify(v ?? null)) as unknown
+    const walk = (x: unknown): unknown => {
+        if (Array.isArray(x)) return x.map(walk)
+        if (x && typeof x === 'object')
+            return Object.fromEntries(
+                Object.entries(x as Record<string, unknown>)
+                    .filter(([, y]) => y !== null && y !== undefined)
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([k, y]) => [k, walk(y)])
+            )
+        return x
+    }
+    return walk(j)
+}
+/** Equal once stored and sent forms are brought to one shape (see canon). */
+export const sameValue = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))

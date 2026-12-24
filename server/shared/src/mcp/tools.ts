@@ -4,7 +4,7 @@ import { FinancePlan, MonthString } from '../finance/schema'
 import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, DateString, DeleteMealsInput, DeletePlanInput, MealSlotSchema, PlanMealsInput, SaveMealsInput } from '../nutrition/schema'
 import { MAX_CLEAR_DAYS } from '../nutrition/plan'
 import { isRealDate } from '../nutrition/state'
-import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, SaveFitnessLibraryInput } from '../fitness/schema'
+import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, GetTrainingPlansInput, MAX_PLANNER_ADDS, SaveFitnessLibraryInput, SaveTrainingPlanInput } from '../fitness/schema'
 import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
@@ -340,13 +340,15 @@ export const getFitnessPlanner = define({
     title: 'Read the fitness planner',
     description:
         'Read the fitness planner day by day: each planned workout or conditioning session (with its entry id, part ' +
-        'of the day, skipped or not, and the training plan that placed it), day and week flags, and what was ' +
-        `actually logged. Up to ${MAX_FITNESS_PLANNER_DAYS} days at once. Read it before edit_fitness_planner.`,
+        'of the day, skipped or not, the training plan that placed it and the plan phase the day is in), day and ' +
+        'week flags, and what was actually logged. With include_log_details, each planned workout also carries that ' +
+        `day's loads (target weight, sets and reps from its plan). Up to ${MAX_FITNESS_PLANNER_DAYS} days at once. ` +
+        'Read it before edit_fitness_planner.',
     scope: 'read',
     inputSchema: {
         start: DateString.optional().describe('First day. Defaults to today (UK).'),
         end: DateString.optional().describe('Last day, inclusive. Defaults to six days after start (a week).'),
-        include_log_details: z.boolean().default(false).describe('true: include each logged exercise’s sets (weight × reps).'),
+        include_log_details: z.boolean().default(false).describe('true: include each logged exercise’s sets (weight × reps), and each planned workout’s loads for the day.'),
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
     async run(api, input) {
@@ -388,10 +390,15 @@ export const editFitnessPlanner = define({
     title: 'Change the fitness planner',
     description:
         'Change the fitness planner in one go. add: put a workout or conditioning session (by id or name) on a day and ' +
-        'part of the day. update: move an entry (by entry id) to another day or part, mark it skipped with a reason or ' +
-        'unskip it, or silence its clash / overload warnings. remove: take entries off the planner (an entry sent to ' +
-        'the watch comes off the Garmin calendar too). notes: set or remove a day or week flag. Every item is checked ' +
-        'first; if any is wrong, nothing is written.\n\n' +
+        'part of the day; with plan it joins that training plan’s schedule, and with repeat it goes on every so many ' +
+        `weeks until a date, leaving out the except days (at most ${MAX_PLANNER_ADDS} entries a call once expanded). ` +
+        'Sending the same add again places nothing new, even for a day whose entry was since moved or swapped. ' +
+        'update: move an entry (by entry id) to another day or part, swap in another workout or session (replace), ' +
+        'attach it to a plan or detach it (plan: null), mark it skipped with a reason or unskip it, or silence its ' +
+        'clash / overload warnings. remove: take entries off the planner (an entry sent to the watch comes off the ' +
+        'Garmin calendar too). Moves, swaps and removals of a plan’s entries are kept in its schedule, so re-applying ' +
+        'the plan in the app keeps them. notes: set or remove a day or week flag. Every item is checked first; if any ' +
+        'is wrong, nothing is written.\n\n' +
         DRY_RUN_RULE,
     scope: 'write',
     inputSchema: {
@@ -402,6 +409,44 @@ export const editFitnessPlanner = define({
     async run(api, input) {
         const { dry_run, ...rest } = input
         const result = await api.editFitnessPlanner(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const getTrainingPlans = define({
+    name: 'get_training_plans',
+    title: 'Read training plans',
+    description:
+        'Read training plans: dates, goal, phases (with their dates and which one is current), loads (target weight, ' +
+        'sets and reps by exercise and date), readiness rules, the week at a glance, the library items each plan uses, ' +
+        'and how many sessions it has scheduled and on the planner. With schedule, the day-by-day schedule too.',
+    scope: 'read',
+    inputSchema: GetTrainingPlansInput.shape,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        return { result: await api.getTrainingPlans({ plan: input.plan, schedule: input.schedule }) }
+    },
+})
+
+export const saveTrainingPlan = define({
+    name: 'save_training_plan',
+    title: 'Make or edit a training plan',
+    description:
+        'Make a training plan, or edit one (by id or name): its name, dates, goal, phases, loads and readiness rules. ' +
+        'Only the fields sent change. Phases merge by name and loads by exercise and start day; send remove: true to ' +
+        'take one off. A load gives from (and optionally to) or a phase, whose dates it takes. Phases must sit inside ' +
+        'the plan and not overlap. Put sessions on the plan with edit_fitness_planner (add with plan). Importing a ' +
+        'whole plan document, and deleting a plan, are done in the app.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...SaveTrainingPlanInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.saveTrainingPlan(rest, { dryRun: dry_run })
         return { result, isError: !result.ok }
     },
 })
@@ -644,6 +689,8 @@ export const TOOLS: ToolDefinition[] = [
     saveFitnessLibrary,
     editFitnessPlanner,
     deleteFitnessItems,
+    getTrainingPlans,
+    saveTrainingPlan,
     getCalendar,
     editCalendarEvents,
     editCalendars,

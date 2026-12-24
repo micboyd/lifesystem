@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { FilterQuery, Model, Types } from 'mongoose'
+import { trackPlanEntries } from '../lib/planScheduleSync'
 import { AuthRequest } from '../middleware/auth'
 import FitnessPlanEntry, {
     FITNESS_PLAN_KINDS,
@@ -210,7 +211,11 @@ export async function updateEntry(req: AuthRequest, res: Response) {
     if (explaining) entry.skipReason = skipReason.trim().slice(0, 280)
     if (skipping && !skipped) entry.skipReason = ''
 
-    if (entry.isModified()) await entry.save()
+    if (entry.isModified()) {
+        const track = await trackPlanEntries(req.userId!, { _id: entry._id })
+        await entry.save()
+        await track.sync()
+    }
 
     await entry.populate('workout')
     await entry.populate('session')
@@ -255,13 +260,19 @@ export async function reorderSlot(req: AuthRequest, res: Response) {
             },
         }))
 
-    if (ops.length > 0) await FitnessPlanEntry.bulkWrite(ops)
+    if (ops.length > 0) {
+        const track = await trackPlanEntries(req.userId!, { _id: { $in: [...ownedIds] } })
+        await FitnessPlanEntry.bulkWrite(ops)
+        await track.sync()
+    }
     res.json({ message: 'OK', data: { reordered: ops.length } })
 }
 
 /** DELETE /api/fitness-plan/:id — remove a planned item. */
 export async function deleteEntry(req: AuthRequest, res: Response) {
+    const track = Types.ObjectId.isValid(req.params.id) ? await trackPlanEntries(req.userId!, { _id: req.params.id }) : null
     const entry = await FitnessPlanEntry.findOneAndDelete({ _id: req.params.id, user: req.userId })
+    await track?.sync()
     if (!entry) {
         res.status(404).json({ message: 'Entry not found' })
         return
@@ -301,12 +312,10 @@ export async function copyWeek(req: AuthRequest, res: Response) {
     // Wipe the selected categories from the target week — bar the kept
     // entries — then clone the source.
     const keep = keepIds(req.body.keep)
-    await FitnessPlanEntry.deleteMany({
-        user: req.userId,
-        date: { $in: toDays },
-        kind: { $in: uniqueKinds },
-        _id: { $nin: keep },
-    })
+    const cleared = { date: { $in: toDays }, kind: { $in: uniqueKinds }, _id: { $nin: keep } }
+    const track = await trackPlanEntries(req.userId!, cleared)
+    await FitnessPlanEntry.deleteMany({ user: req.userId, ...cleared })
+    await track.sync()
     const kept = keep.length
         ? await FitnessPlanEntry.find({ user: req.userId, _id: { $in: keep }, date: { $in: toDays } })
         : []
@@ -355,11 +364,10 @@ export async function clearRange(req: AuthRequest, res: Response) {
         return
     }
     // Dates are zero-padded ISO strings, so a lexicographic range is a date range.
-    const { deletedCount } = await FitnessPlanEntry.deleteMany({
-        user: req.userId,
-        date: { $gte: start, $lte: end },
-        _id: { $nin: keepIds(req.body.keep) },
-    })
+    const range = { date: { $gte: start, $lte: end }, _id: { $nin: keepIds(req.body.keep) } }
+    const track = await trackPlanEntries(req.userId!, range)
+    const { deletedCount } = await FitnessPlanEntry.deleteMany({ user: req.userId, ...range })
+    await track.sync()
     res.json({ message: 'OK', data: { cleared: deletedCount ?? 0 } })
 }
 
@@ -401,6 +409,7 @@ interface RestoredEntry {
     /** Whether it had been skipped, and why. */
     skipped: boolean
     skipReason: string
+    originKey?: string
 }
 
 /**
@@ -446,6 +455,7 @@ export async function restoreWeek(req: AuthRequest, res: Response) {
                 r.skipped === true && typeof r.skipReason === 'string'
                     ? r.skipReason.trim().slice(0, 280)
                     : '',
+            ...(typeof r.originKey === 'string' ? { originKey: r.originKey.slice(0, 300) } : {}),
         })
     })
 
@@ -482,6 +492,7 @@ export async function restoreWeek(req: AuthRequest, res: Response) {
             ignoreOverload: e.ignoreOverload,
             skipped: e.skipped,
             skipReason: e.skipReason,
+            ...(e.originKey ? { originKey: e.originKey } : {}),
         }))
 
     const noteDocs = rows(req.body.notes)
@@ -501,8 +512,11 @@ export async function restoreWeek(req: AuthRequest, res: Response) {
             label: typeof n.label === 'string' ? n.label.trim() : '',
         }))
 
-    await FitnessPlanEntry.deleteMany({ user: userId, date: { $gte: start, $lte: end } })
+    const week = { date: { $gte: start, $lte: end } }
+    const track = await trackPlanEntries(userId, week)
+    await FitnessPlanEntry.deleteMany({ user: userId, ...week })
     if (docs.length > 0) await FitnessPlanEntry.insertMany(docs)
+    await track.sync()
 
     // A week flag is stored on its own Monday, which is inside the window, so
     // clearing the range never reaches a neighbouring week's flag.

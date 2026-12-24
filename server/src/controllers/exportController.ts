@@ -6,6 +6,7 @@ import { readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { readCalendar } from '../imports/calendar'
 import { readBodyLog } from '../imports/body'
 import { readGoals } from '../imports/goals'
+import { readTrainingPlans } from '../imports/trainingPlans'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
@@ -139,4 +140,15 @@ export async function exportGoals(req: AuthRequest, res: Response) {
     const status = typeof req.query.status === 'string' && ['active', 'completed', 'abandoned'].includes(req.query.status) ? req.query.status : undefined
     const dueBefore = typeof req.query.due_before === 'string' && isRealDate(req.query.due_before) ? req.query.due_before : undefined
     res.json({ message: 'OK', data: await readGoals(req.userId!, { status, dueBefore }) })
+}
+
+/** GET /api/export/training-plans?plan=&schedule=1 */
+export async function exportTrainingPlans(req: AuthRequest, res: Response) {
+    const plan = typeof req.query.plan === 'string' && req.query.plan.trim() ? req.query.plan.trim() : undefined
+    try {
+        res.json({ message: 'OK', data: await readTrainingPlans(req.userId!, { plan, schedule: req.query.schedule === '1' }) })
+    } catch (err) {
+        if (err instanceof ApiError) res.status(err.status).json({ message: err.message })
+        else throw err
+    }
 }

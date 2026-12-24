@@ -1,5 +1,5 @@
 import { LEVEL_LABELS, LevelBadge } from './WorkoutLevel'
-import { createContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { type Figure, AreaRow, ArrowButton, BarButton, TextTabs, DoneTick, FigureStrip, LoadBar, NextAction, NextBlock, PageHero, RowText, Tag, TickBox } from './Blok'
 import Spinner from './Spinner'
 import Button from './Button'
@@ -118,8 +118,10 @@ import {
 } from './planner/PlannerParts'
 import { DropGap, placeAt, usePlanDrag } from './planner/usePlanDrag'
 import { estimateWorkoutMinutes } from '../lib/phases'
+import { loadsOn, type PlanLoad } from '@adminlife/shared/judging/trainingPlans'
+import { listPlans } from '../services/plans'
 import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
-import type { ConditioningCategory, ConditioningGroup, DayStatus, WorkoutLevel } from '../types'
+import type { ConditioningCategory, ConditioningGroup, DayStatus, TrainingPlan, WorkoutLevel } from '../types'
 
 // ─── Kind presentation ────────────────────────────────────────────────────────
 
@@ -512,7 +514,29 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
         date: string
         /** The saved log, when reopening a done workout to edit it. */
         log?: WorkoutLog
+        /** The training plan's loads for that day, which prefill the sets. */
+        loads?: ReadonlyMap<string, PlanLoad>
     } | null>(null)
+    // Training plans, for each planned workout's loads on its day.
+    const [trainingPlans, setTrainingPlans] = useState<TrainingPlan[]>([])
+    useEffect(() => {
+        listPlans()
+            .then(setTrainingPlans)
+            .catch(() => {})
+    }, [])
+    const loadsFor = useCallback(
+        (entry: FitnessPlanEntry | null): ReadonlyMap<string, PlanLoad> | undefined => {
+            if (!entry || entry.kind !== 'workout') return undefined
+            // The entry's own plan, else the first plan whose dates cover the day.
+            const plan =
+                trainingPlans.find((p) => p._id === entry.plan) ??
+                trainingPlans.find((p) => p.planStart <= entry.date && entry.date <= p.planEnd)
+            if (!plan?.loads?.length) return undefined
+            const on = loadsOn(plan.loads, entry.date)
+            return on.size ? on : undefined
+        },
+        [trainingPlans]
+    )
     // A planned conditioning session open in the session logger.
     const [sessionTarget, setSessionTarget] = useState<ConditioningLogTarget | null>(null)
     // The planner export drawer — writes the weeks out as JSON, as they stand.
@@ -1504,6 +1528,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                     setMoving(entry)
                 }}
                 entry={detailEntry}
+                loads={loadsFor(detailEntry)}
                 exercisesById={exercisesById}
                 done={detailEntry ? isDone(detailEntry) : false}
                 doneLogId={detailEntry ? doneLogIdOf(detailEntry) : null}
@@ -1534,8 +1559,9 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                         )
                         return
                     }
+                    const loads = loadsFor(detailEntry)
                     setDetail(null)
-                    setLogTarget({ workout, date, log })
+                    setLogTarget({ workout, date, log, loads })
                 }}
                 onStartSession={(entry, logId, notes) => {
                     if (!entry.session) return
@@ -1570,6 +1596,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 byId={exercisesById}
                 defaultDate={logTarget?.date}
                 log={logTarget?.log}
+                loads={logTarget?.loads}
                 onSaved={(saved) => {
                     // Re-dated in the wrap-up: the planner's tick moves with it.
                     const prev = logTarget?.log?.date ?? logTarget?.date
@@ -2686,6 +2713,7 @@ function AddDrawer({
  */
 function PlannedDetailDrawer({
     entry,
+    loads,
     exercisesById,
     done,
     doneLogId,
@@ -2704,6 +2732,8 @@ function PlannedDetailDrawer({
     /** Open the move sheet for it. */
     onMove: (entry: FitnessPlanEntry) => void
     entry: FitnessPlanEntry | null
+    /** The training plan's loads for the entry's day, by exercise id. */
+    loads?: ReadonlyMap<string, PlanLoad>
     exercisesById: Map<string, Exercise>
     /** Whether this item already has a completion log on its day. */
     done: boolean
@@ -3073,6 +3103,7 @@ function PlannedDetailDrawer({
                                 stepTicks={steps.ticks}
                                 onToggleStep={steps.toggle}
                                 lastLog={lastLog}
+                                loads={loads}
                             />
                         ) : e.kind === 'conditioning' && e.session ? (
                             <ConditioningSessionDetail session={e.session} overview stats={false} />

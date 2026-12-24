@@ -29,6 +29,10 @@ export interface FitnessPlannerEntryView {
     skipReason?: string
     /** The training plan that placed it, if one did. */
     plan?: string
+    /** The plan phase the day falls in: the entry's own plan, else any plan covering the day. */
+    phase?: string
+    /** With details, for a workout: that day's target for each exercise the plan has a load for. */
+    loads?: { exercise: string; weight_kg?: number; sets?: number; reps?: number; notes?: string }[]
     /** Sent to the watch's calendar. */
     onGarmin?: boolean
 }
@@ -59,4 +63,54 @@ export interface FitnessPlannerView {
     end: string
     weekNotes: { id: string; week: string; color: string; label: string }[]
     days: FitnessPlannerDay[]
+}
+
+export interface TrainingPlanPhaseView {
+    name: string
+    start?: string
+    end?: string
+    /** The free-text dates, for phases saved before they had real ones. */
+    dates?: string
+    focus?: string
+    strength?: string
+    conditioning?: string
+    recovery_priority?: string
+    current?: boolean
+}
+
+export interface TrainingPlanLoadView {
+    exercise: string
+    exercise_id: string
+    from: string
+    to?: string
+    weight_kg?: number
+    sets?: number
+    reps?: number
+    notes?: string
+}
+
+export interface TrainingPlanView {
+    id: string
+    name: string
+    start: string
+    end: string
+    /** When it was last put on the planner, if it has been. */
+    applied_at?: string
+    goal?: unknown
+    current_phase?: string
+    phases: TrainingPlanPhaseView[]
+    loads: TrainingPlanLoadView[]
+    readiness_rules: string[]
+    weekly_template: { day: string; strength?: string; conditioning?: string }[]
+    items: { kind: 'workout' | 'conditioning'; role: string; id: string; name: string }[]
+    scheduled: number
+    /** On the planner now, placed by this plan. */
+    on_planner: number
+    schedule?: { date: string; part: FitnessPart; kind: 'workout' | 'conditioning'; name: string; role: string; notes?: string }[]
+    warnings: string[]
+}
+
+export interface TrainingPlansView {
+    today: string
+    plans: TrainingPlanView[]
 }

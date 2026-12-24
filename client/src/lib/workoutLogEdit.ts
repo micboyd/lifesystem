@@ -1,3 +1,4 @@
+import { loadText, type PlanLoad } from '@adminlife/shared/judging/trainingPlans'
 /**
  * Turning a workout — or a workout already logged — into the strength logger's
  * editable rows.
@@ -47,21 +48,30 @@ export function formatPrescription(e: WorkoutExercise, phase: SessionPhase = 'ma
 /** The initial rows for a workout: one per resolved exercise — warm-up, main,
  *  then cool-down, the order the server snapshots the log in — seeded with as
  *  many blank sets as the prescription calls for (at least one). */
-export function seedDrafts(workout: Workout, byId: Map<string, Exercise>): DraftExercise[] {
+/**
+ * The logger's rows for a workout as written. A training plan's loads for
+ * the day (by exercise id) prefill the weight, sets and reps; each stays
+ * editable like any typed value.
+ */
+export function seedDrafts(workout: Workout, byId: Map<string, Exercise>, loads?: ReadonlyMap<string, PlanLoad>): DraftExercise[] {
     return flattenPhases(workout)
         .map(({ phase, item }) => ({ phase, item, ex: byId.get(item.exercise) }))
         .filter((r): r is { phase: SessionPhase; item: WorkoutExercise; ex: Exercise } => !!r.ex)
         .map(({ phase, item, ex }) => {
             // Warm-up and cool-down lines are one tick each, not sets.
             const easy = phase !== 'main'
-            const count = easy ? 1 : Math.max(1, item.sets && item.sets > 0 ? item.sets : 1)
-            const reps = easy ? '' : seedReps(item.reps)
+            const load = easy ? undefined : loads?.get(ex._id)
+            const count = easy ? 1 : Math.max(1, load?.sets ?? (item.sets && item.sets > 0 ? item.sets : 1))
+            const reps = easy ? '' : load?.reps !== undefined ? String(load.reps) : seedReps(item.reps)
+            const weight = load?.weightKg !== undefined ? String(load.weightKg) : ''
+            const planTarget = load ? loadText(load) : ''
             return {
                 exerciseId: ex._id,
                 name: ex.name,
                 ...(phase !== 'main' ? { phase } : {}),
                 prescription: formatPrescription(item, phase),
-                sets: Array.from({ length: count }, () => ({ weight: '', reps })),
+                ...(planTarget ? { planTarget } : {}),
+                sets: Array.from({ length: count }, () => ({ weight, reps })),
             }
         })
 }
