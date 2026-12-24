@@ -10,25 +10,78 @@ to connect, and both use the same tools (`server/shared/src/mcp/tools.ts`):
 
 ## Tools
 
-| Tool | Scope | What it does |
-| --- | --- | --- |
-| `get_finance_month` | read | One month of the finance sheet: groups, rows, amounts, budgets, totals. `month` defaults to this month. |
-| `apply_finance_plan` | write | Applies a finance plan from a month onwards. **Dry run by default**: it returns every change with before/after values and the new totals. Pass `dry_run: false` to write. |
-| `get_meal_library` | read | The meal library: names, slots, macros per serving, ingredients, method. Filter by `query` or `types`. |
-| `get_nutrition_plans` | read | Nutrition Plans with the targets in force, opening targets and every dated change. `active_on` for only the Plans running that day. |
-| `get_meal_planner` | read | The planner day by day (default: this week, at most 42 days): meals per slot with status, away notes, totals, and what's left against the Plan. |
-| `plan_meals` | write | Adds meals to planner slots as planned. Only adds; a slot with an away note is refused. **Dry run by default**, with each day's totals before and after. |
-| `save_meals` | write | Adds library meals or edits them by name (only the fields given). New macros flow into days still only planned. **Dry run by default.** |
-| `adjust_plan_targets` | write | A dated target change on a Plan, kept in its history; earlier days keep their targets. **Dry run by default.** |
-| `create_nutrition_plan` | write | A new Plan (cut / maintain / gain) with daily targets (calories required) and optional kg per week. Refused if it overlaps another Plan. **Dry run by default.** |
-| `delete_nutrition_plan` | write, deletes | Deletes a Plan by name. Meals and planner entries are not touched. **Dry run by default.** |
-| `delete_meals` | write, deletes | Deletes library meals by name (or id), or `all: true`. Their planned entries go; eaten and skipped ones stay as history. An unknown name is an error. **Dry run by default.** |
-| `clear_meal_planner` | write, deletes | Removes planner entries between two dates (inclusive), optionally by slot or name. Planned only, unless `include_logged: true`; away notes stay. Up to 366 days. **Dry run by default.** |
-| `get_fitness_library` | read | Exercises, workouts, conditioning categories and sessions, in the backup file's shape, with ids. |
-| `get_fitness_planner` | read | The fitness planner day by day (at most 63 days): entries with ids, skipped state, plan, day and week flags, and logs. |
-| `save_fitness_library` | write | Adds or edits library items by name (`merge`, default, or `add`), through the same import the app's library backup uses. Never removes. **Dry run by default.** |
-| `edit_fitness_planner` | write, deletes | Adds, moves, skips and removes planner entries, and sets or removes day/week flags, all-or-nothing. A removed entry that was sent to Garmin comes off the watch. **Dry run by default.** |
-| `delete_fitness_items` | write, deletes | Deletes exercises, workouts, sessions or categories by id or name, with the app's knock-on effects (an exercise leaves its workouts; session logs are unlinked). **Dry run by default.** |
+Every write is a **dry run by default** (`dry_run: false` to apply), checks every item before writing anything,
+runs in one transaction and returns an `ApplyResult` (`ok`, `errors`, `warnings`, `summary`, `changes`, `auditId`).
+Items are matched by name ignoring case, or by id; a name that matches two items is an error listing their ids.
+Sending the same write again adds nothing.
+
+**Finance and savings**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_finance_month` | read | `month?` | One month of the finance sheet: groups, rows, amounts, budgets, totals. Defaults to this month. |
+| `apply_finance_plan` | write | `plan` | Applies a finance plan from a month onwards, with every change's before and after and the new totals. |
+| `get_savings_targets` | read | | Every savings target, priority first: pot, monthly amount, months, interest, status and whether it counts in the total. Also the combined monthly amount, the next month it changes and the finishing order. |
+| `save_savings_target` | write | `target?` (name or id to edit), `name?`, `mode?`, `target_amount?`, `monthly_amount?`, `starting_balance?`, `annual_interest_rate?`, `start_month?`, `end_month?`, `notes?`, `priority?`, `included?`, `rework?` | Adds a target or edits one. Only the fields sent change; a changed number reworks the figures with the app's own calculation. |
+
+**Weekly review**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_weekly_review` | read | `today?` | The week as the Weekly review page scores it: training, food and weigh-ins, the weight trend against the Plan's rate, every active goal's verdict (at risk first), the next 14 days (training, events, goal dates, plan and phase changes), drinking days this month and last, sleep, everyday spending and the one focus. Parts that can't be read are listed in `missing`. |
+
+**Goals**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_goals` | read | `status?`, `due_before?` | Every goal, fitness and life, with its target, progress, checkpoints and a verdict (`done`, `on_track`, `at_risk`, `missed`, `no_data`) and its reason, judged as the Goals pages judge them. |
+| `save_goals` | write | `goals?` (name, `new_name?`, `start?`, `due?`, `status?`, `notes?`, `served_by?`, `checkpoints?`, `track?`), `log?`, `tick?` | Adds or edits goals. Tracks: `lift`, `reps`, `run` (with `on_date` for a race), `body` (kg and/or body fat, `needs_scan`), `number` and `milestones`. `log` records number-goal totals; `tick` ticks checkpoints by hand. |
+| `delete_goals` | write, deletes | `goals` | Deletes goals by name or id, with their checkpoints and entries. The logs they read stay. |
+
+**Body**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_body_log` | read | `start?`, `end?` | Weigh-ins (default: the last 90 days) with body fat and its method (scan, scale, estimate), tape measurements, notes and photo counts; the smoothed trend, kg per week over four weeks and the last two fortnights' averages. |
+| `save_body_log` | write, deletes | `readings?` (date, `weight_kg`, `body_fat_pct`, `body_fat_method`, waist, chest, hips, neck, arms, thighs in cm, `notes`), `remove?` (dates) | One reading per day: on a day that has one, a field left out keeps its value and null clears it; a new day needs `weight_kg`. Removing a day with progress photos is refused. |
+
+**Fitness**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_fitness_library` | read | `scope?`, `query?` | Exercises, workouts, conditioning categories and sessions (with `dayRole`: match or club), with ids. |
+| `save_fitness_library` | write | `exercises?`, `workouts?`, `categories?`, `sessions?`, `mode?` | Adds or edits library items by name, through the app's library import. Never removes. |
+| `delete_fitness_items` | write, deletes | `exercises?`, `workouts?`, `sessions?`, `categories?` | Deletes library items with the app's knock-on effects. |
+| `get_training_plans` | read | `plan?`, `schedule?` | Training plans: dates, goal, phases (with dates and which is current), loads by exercise and date, readiness rules, the week at a glance and how many sessions are scheduled; with `schedule`, the day-by-day schedule. |
+| `save_training_plan` | write | `plan?`, `name?`, `start?`, `end?`, `goal?`, `phases?`, `loads?`, `readiness_rules?` | Makes or edits a plan. Phases merge by name; loads merge by exercise and start day, and can take a phase's dates. Refuses overlapping phases or loads outside the plan. |
+| `get_fitness_planner` | read | `start?`, `end?`, `include_log_details?` | The planner day by day (at most 63 days): entries with ids, their plan and phase, skipped state, flags and logs; with details, each planned workout's loads for that day and each log's sets. |
+| `edit_fitness_planner` | write, deletes | `add?` (with `plan?` and `repeat?`: `every_weeks`, `until`, `except`), `update?` (move, skip, `replace`, attach to a plan), `remove?`, `notes?` | Places, moves, swaps, skips and removes planner entries. Re-sending an add places nothing new, even where an entry has since been moved or swapped. A removed entry sent to Garmin comes off the watch. |
+| `save_fitness_logs` | write, deletes | `add?` (workout or session or `name`, `duration_min`, `distance_km`, `time`, `rpe`, `feel`, `notes`, `sets`), `update?`, `remove?` | Logs what was done, as the app logs it. The same item on the same day twice is refused. A run linked from the watch is let go, not deleted. |
+| `get_personal_bests` | read | `exercise?`, `since?` | Per exercise: the heaviest set, best estimated one-rep max and biggest session, and when the heaviest set was last beaten. The fastest 1 km, 5 km, 10 km, half and full marathon from watch and logged runs (the fastest stretch of a longer run counts), and the longest run. |
+
+**Nutrition**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_meal_library` | read | `query?`, `types?` | The meal library: slots, macros per serving, ingredients, method. |
+| `get_nutrition_plans` | read | `active_on?` | Plans with their targets in force, every dated change, goal and training-day settings. |
+| `get_meal_planner` | read | `start?`, `end?` | The planner day by day (at most 42 days): meals per slot, away notes, totals, the day's type (`rest`, `standard`, `hard`, with the reason) and its targets after the training-day shift. |
+| `plan_meals` | write | `placements` | Adds meals to planner slots as planned. Only adds; a slot with an away note is refused. |
+| `save_meals` | write | `meals` | Adds library meals or edits them by name. New macros flow into days still only planned. |
+| `create_nutrition_plan` | write | `name`, `type`, `start_date`, `end_date`, `targets`, `weekly_rate_kg?`, `goal?`, `training_days?` (`hard_kcal`, `rest_kcal`, `balance_week`), `notes?` | A new Plan. With `training_days`, calories move by the day's training; `balance_week` keeps each Monday–Sunday week averaging the target. Refused if it overlaps another Plan. |
+| `edit_nutrition_plan` | write | `plan`, `name?`, `type?`, `start_date?`, `end_date?`, `weekly_rate_kg?`, `goal?`, `training_days?`, `notes?` | Edits a Plan. Only the fields sent change; null clears one. Refuses an overlap, or dates that would strand a target change. |
+| `adjust_plan_targets` | write | `plan`, `effective_from`, `targets`, `reason?` | A dated target change kept in the Plan's history. |
+| `delete_nutrition_plan` | write, deletes | `plan` | Deletes a Plan by name. Meals and planner entries stay. |
+| `delete_meals` | write, deletes | `meals?`, `all?` | Deletes library meals. Their planned entries go; eaten and skipped ones stay. |
+| `clear_meal_planner` | write, deletes | `start`, `end`, `slots?`, `meal?`, `include_logged?` | Removes planner entries between two dates. Planned only unless `include_logged`. |
+
+**Calendar**
+
+| Tool | Scope | Inputs | What it does |
+| --- | --- | --- | --- |
+| `get_calendar` | read | `start?`, `end?`, `calendar?`, `query?` | Calendars and every event between two days (at most a year), repeats expanded into occurrences, with ids, part of the day, time, notes, location, type and flags. Imported meetings are marked read-only. |
+| `edit_calendar_events` | write, deletes | `add?`, `update?`, `remove?` | Adds, edits and removes events with the app's rules. `occurrence_date` changes or removes one occurrence of a repeating event; without it the whole series. Two events on one calendar can't share a part of a day. |
+| `edit_calendars` | write, deletes | `add?`, `update?`, `remove?` | Adds, renames, recolours, shows or hides calendars, or sets the default. A removed calendar's events move to the default, as in the app; the default can't be removed. |
 
 Deletes are allowed, but every one is a dry run first, and each applied write
 runs in one MongoDB transaction with its audit entry (source `mcp`, the tool
@@ -150,13 +203,19 @@ Claude Desktop can also use the remote connector (section 1) instead, with no to
 - `server/shared/` (`@adminlife/shared`): the Zod finance reader and planner, the apply contract (`ApplyResult`), the tool
   definitions, and `createAdminLifeMcpServer(apiFor)`. The tools only see an `ApiClient` interface.
 - `server/src/mcp/`: the remote build. `/mcp` checks the bearer token (OAuth or PAT), and then each tool call
-  goes through `inProcessApi`. That calls the same `applyFinance` / `readFinanceMonth` functions the REST routes
-  use, as you, with per-tool scope checks and rate limits.
+  goes through `inProcessApi`. That calls the same read and apply functions (`server/src/imports/`) the REST
+  routes use, as you, with per-tool scope checks and rate limits (per token: 120 reads and 20 writes a minute;
+  a dry run counts as a write).
+- `server/shared/src/judging/`: the rules both the app and the server judge by (goal verdicts, phases and loads,
+  day types and training-day calories, savings figures, the weekly review's scores, weight and nutrition trends),
+  so a verdict over MCP is the verdict on the page.
 - `server/src/oauth/`: the OAuth 2.1 server. It supports dynamic registration, PKCE S256 only, rotating refresh
   tokens, and only hashes are stored. Access tokens only work on `/mcp`.
-- `mcp/`: the stdio build. Its `ApiClient` calls the REST API over HTTPS (`/api/export/finance-month`,
-  `/api/finances/import?dryRun=1`).
+- `mcp/`: the stdio build. Its `ApiClient` calls the REST API over HTTPS: reads under `/api/export/*`
+  (for example `/api/export/goals`, `/api/export/weekly-review`), writes on each area's apply route with
+  `?dryRun=1` for a dry run (for example `/api/goals/apply`, `/api/plans/save`, `/api/workout-logs/apply`).
 
 Tests: `npm test --prefix server/shared` (golden planner cases, tools over an in-memory MCP client),
-`npm test --prefix server` (OAuth flows, finance dry run vs apply, an end-to-end OAuth + MCP run),
+`npm test --prefix server` (OAuth flows, every tool's dry run / bad input / audit / re-run, and two end-to-end
+OAuth + MCP runs: `src/mcp/e2e.test.ts`, and `src/mcp/plan2027.e2e.test.ts`, which builds a 2027 plan end to end),
 `npm test --prefix mcp`.

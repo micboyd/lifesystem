@@ -1,12 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
-import { randomBytes, createHash } from 'crypto'
+import { randomBytes } from 'crypto'
 import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import samplePlan from '../../../docs/imports/finance-plan-2026-12.json'
 import { createApp } from '../app'
 import { TOOLS } from '@adminlife/shared'
@@ -16,6 +14,7 @@ import FinanceEntry from '../models/FinanceEntry'
 import Meal from '../models/Meal'
 import MealPlanEntry from '../models/MealPlanEntry'
 import { applyFinance } from '../imports/finance'
+import { connect as connectAs, form, mcpClient as mcpClientAt, textOf } from './testClient'
 
 /**
  * The whole remote connector, over HTTP, the way Claude uses it: discover
@@ -25,7 +24,6 @@ import { applyFinance } from '../imports/finance'
 let mongo: MongoMemoryReplSet
 let server: Server
 let base: string
-const REDIRECT = 'http://localhost:6274/oauth/callback'
 const EMAIL = 'me@example.test'
 const PASSWORD = 'correct horse battery staple'
 
@@ -52,68 +50,10 @@ afterAll(async () => {
     await mongo?.stop()
 })
 
-const form = (o: Record<string, string>) => ({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(o).toString(),
-    redirect: 'manual' as const,
-})
+const target = () => ({ base, email: EMAIL, password: PASSWORD })
+const connect = (opts: { allowWrite: boolean }) => connectAs(target(), opts)
+const mcpClient = (token: string) => mcpClientAt(base, token)
 
-/** Register, authorize and exchange; returns the token response. */
-async function connect(opts: { allowWrite: boolean }): Promise<Record<string, string>> {
-    const reg = await (await fetch(`${base}/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ client_name: 'Test client', redirect_uris: [REDIRECT] }),
-    })).json() as Record<string, string>
-    const verifier = randomBytes(32).toString('base64url')
-    const challenge = createHash('sha256').update(verifier).digest('base64url')
-    const q = new URLSearchParams({
-        client_id: reg.client_id,
-        redirect_uri: REDIRECT,
-        response_type: 'code',
-        code_challenge: challenge,
-        code_challenge_method: 'S256',
-        scope: 'read write',
-        state: 'xyz',
-        resource: `${base}/mcp`,
-    })
-    const page = await fetch(`${base}/authorize?${q}`)
-    expect(page.status).toBe(200)
-    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
-    const html = await page.text()
-    expect(html).toContain('Test client')
-    const signed = html.match(/name="request" value="([^"]+)"/)![1]
-
-    const wrong = await fetch(`${base}/authorize`, form({ request: signed, email: EMAIL, password: 'nope', action: 'allow' }))
-    expect(wrong.status).toBe(401)
-
-    const fields: Record<string, string> = { request: signed, email: EMAIL, password: PASSWORD, action: 'allow' }
-    if (opts.allowWrite) fields.allow_write = 'on'
-    const ok = await fetch(`${base}/authorize`, form(fields))
-    expect(ok.status).toBe(302)
-    const back = new URL(ok.headers.get('location')!)
-    expect(back.origin + back.pathname).toBe(REDIRECT)
-    expect(back.searchParams.get('state')).toBe('xyz')
-
-    const tokenRes = await fetch(
-        `${base}/token`,
-        form({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: verifier, redirect_uri: REDIRECT, client_id: reg.client_id, resource: `${base}/mcp` })
-    )
-    expect(tokenRes.status).toBe(200)
-    expect(tokenRes.headers.get('cache-control')).toBe('no-store')
-    return { ...((await tokenRes.json()) as Record<string, string>), clientId: reg.client_id }
-}
-
-async function mcpClient(accessToken: string) {
-    const client = new Client({ name: 'e2e', version: '1' })
-    await client.connect(
-        new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } })
-    )
-    return client
-}
-
-const textOf = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0].text)
 
 describe('remote MCP over OAuth', () => {
     it('answers an unauthenticated call with 401 and where to find auth', async () => {
