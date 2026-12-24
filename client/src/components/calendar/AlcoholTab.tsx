@@ -1,20 +1,8 @@
 import type { Event } from '../../types'
 
-/**
- * Drinking events that start in `month` (YYYY-MM), in date order. Pass every
- * loaded event, not just the visible ones — the count shouldn't change when a
- * calendar or category is filtered out of view.
- */
-export function alcoholEventsInMonth(events: Event[], month: string): Event[] {
-    return events
-        .filter((e) => e.alcohol && e.startDate.slice(0, 7) === month)
-        .sort((a, b) => a.startDate.localeCompare(b.startDate))
-}
-
-/** Distinct days with a drinking event — two events on one night count once. */
-export function drinkingDays(events: Event[]): number {
-    return new Set(events.map((e) => e.startDate)).size
-}
+// Shared with the MCP's weekly review, so both count drinking the same way.
+import { drinkingDays } from '@adminlife/shared/judging/alcohol'
+export { alcoholEventsInMonth, drinkingDays } from '@adminlife/shared/judging/alcohol'
 
 interface Props {
     /** The month's drinking events, from alcoholEventsInMonth. */

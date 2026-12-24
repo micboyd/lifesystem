@@ -368,47 +368,55 @@ export async function getStarlingSpend(req: AuthRequest, res: Response) {
     }
 
     const pick = (all: FlowItem[]) => (withIn ? all : all.filter((t) => t.direction === 'OUT'))
-    const key = `${req.userId}|${from}|${to}`
-    const hit = spendCache.get(key)
     const finished = to < localDate(new Date().toISOString())
     const wantsBalance = withIn && !finished
-    if (
-        hit &&
-        Date.now() - hit.at < (finished ? PAST_SPEND_CACHE_MS : SPEND_CACHE_MS) &&
-        (!wantsBalance || hit.balance !== undefined)
-    ) {
-        res.json({ message: 'OK', data: pick(hit.data), balance: wantsBalance ? hit.balance : null })
-        return
-    }
-
-    let data: FlowItem[]
-    let balance: number | null | undefined
-    const flightKey = `${key}|${wantsBalance}`
+    let flow: { data: FlowItem[]; balance: number | null | undefined }
     try {
-        let flight = spendInFlight.get(flightKey)
-        if (!flight) {
-            flight = Promise.all([
-                fetchFlow(from, to, Date.now() + SPEND_RETRY_BUDGET_MS),
-                // The payments still matter without it.
-                wantsBalance
-                    ? getAccountBalance().then(
-                          (b) => b.total,
-                          () => null
-                      )
-                    : undefined,
-            ])
-                .then(([data, balance]) => ({ data, balance }))
-                .finally(() => spendInFlight.delete(flightKey))
-            spendInFlight.set(flightKey, flight)
-        }
-        ;({ data, balance } = await flight)
+        flow = await loadFlow(String(req.userId), from, to, wantsBalance)
     } catch (err) {
         if (handleStarlingError(res, err)) return
         throw err
     }
+    res.json({ message: 'OK', data: pick(flow.data), balance: wantsBalance ? (flow.balance ?? null) : null })
+}
 
+/**
+ * The account's money in and out between two days, cached and shared between
+ * callers asking at once (the Statement, the weekly review and the MCP).
+ */
+async function loadFlow(userId: string, from: string, to: string, wantsBalance: boolean): Promise<{ data: FlowItem[]; balance: number | null | undefined }> {
+    const key = `${userId}|${from}|${to}`
+    const hit = spendCache.get(key)
+    const finished = to < localDate(new Date().toISOString())
+    if (hit && Date.now() - hit.at < (finished ? PAST_SPEND_CACHE_MS : SPEND_CACHE_MS) && (!wantsBalance || hit.balance !== undefined))
+        return { data: hit.data, balance: hit.balance }
+
+    const flightKey = `${key}|${wantsBalance}`
+    let flight = spendInFlight.get(flightKey)
+    if (!flight) {
+        flight = Promise.all([
+            fetchFlow(from, to, Date.now() + SPEND_RETRY_BUDGET_MS),
+            // The payments still matter without it.
+            wantsBalance
+                ? getAccountBalance().then(
+                      (b) => b.total,
+                      () => null
+                  )
+                : undefined,
+        ])
+            .then(([data, balance]) => ({ data, balance }))
+            .finally(() => spendInFlight.delete(flightKey))
+        spendInFlight.set(flightKey, flight)
+    }
+    const { data, balance } = await flight
     spendCache.set(key, { at: Date.now(), data, balance })
-    res.json({ message: 'OK', data: pick(data), balance: balance ?? null })
+    return { data, balance }
+}
+
+/** Money out between two days, as GET /finances/starling/spend gives it; null when Starling isn't set up. */
+export async function spendBetween(userId: string, from: string, to: string): Promise<FlowItem[] | null> {
+    if (!starlingConfigured()) return null
+    return (await loadFlow(userId, from, to, false)).data.filter((t) => t.direction === 'OUT')
 }
 
 // ── Balance ───────────────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@ import { readGoals } from '../imports/goals'
 import { readTrainingPlans } from '../imports/trainingPlans'
 import { readPersonalBests } from '../imports/logs'
 import { readSavingsTargets } from '../imports/savings'
+import { readWeeklyReview } from '../imports/review'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
@@ -165,4 +166,10 @@ export async function exportPersonalBests(req: AuthRequest, res: Response) {
 /** GET /api/export/savings-targets */
 export async function exportSavingsTargets(req: AuthRequest, res: Response) {
     res.json({ message: 'OK', data: await readSavingsTargets(req.userId!) })
+}
+
+/** GET /api/export/weekly-review?today= */
+export async function exportWeeklyReview(req: AuthRequest, res: Response) {
+    const today = typeof req.query.today === 'string' && isRealDate(req.query.today) ? req.query.today : undefined
+    res.json({ message: 'OK', data: await readWeeklyReview(req.userId!, { today }) })
 }

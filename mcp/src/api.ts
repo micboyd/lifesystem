@@ -8,6 +8,7 @@ import {
     type TrainingPlansView,
     type PersonalBestsView,
     type SavingsTargetsView,
+    type WeeklyReviewView,
     type CalendarRead,
     type FinanceApplyResult,
     type FinanceMonth,
@@ -130,6 +131,7 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             saveTrainingPlan: (input, { dryRun }) => write('/plans/save', input, dryRun),
             saveFitnessLogs: (input, { dryRun }) => write('/workout-logs/apply', input, dryRun),
             getSavingsTargets: () => read<SavingsTargetsView>('/export/savings-targets'),
+            getWeeklyReview: (q) => read<WeeklyReviewView>(`/export/weekly-review?today=${q.today}`),
             saveSavingsTarget: (input, { dryRun }) => write('/savings-targets/save', input, dryRun),
             getPersonalBests: (q) => {
                 const params = new URLSearchParams()

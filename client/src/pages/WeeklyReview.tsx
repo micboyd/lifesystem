@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import Alert from '../components/Alert'
-import { AreaRow, NextAction, NextBlock, PageHero, RowText, SectionTitle } from '../components/Blok'
+import { AreaRow, NextAction, NextBlock, PageHero, RowText, SectionTitle, Tag } from '../components/Blok'
 import Container from '../components/Container'
 import Spinner from '../components/Spinner'
 import { useConsistency, type ConsistencyData } from '../components/consistency/useConsistency'
-import { loadAhead, loadPastEvents, loadSpend, loadWatchDays } from '../components/review/reviewData'
+import { loadAhead, loadGoals, loadPastEvents, loadSpend, loadWatchDays } from '../components/review/reviewData'
+import { VERDICT } from '../components/goals/verdict'
+import type { GoalView } from '@adminlife/shared/goals/read'
 import { useLoaded, type Loaded } from '../components/review/useLoaded'
 import { useMoneyHidden } from '../components/useMoneyHidden'
 import { useInvalidate } from '../context/DataSyncContext'
@@ -84,6 +86,7 @@ function Review({ data }: { data: ConsistencyData }) {
     const spend = useLoaded(loadSpend, today)
     const watch = useLoaded(loadWatchDays, today)
     const pastEvents = useLoaded(loadPastEvents, today)
+    const goals = useLoaded(loadGoals, today)
 
     const watchDays = watch.status === 'ready' ? watch.data : []
     const scoresBetween = (from: string, to: string) =>
@@ -153,6 +156,10 @@ function Review({ data }: { data: ConsistencyData }) {
                     />
                     <SpendRow spend={spend} />
                 </div>
+            </Section>
+
+            <Section id="goals" title="Goals">
+                <GoalsContent goals={goals} today={today} />
             </Section>
 
             {(patterns.length > 0 || isPatternDataMissing) && (
@@ -477,5 +484,63 @@ function AheadContent({
                 ))}
             </div>
         </>
+    )
+}
+
+/** How far ahead "due next" looks: the same two weeks get_weekly_review gives. */
+const DUE_DAYS = 14
+
+/** Goals at risk or missed, with why, then the goal dates and checkpoints of the next two weeks. */
+function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: string }) {
+    if (goals.status === 'loading') return <Loading />
+    if (goals.status === 'failed')
+        return <Alert variant="danger">Couldn’t load your goals. Please try again shortly.</Alert>
+
+    const linkOf = (g: GoalView) => (g.model === 'life' ? `/goals/${g.id}` : '/fitness?tab=goals')
+    const atRisk = goals.data.filter((g) => g.verdict === 'at_risk' || g.verdict === 'missed')
+    const until = addDays(today, DUE_DAYS - 1)
+    const due = goals.data
+        .flatMap((g) => [
+            ...(g.due && g.due >= today && g.due <= until ? [{ id: `${g.id}-due`, date: g.due, title: g.on_date ? `${g.name}: race day` : `${g.name} is due`, goal: g }] : []),
+            ...g.checkpoints
+                .filter((c) => c.state !== 'met' && c.due >= today && c.due <= until)
+                .map((c) => ({ id: `${g.id}-${c.due}-${c.label}`, date: c.due, title: c.target ? `${c.label}: ${c.target}` : c.label, goal: g })),
+        ])
+        .sort((a, b) => a.date.localeCompare(b.date))
+
+    if (goals.data.length === 0)
+        return <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">No active goals.</p>
+    return (
+        <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-1.5">
+                <h3 className="text-[13px] font-medium text-neutral-700">At risk</h3>
+                {atRisk.length === 0 ? (
+                    <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">Nothing at risk. Every goal is on track or waiting on data.</p>
+                ) : (
+                    atRisk.map((g) => (
+                        <AreaRow key={g.id} color={COLOR.plain} to={linkOf(g)} cols="grid-cols-[5px_minmax(0,1fr)_auto]">
+                            <span className="py-3">
+                                <span className="block font-medium leading-snug">{g.name}</span>
+                                <span className="block text-[13px] leading-snug text-neutral-600">{g.reason}</span>
+                            </span>
+                            <Tag tone={VERDICT[g.verdict].tone}>{VERDICT[g.verdict].label}</Tag>
+                        </AreaRow>
+                    ))
+                )}
+            </div>
+            <div className="flex flex-col gap-1.5">
+                <h3 className="text-[13px] font-medium text-neutral-700">Due in the next two weeks</h3>
+                {due.length === 0 ? (
+                    <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">No goal dates or checkpoints in the next two weeks.</p>
+                ) : (
+                    due.map((d) => (
+                        <AreaRow key={d.id} color={COLOR.plain} to={linkOf(d.goal)}>
+                            <RowText title={d.title} meta={`${d.goal.name} · ${dayLabel(d.date, today)}`} />
+                            <Chevron />
+                        </AreaRow>
+                    ))
+                )}
+            </div>
+        </div>
     )
 }

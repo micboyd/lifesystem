@@ -10,6 +10,7 @@ import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
 import { GetPersonalBestsInput, SaveFitnessLogsInput } from '../logs/schema'
 import { SaveSavingsTargetInput } from '../savings/schema'
+import { GetWeeklyReviewInput } from '../review/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -101,6 +102,26 @@ const DRY_RUN_RULE =
 const dryRun = z.boolean().default(true).describe('true (default): preview only. false: write the changes.')
 
 const writeHints: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+
+export const getWeeklyReview = define({
+    name: 'get_weekly_review',
+    title: 'Read the weekly review',
+    description:
+        'The weekly review, worked out as the app’s Weekly review page does it: on a Sunday the week ending today, ' +
+        'any other day last week. Training (sessions done, skipped, missed, extra), food (calories, protein, meals, ' +
+        'the average day, the balance) and body (weigh-ins, latest weight and body fat, rate against the Plan), each ' +
+        'scored with the week before; every active goal as done, on_track, at_risk, missed or no_data with a ' +
+        'one-sentence reason and its next checkpoint; every day of the next 14 with training, events, goal dates ' +
+        'and Plan or phase changes; drinking (calendar events marked as drinking) this month and last; sleep from ' +
+        'the watch; everyday spending against the week before; and the suggested focus. Read it before a weekly ' +
+        'check-in.',
+    scope: 'read',
+    inputSchema: GetWeeklyReviewInput.shape,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        return { result: await api.getWeeklyReview({ today: input.today ?? currentDate() }) }
+    },
+})
 
 export const getSavingsTargets = define({
     name: 'get_savings_targets',
@@ -792,6 +813,7 @@ export const TOOLS: ToolDefinition[] = [
     applyFinancePlan,
     getSavingsTargets,
     saveSavingsTarget,
+    getWeeklyReview,
     getMealLibrary,
     getNutritionPlans,
     getMealPlanner,

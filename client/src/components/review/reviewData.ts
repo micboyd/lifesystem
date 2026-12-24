@@ -10,6 +10,7 @@ import { addDays } from '../../lib/calendar'
 import { weekAhead } from '../../lib/weekAhead'
 import { everydaySpendBetween, reviewWindow } from '../../lib/weeklyReview'
 import { MAX_PERIOD_DAYS } from '../consistency/useConsistency'
+import { listAllGoals } from '../../services/goals'
 
 /** What's planned for the rest of the week after the review, and that first day's to-dos. */
 export async function loadAhead(today: string) {
@@ -56,4 +57,9 @@ export async function loadWatchDays() {
 /** Calendar events over the same stretch the training and food records cover. */
 export function loadPastEvents(today: string) {
     return listEvents(addDays(today, -MAX_PERIOD_DAYS), today)
+}
+
+/** Active goals, judged on the server the way get_weekly_review judges them. */
+export async function loadGoals() {
+    return (await listAllGoals()).goals.filter((g) => g.status === 'active')
 }

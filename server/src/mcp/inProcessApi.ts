@@ -22,6 +22,7 @@ import { applyDeleteGoals, applySaveGoals, readGoals } from '../imports/goals'
 import { applySaveTrainingPlan, readTrainingPlans } from '../imports/trainingPlans'
 import { applySaveFitnessLogs, readPersonalBests } from '../imports/logs'
 import { applySaveSavingsTarget, readSavingsTargets } from '../imports/savings'
+import { readWeeklyReview } from '../imports/review'
 
 /**
  * The ApiClient the remote MCP server's tools use: the same functions the
@@ -152,6 +153,11 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async deleteGoals(input, opts) {
             admit()
             return applyDeleteGoals(ctx, input, opts)
+        },
+        async getWeeklyReview(q) {
+            admit()
+            if (!isRealDate(q.today)) throw new ApiError(400, 'today must be YYYY-MM-DD')
+            return readWeeklyReview(caller.userId, q)
         },
         async getSavingsTargets() {
             admit()
