@@ -253,6 +253,10 @@ export interface SessionPart {
     reps?: SessionRep[]
 }
 
+/** What a session is to the week, when it is more than training: a match, or club training. */
+export const SESSION_DAY_ROLES = ['match', 'club'] as const
+export type SessionDayRole = (typeof SESSION_DAY_ROLES)[number]
+
 /** Parts sit in three ordered phases: warmUp, main, coolDown. */
 export interface ConditioningSession extends Phased<SessionPart> {
     _id: string
@@ -266,6 +270,8 @@ export interface ConditioningSession extends Phased<SessionPart> {
     purpose?: string
     /** Easy, moderate or hard; null when not set. */
     level?: WorkoutLevel | null
+    /** A match or club training: always a hard day for nutrition. Unset on ordinary sessions. */
+    dayRole?: SessionDayRole | null
     /** Guidance on how / when to run the session. */
     howToUse?: string
     /** Setup to lay out before starting, one line each — e.g. where the cones go. */
@@ -603,6 +609,11 @@ export interface TargetStrategy {
     hardKcal?: number
     /** kcal removed on a rest day. */
     restKcal?: number
+    /**
+     * Keep each Monday-to-Sunday week averaging the phase's target: the shifts
+     * are evened out across the week's days, so a heavy week doesn't add up.
+     */
+    balanceWeek?: boolean
 }
 
 export interface NutritionPhase {

@@ -1,4 +1,5 @@
 import { LevelInput, LevelTag } from '../components/WorkoutLevel'
+import { FIELD_LABEL } from '../components/fieldStyles'
 import { RepList } from '../components/session/RepList'
 import { useEffect, useMemo, useState } from 'react'
 import ModuleLayout from '../components/ModuleLayout'
@@ -48,6 +49,7 @@ import type {
     SessionPart,
     SessionPhase,
     WorkoutLevel,
+    SessionDayRole,
 } from '../types'
 import { emptyPhases, mapPhases } from '../lib/phases'
 
@@ -632,6 +634,7 @@ function SessionFormDrawer({
     const [group, setGroup] = useState('')
     const [purpose, setPurpose] = useState('')
     const [level, setLevel] = useState<WorkoutLevel | null>(null)
+    const [dayRole, setDayRole] = useState<SessionDayRole | null>(null)
     const [parts, setParts] = useState<Phased<PartRow>>(emptyPhases)
     const [howToUse, setHowToUse] = useState('')
     const [helpers, setHelpers] = useState('')
@@ -645,6 +648,7 @@ function SessionFormDrawer({
         setGroup(editing?.group ?? '')
         setPurpose(editing?.purpose ?? '')
         setLevel(editing?.level ?? null)
+        setDayRole(editing?.dayRole ?? null)
         setParts(
             editing
                 ? mapPhases(editing, (list) => list.map((p) => ({ ...p, key: nextKey() })))
@@ -672,6 +676,7 @@ function SessionFormDrawer({
             group: group || null,
             purpose: purpose.trim() || undefined,
             level,
+            dayRole,
             ...mapPhases(parts, (list) =>
                 list
                     .map((p) => {
@@ -770,6 +775,23 @@ function SessionFormDrawer({
                 )}
 
                 <LevelInput value={level} onChange={setLevel} />
+
+                <div className="flex flex-col gap-1.5">
+                    <span className={FIELD_LABEL}>Day</span>
+                    <Segmented
+                        label="Day"
+                        value={dayRole ?? ''}
+                        onChange={(v) => setDayRole(v === '' ? null : v)}
+                        options={[
+                            { value: '', label: 'Training' },
+                            { value: 'match', label: 'Match' },
+                            { value: 'club', label: 'Club training' },
+                        ]}
+                    />
+                    <p className="text-[13px] text-neutral-500">
+                        A match or club training is always a hard day for a Plan that changes calories by training.
+                    </p>
+                </div>
 
                 <Textarea
                     label="Purpose"

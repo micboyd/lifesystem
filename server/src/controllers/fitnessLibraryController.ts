@@ -15,7 +15,7 @@ import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import { normaliseWorkouts, normKey, type NormExercise } from './workoutController'
 import { toAmount, toCategory, toPhasedParts } from './conditioningController'
 import { readVideoUrl } from '../lib/videoUrl'
-import { readLevel } from '../lib/workoutLevel'
+import { readDayRole, readLevel } from '../lib/workoutLevel'
 import { readHelpers } from '../lib/helpers'
 import { readWatchSteps } from '../lib/watchSteps'
 import { SESSION_PHASES, mapPhases } from '../lib/phases'
@@ -170,6 +170,7 @@ function exportSession(s: Lean, groupName: (id: string) => string | undefined) {
         category: s.category,
         group: s.group ? groupName(String(s.group)) : undefined,
         level: s.level,
+        dayRole: s.dayRole,
         purpose: s.purpose,
         howToUse: s.howToUse,
         helpers: s.helpers,
@@ -418,6 +419,7 @@ function parseFile(file: unknown, kinds: Kind[]): Parsed {
                     groupName: str(o.group),
                     purpose: str(o.purpose) || undefined,
                     ...readLevel(o),
+                    ...readDayRole(o),
                     ...toPhasedParts(o),
                     howToUse: str(o.howToUse) || undefined,
                     helpers: readHelpers(o),

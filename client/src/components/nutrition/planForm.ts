@@ -59,6 +59,8 @@ export interface FormState {
     cycling: boolean
     hardKcal: string
     restKcal: string
+    /** Set by Claude (edit_nutrition_plan): kept as it is when the Plan is saved here. */
+    balanceWeek: boolean
     /** Advanced review settings. Blank means "use the application default". */
     reviewWindowDays: string
     minimumDataDays: string
@@ -97,6 +99,7 @@ export function blankForm(): FormState {
         cycling: false,
         hardKcal: '',
         restKcal: '',
+        balanceWeek: false,
         reviewWindowDays: '',
         minimumDataDays: '',
         preferredDataDays: '',
@@ -136,6 +139,7 @@ export function formFrom(phase: NutritionPhase): FormState {
         cycling: phase.strategy?.type === 'activity',
         hardKcal: phase.strategy?.hardKcal?.toString() ?? '',
         restKcal: phase.strategy?.restKcal?.toString() ?? '',
+        balanceWeek: !!phase.strategy?.balanceWeek,
         reviewWindowDays: phase.adaptive?.reviewWindowDays?.toString() ?? '',
         minimumDataDays: phase.adaptive?.minimumDataDays?.toString() ?? '',
         preferredDataDays: phase.adaptive?.preferredDataDays?.toString() ?? '',
@@ -219,7 +223,12 @@ export function inputFrom(form: FormState): NutritionPhaseInput {
             : undefined,
         macroPolicy: { protein: form.proteinRole, fat: form.fatRole, carbs: form.carbsRole },
         strategy: form.cycling
-            ? { type: 'activity', hardKcal: readNumber(form.hardKcal), restKcal: readNumber(form.restKcal) }
+            ? {
+                  type: 'activity',
+                  hardKcal: readNumber(form.hardKcal),
+                  restKcal: readNumber(form.restKcal),
+                  ...(form.balanceWeek ? { balanceWeek: true } : {}),
+              }
             : undefined,
         notes: form.notes.trim() ? form.notes.trim() : undefined,
     }

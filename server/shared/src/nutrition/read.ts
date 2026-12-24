@@ -17,6 +17,8 @@ import {
     type PlannerEntryDoc,
     type Targets,
 } from './state'
+import { DEFAULT_HARD_KCAL as DEFAULT_HARD, DEFAULT_REST_KCAL as DEFAULT_REST, dayTypeReason, effectiveTargetsFor, type DayType } from '../judging/nutritionTargets'
+import type { FitnessPlanEntry, NutritionPhase } from '../judging/types'
 
 /**
  * Compact read views for the nutrition MCP tools and GET /api/export/...:
@@ -68,6 +70,10 @@ export interface NutritionPlanView {
     /** Intended kg per week, signed (negative = loss). */
     weeklyRateKg?: number
     goalMode?: string
+    /** What the Plan aims at, as get/edit take it. */
+    goal?: { target_weight_kg?: number; target_body_fat_pct?: number; target_date?: string; start_weight_kg?: number; start_body_fat_pct?: number; protein_floor_g?: number }
+    /** Calories by training day; absent when every day has the same target. */
+    trainingDays?: { hard_kcal: number; rest_kcal: number; balance_week: boolean }
     notes?: string
     /** The Plan's repeating meal week: weekday → slot → meal names. */
     menu?: Record<string, Partial<Record<MealSlot, string[]>>>
@@ -101,6 +107,10 @@ export function buildNutritionPlans(
             if (changes.length) view.changes = changes
             if (typeof p.weeklyRate === 'number') view.weeklyRateKg = p.weeklyRate
             if (p.goalMode) view.goalMode = p.goalMode
+            const goal = goalView(p)
+            if (goal) view.goal = goal
+            const days = trainingDaysView(p)
+            if (days) view.trainingDays = days
             if (p.notes) view.notes = p.notes
             if (p.menu?.length) {
                 const menu: NonNullable<NutritionPlanView['menu']> = {}
@@ -112,6 +122,25 @@ export function buildNutritionPlans(
             }
             return view
         })
+}
+
+function goalView(p: NutritionPlanDoc): NutritionPlanView['goal'] {
+    const g = p.goal
+    if (!g) return undefined
+    const out: NonNullable<NutritionPlanView['goal']> = {}
+    if (typeof g.targetWeightKg === 'number') out.target_weight_kg = g.targetWeightKg
+    if (typeof g.targetBodyFatPct === 'number') out.target_body_fat_pct = g.targetBodyFatPct
+    if (typeof g.targetDate === 'string') out.target_date = g.targetDate
+    if (typeof g.startWeightKg === 'number') out.start_weight_kg = g.startWeightKg
+    if (typeof g.startBodyFatPct === 'number') out.start_body_fat_pct = g.startBodyFatPct
+    if (typeof g.proteinFloorG === 'number') out.protein_floor_g = g.proteinFloorG
+    return Object.keys(out).length ? out : undefined
+}
+
+function trainingDaysView(p: NutritionPlanDoc): NutritionPlanView['trainingDays'] {
+    const s = p.strategy
+    if (s?.type !== 'activity') return undefined
+    return { hard_kcal: s.hardKcal ?? DEFAULT_HARD, rest_kcal: s.restKcal ?? DEFAULT_REST, balance_week: !!s.balanceWeek }
 }
 
 export interface PlannerMeal {
@@ -131,8 +160,13 @@ export interface PlannerDay {
     weekday: string
     /** The Plan covering the day. */
     plan?: string
-    /** Its targets in force that day. */
+    /** Its targets in force that day: on a Plan with training days, moved for the day's training. */
     targets?: Targets
+    /** On a Plan with training days: the day's type from the fitness planner, and why. */
+    dayType?: DayType
+    dayTypeReason?: string
+    /** The Plan's own target that day, before the training-day change. */
+    baseTargets?: Targets
     slots: Partial<Record<MealSlot, PlannerMeal[]>>
     /** Everything planned or eaten (skipped meals and away notes left out). */
     total: Macros
@@ -148,7 +182,13 @@ export interface MealPlanner {
 }
 
 /** The planner for start..end, inclusive. Every day is listed, empty or not. */
-export function buildMealPlanner(state: { plans: NutritionPlanDoc[]; entries: PlannerEntryDoc[] }, start: string, end: string): MealPlanner {
+export function buildMealPlanner(
+    state: { plans: NutritionPlanDoc[]; entries: PlannerEntryDoc[] },
+    start: string,
+    end: string,
+    /** The fitness planner over whole Monday-to-Sunday weeks covering start..end, for Plans with training days. */
+    fitness: FitnessPlanEntry[] | null = null
+): MealPlanner {
     const byDate = new Map<string, PlannerEntryDoc[]>()
     for (const e of state.entries) {
         if (e.date < start || e.date > end) continue
@@ -173,6 +213,15 @@ export function buildMealPlanner(state: { plans: NutritionPlanDoc[]; entries: Pl
         if (plan) {
             day.plan = plan.name
             day.targets = targetsOn(plan, date)
+            if (plan.strategy?.type === 'activity' && fitness) {
+                const t = effectiveTargetsFor(date, state.plans as unknown as NutritionPhase[], null, fitness)
+                if (t.dayType) {
+                    day.dayType = t.dayType
+                    day.dayTypeReason = dayTypeReason(date, fitness) ?? undefined
+                    day.baseTargets = day.targets
+                    if (t.goals) day.targets = cleanTargets(t.goals)
+                }
+            }
             day.left = leftOf(day.targets, planned)
         }
         return day

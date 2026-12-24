@@ -1,5 +1,5 @@
 import api from './api'
-import type { ApiResponse, ConditioningSession, Phased, SessionPart, WorkoutLevel } from '../types'
+import type { ApiResponse, ConditioningSession, Phased, SessionDayRole, SessionPart, WorkoutLevel } from '../types'
 import { importBody, importResult, type OverwriteMap, type ImportResult } from './imports'
 
 /** Fields the create/update endpoints accept. */
@@ -10,6 +10,8 @@ export interface ConditioningInput extends Partial<Phased<SessionPart>> {
     group?: string | null
     purpose?: string
     level?: WorkoutLevel | null
+    /** A match or club training: a hard day for nutrition. Null clears it. */
+    dayRole?: SessionDayRole | null
     howToUse?: string
     helpers?: string[]
 }

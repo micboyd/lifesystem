@@ -1,4 +1,4 @@
-import { readLevel } from '../lib/workoutLevel'
+import { readDayRole, readLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { Model, FilterQuery, Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
@@ -480,6 +480,7 @@ export async function importPlan(req: AuthRequest, res: Response) {
             : CONDITIONING_CATEGORIES[0],
         purpose: str(s.purpose),
         ...readLevel(s),
+        ...readDayRole(s),
         ...mapPhases(readPhased(s, 'parts'), toSessionParts),
         howToUse: str(s.howToUse),
         helpers: readHelpers(s),

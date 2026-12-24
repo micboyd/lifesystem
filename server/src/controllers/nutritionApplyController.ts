@@ -2,7 +2,7 @@ import { Response } from 'express'
 import type { ApplyResult } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { contextFromRequest, type AuditContext } from '../lib/audit'
-import { applyClearPlanner, applyCreatePlan, applyDeleteMeals, applyDeletePlan, applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
+import { applyClearPlanner, applyCreatePlan, applyEditPlan, applyDeleteMeals, applyDeletePlan, applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars } from '../imports/calendar'
 import { applySaveBodyLog } from '../imports/body'
@@ -63,3 +63,5 @@ export const deleteGoalsHttp = handler(applyDeleteGoals)
 export const saveTrainingPlanHttp = handler(applySaveTrainingPlan)
 /** POST /api/workout-logs/apply { add?, update?, remove? } — strength and conditioning logs both. */
 export const saveFitnessLogsHttp = handler(applySaveFitnessLogs)
+/** POST /api/nutrition-phases/edit { plan, …fields } */
+export const editNutritionPlanHttp = handler(applyEditPlan)

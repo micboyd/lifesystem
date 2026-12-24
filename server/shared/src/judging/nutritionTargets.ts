@@ -150,20 +150,32 @@ export const DAY_TYPE_LABELS: Record<DayType, string> = {
 export const DEFAULT_HARD_KCAL = 100
 export const DEFAULT_REST_KCAL = 150
 
-/**
- * Conditioning that reads as a hard day on its own. Cardio is the odd one out
- * deliberately — a steady half-hour is a training day, not a demanding one.
- */
-const DEMANDING_CONDITIONING = new Set(['HIIT', 'Endurance'])
+/** Categories that are recovery, not training: a day with only these is a rest day. */
+export const RECOVERY_CATEGORIES: ReadonlySet<string> = new Set(['Recovery', 'Mobility'])
+
+/** Categories that are a run, so an hour or more of one makes a hard day. */
+const RUN_CATEGORIES: ReadonlySet<string> = new Set(['Cardio', 'Endurance'])
+
+/** A run this long, in minutes, makes a hard day on its own. */
+export const LONG_RUN_MIN = 60
+
+/** Why a day is the type it is, in a few words: shown beside the day's target. */
+export function dayTypeReason(date: string, entries: FitnessPlanEntry[] | null, override?: DayType): string | null {
+    return classify(date, entries, override)?.reason ?? null
+}
 
 /**
  * Classify a date from what the fitness planner already has on it.
  *
  * Nutrition does not get its own training calendar — that would be a second
  * source of truth about the same week, and the two would drift within a month.
- * It reads the planner: two hard sessions in a day, or one demanding
- * conditioning session, is a hard day; a single ordinary session is a training
- * day; a day with nothing on it is a rest day.
+ * It reads the planner, leaving out skipped sessions:
+ *
+ * - **Rest:** nothing planned, or only recovery (Recovery or Mobility).
+ * - **Hard:** a match, club training, a run (Cardio or Endurance) of an hour or
+ *   more, any workout or session marked hard, or two or more sessions that
+ *   aren't recovery.
+ * - **Standard:** anything else.
  *
  * `entries` is the planner as loaded for a range covering the date. `null`
  * means it hasn't been read (still loading, or the load failed) and returns
@@ -175,20 +187,34 @@ export function classifyDay(
     entries: FitnessPlanEntry[] | null,
     override?: DayType
 ): DayType | null {
-    if (override) return override
+    return classify(date, entries, override)?.type ?? null
+}
+
+function classify(date: string, entries: FitnessPlanEntry[] | null, override?: DayType): { type: DayType; reason: string } | null {
+    if (override) return { type: override, reason: 'set by hand' }
     if (!entries) return null
 
-    const onDay = entries.filter((e) => e.date === date)
-    if (onDay.length === 0) return 'rest'
+    const onDay = entries.filter((e) => e.date === date && !e.skipped && isHardSession(e.kind))
+    const training = onDay.filter((e) => !(e.kind === 'conditioning' && RECOVERY_CATEGORIES.has(e.session?.category ?? '')))
+    if (onDay.length === 0) return { type: 'rest', reason: 'nothing planned' }
+    if (training.length === 0) return { type: 'rest', reason: 'recovery only' }
 
-    const hard = onDay.filter((e) => isHardSession(e.kind))
-    if (hard.length === 0) return 'rest'
-    if (hard.length > 1) return 'hard'
-
-    const only = hard[0]
-    const category = only.session?.category
-    if (category && DEMANDING_CONDITIONING.has(category)) return 'hard'
-    return 'standard'
+    for (const e of training) {
+        const s = e.session
+        if (s?.dayRole === 'match') return { type: 'hard', reason: `match: ${s.name}` }
+        if (s?.dayRole === 'club') return { type: 'hard', reason: `club training: ${s.name}` }
+    }
+    for (const e of training) {
+        const s = e.session
+        if (s && RUN_CATEGORIES.has(s.category) && (s.duration ?? 0) >= LONG_RUN_MIN) return { type: 'hard', reason: `${s.duration}-minute run: ${s.name}` }
+    }
+    for (const e of training) {
+        const item = e.workout ?? e.session
+        if (item?.level === 'hard') return { type: 'hard', reason: `marked hard: ${item.name}` }
+    }
+    if (training.length > 1) return { type: 'hard', reason: `${training.length} sessions` }
+    const only = training[0].workout ?? training[0].session
+    return { type: 'standard', reason: only ? `one session: ${only.name}` : 'one session' }
 }
 
 /**
@@ -203,6 +229,45 @@ export function activityModifier(
     if (dayType === 'hard') return phase.strategy.hardKcal ?? DEFAULT_HARD_KCAL
     if (dayType === 'rest') return -(phase.strategy.restKcal ?? DEFAULT_REST_KCAL)
     return 0
+}
+
+/** Monday of the week a date falls in (YYYY-MM-DD, UTC arithmetic). */
+export function mondayOfIso(date: string): string {
+    const d = new Date(`${date}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+    return d.toISOString().slice(0, 10)
+}
+
+function addIsoDays(date: string, n: number): string {
+    const d = new Date(`${date}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + n)
+    return d.toISOString().slice(0, 10)
+}
+
+/**
+ * A day's shift on a phase that balances its week: each day's own shift, less
+ * an even share of the week's net, so the days of the Monday-to-Sunday week
+ * that fall in the phase add up to its target exactly. Whole kcal; the odd
+ * ones left by rounding go to the earliest days. `fitness` must cover the
+ * whole week, or the days it misses read as rest.
+ */
+export function balancedModifier(date: string, phase: NutritionPhase, fitness: FitnessPlanEntry[]): number {
+    const monday = mondayOfIso(date)
+    const days = Array.from({ length: 7 }, (_, i) => addIsoDays(monday, i)).filter((d) => d >= phase.startDate && d <= phase.endDate)
+    const own = days.map((d) => activityModifier(phase, classifyDay(d, fitness)))
+    const net = own.reduce((a, b) => a + b, 0)
+    const n = days.length
+    const share = Math.trunc(net / n)
+    let odd = net - share * n
+    const shifts = own.map((m) => {
+        let step = share
+        if (odd !== 0) {
+            step += Math.sign(odd)
+            odd -= Math.sign(odd)
+        }
+        return m - step
+    })
+    return shifts[days.indexOf(date)] ?? 0
 }
 
 export interface EffectiveTargets extends ResolvedTargets {
@@ -234,7 +299,12 @@ export function effectiveTargetsFor(
 ): EffectiveTargets {
     const resolved = targetsFor(date, phases, settingsGoals)
     const dayType = classifyDay(date, fitness, override)
-    const modifier = resolved.source === 'phase' ? activityModifier(resolved.phase, dayType) : 0
+    const phase = resolved.source === 'phase' ? resolved.phase : null
+    const modifier = !phase
+        ? 0
+        : phase.strategy?.type === 'activity' && phase.strategy.balanceWeek && fitness && !override
+          ? balancedModifier(date, phase, fitness)
+          : activityModifier(phase, dayType)
 
     if (modifier === 0 || !resolved.goals?.calories) {
         return { ...resolved, dayType, modifier: 0, baseGoals: resolved.goals }

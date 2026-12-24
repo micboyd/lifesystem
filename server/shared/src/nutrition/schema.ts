@@ -74,6 +74,25 @@ export type ClearMealPlannerInputT = z.infer<typeof ClearMealPlannerInput>
 
 export const NUTRITION_PLAN_KINDS = ['cut', 'maintain', 'gain'] as const
 
+/** What the Plan is aiming at (the app's goal modes). */
+export const PLAN_GOAL_MODES = ['weight-loss', 'recomposition', 'maintenance', 'weight-gain'] as const
+
+export const PlanGoalInput = z.object({
+    mode: z.enum(PLAN_GOAL_MODES).optional().describe('What the Plan is for. Recomposition holds protein and reads body fat beside weight.'),
+    target_weight_kg: z.number().min(20).max(400).nullable().optional(),
+    target_body_fat_pct: z.number().min(2).max(70).nullable().optional(),
+    target_date: DateString.nullable().optional().describe('When the goal is aimed at. Usually the Plan’s end.'),
+    start_weight_kg: z.number().min(20).max(400).nullable().optional().describe('Weight when the Plan began: progress is measured from it.'),
+    start_body_fat_pct: z.number().min(2).max(70).nullable().optional(),
+    protein_floor_g: z.number().min(0).max(500).nullable().optional().describe('Protein held flat whatever calories do.'),
+})
+
+export const TrainingDaysInput = z.object({
+    hard_kcal: z.number().int().min(0).max(1500).describe('kcal added on a hard day: a match, club training, a run of an hour or more, a session marked hard, or two or more sessions.'),
+    rest_kcal: z.number().int().min(0).max(1500).describe('kcal taken off a rest day: nothing planned, or recovery only.'),
+    balance_week: z.boolean().default(false).describe('true: keep each Monday-to-Sunday week averaging the Plan’s target, so the shifts even out.'),
+})
+
 export const CreatePlanInput = z.object({
     name: z.string().min(1).max(120),
     type: z.enum(NUTRITION_PLAN_KINDS),
@@ -81,8 +100,32 @@ export const CreatePlanInput = z.object({
     end_date: DateString.describe('Last day, inclusive.'),
     targets: MacrosInput.describe('Daily targets. Calories are required.'),
     weekly_rate_kg: z.number().min(-2).max(2).optional().describe('Intended change in kg per week, e.g. -0.5 for a cut.'),
+    goal: PlanGoalInput.optional(),
+    training_days: TrainingDaysInput.optional().describe('Change the calories by the day’s training, read from the fitness planner. Leave out for the same target every day.'),
     notes: z.string().max(2000).optional(),
 })
+
+export const EditPlanInput = z.object({
+    plan: z.string().min(1).max(120).describe('The Plan’s name (matched ignoring case).'),
+    name: z.string().min(1).max(120).optional().describe('A new name.'),
+    type: z.enum(NUTRITION_PLAN_KINDS).optional(),
+    start_date: DateString.optional(),
+    end_date: DateString.optional(),
+    weekly_rate_kg: z.number().min(-2).max(2).nullable().optional(),
+    goal: PlanGoalInput.nullable().optional().describe('Only the goal fields sent change; null clears one, and goal: null clears the goal.'),
+    training_days: z
+        .object({
+            hard_kcal: TrainingDaysInput.shape.hard_kcal.optional(),
+            rest_kcal: TrainingDaysInput.shape.rest_kcal.optional(),
+            // No default here: a field not sent keeps what the Plan has.
+            balance_week: z.boolean().optional().describe('true: keep each Monday-to-Sunday week averaging the Plan’s target.'),
+        })
+        .nullable()
+        .optional()
+        .describe('Only the fields sent change; null: the same target every day.'),
+    notes: z.string().max(2000).nullable().optional(),
+})
+export type EditPlanInputT = z.infer<typeof EditPlanInput>
 export type CreatePlanInputT = z.infer<typeof CreatePlanInput>
 
 export const DeletePlanInput = z.object({

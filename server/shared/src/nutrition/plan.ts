@@ -1,6 +1,7 @@
 import type { z } from 'zod'
+import { DEFAULT_HARD_KCAL, DEFAULT_REST_KCAL } from '../judging/nutritionTargets'
 import { countChanges, type ApplyError, type ApplyResult, type Change } from '../diff'
-import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, DeleteMealsInput, DeletePlanInput, PlanMealsInput, SaveMealsInput } from './schema'
+import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, EditPlanInput, PlanGoalInput, TrainingDaysInput, DeleteMealsInput, DeletePlanInput, PlanMealsInput, SaveMealsInput } from './schema'
 import {
     addMacros,
     cleanTargets,
@@ -20,6 +21,8 @@ import {
     type NutritionPlanDoc,
     type NutritionState,
     type PlanAdjustmentDoc,
+    type PlanGoalDoc,
+    type PlanStrategyDoc,
     type PlannerEntryDoc,
     type Targets,
 } from './state'
@@ -53,6 +56,8 @@ export type NutritionOp =
     /** Planner entries go; the audit entry keeps each whole document. */
     | { kind: 'deleteEntries'; ids: string[] }
     | { kind: 'createPlan'; fields: NewPlanFields }
+    /** Fields set and fields removed on a Plan (edit_nutrition_plan). */
+    | { kind: 'updatePlan'; id: string; set: Record<string, unknown>; unset: string[] }
     | { kind: 'deletePlan'; id: string }
 
 export interface NewPlanFields {
@@ -62,6 +67,9 @@ export interface NewPlanFields {
     endDate: string
     targets: Targets
     weeklyRate?: number
+    goalMode?: string
+    goal?: PlanGoalDoc
+    strategy?: PlanStrategyDoc
     notes?: string
 }
 
@@ -563,8 +571,9 @@ export function planCreatePlan(payload: unknown, state: NutritionState, opts: { 
     const name = data.name.trim().replace(/\s+/g, ' ')
     const same = state.plans.find((p) => nameKey(p.name) === nameKey(name))
     if (same) return fail('name', `A Plan called "${same.name}" already exists.`)
-    const overlap = state.plans.find((p) => p.startDate <= data.end_date && p.endDate >= data.start_date)
-    if (overlap) return fail('start_date', `It overlaps "${overlap.name}" (${overlap.startDate} to ${overlap.endDate}). Pick dates outside it, or delete that Plan first.`)
+    const overlap = overlapError(state.plans, data.start_date, data.end_date)
+    if (overlap) return fail('start_date', overlap)
+    const goal = goalFrom(data.goal, undefined)
 
     const fields: NewPlanFields = {
         name,
@@ -573,9 +582,13 @@ export function planCreatePlan(payload: unknown, state: NutritionState, opts: { 
         endDate: data.end_date,
         targets: cleanTargets(data.targets),
         ...(data.weekly_rate_kg !== undefined ? { weeklyRate: data.weekly_rate_kg } : {}),
+        ...(data.goal?.mode ? { goalMode: data.goal.mode } : {}),
+        ...(goal ? { goal } : {}),
+        ...(data.training_days ? { strategy: strategyFrom(data.training_days, undefined)! } : {}),
         ...(data.notes?.trim() ? { notes: data.notes.trim() } : {}),
     }
     const out = { ...empty, extra: { plan: name } }
+    out.warnings.push(...goalWarnings(data.type, fields))
     if (data.end_date < opts.today) out.warnings.push('The whole Plan is in the past.')
     if (data.weekly_rate_kg !== undefined) {
         const r = data.weekly_rate_kg
@@ -609,4 +622,136 @@ export function planDeletePlan(payload: unknown, state: NutritionState): Nutriti
         ops: [{ kind: 'deletePlan', id: plan._id }],
         changes: [{ op: 'delete', entity: 'NutritionPhase', id: plan._id, key: `${plan.name} (${plan.startDate} to ${plan.endDate})`, before: { ...plan } }],
     }
+}
+
+// ── edit_nutrition_plan ──────────────────────────────────────────────────────
+
+/** The error for dates that overlap another Plan, or null. Plans may not overlap (create and edit). */
+export function overlapError(plans: NutritionPlanDoc[], start: string, end: string, exceptId?: string): string | null {
+    const overlap = plans.find((p) => p._id !== exceptId && p.startDate <= end && p.endDate >= start)
+    return overlap ? `It overlaps "${overlap.name}" (${overlap.startDate} to ${overlap.endDate}). Pick dates outside it, or move that Plan first.` : null
+}
+
+const GOAL_KEYS = {
+    target_weight_kg: 'targetWeightKg',
+    target_body_fat_pct: 'targetBodyFatPct',
+    target_date: 'targetDate',
+    start_weight_kg: 'startWeightKg',
+    start_body_fat_pct: 'startBodyFatPct',
+    protein_floor_g: 'proteinFloorG',
+} as const
+
+/** A goal as sent laid over the one there: a field sent sets it, null clears it. Undefined when nothing is left. */
+function goalFrom(sent: z.infer<typeof PlanGoalInput> | undefined, current: PlanGoalDoc | undefined): PlanGoalDoc | undefined {
+    const goal: PlanGoalDoc = { ...(current ?? {}) }
+    delete goal._id
+    for (const [k, field] of Object.entries(GOAL_KEYS)) {
+        const v = sent?.[k as keyof typeof GOAL_KEYS]
+        if (v === null) delete goal[field]
+        else if (v !== undefined) (goal as Record<string, unknown>)[field] = v
+    }
+    return Object.values(goal).some((v) => v !== undefined && v !== null) ? goal : undefined
+}
+
+/** Training-day settings as sent laid over the ones there. */
+function strategyFrom(sent: Partial<z.infer<typeof TrainingDaysInput>>, current: PlanStrategyDoc | undefined): PlanStrategyDoc {
+    const base = current?.type === 'activity' ? current : undefined
+    return {
+        type: 'activity',
+        hardKcal: sent.hard_kcal ?? base?.hardKcal ?? DEFAULT_HARD_KCAL,
+        restKcal: sent.rest_kcal ?? base?.restKcal ?? DEFAULT_REST_KCAL,
+        ...((sent.balance_week ?? base?.balanceWeek) ? { balanceWeek: true } : {}),
+    }
+}
+
+
+function goalWarnings(kind: NutritionPlanDoc['kind'], p: { goal?: PlanGoalDoc; startDate: string; endDate: string }): string[] {
+    const out: string[] = []
+    const g = p.goal
+    if (g?.targetDate && (g.targetDate < p.startDate || g.targetDate > p.endDate)) out.push(`The goal’s date ${g.targetDate} is outside the Plan (${p.startDate} to ${p.endDate}).`)
+    if (g?.targetWeightKg && g.startWeightKg) {
+        if (kind === 'cut' && g.targetWeightKg > g.startWeightKg) out.push('A cut aiming above its starting weight: check the figures.')
+        if (kind === 'gain' && g.targetWeightKg < g.startWeightKg) out.push('A gain aiming below its starting weight: check the figures.')
+    }
+    return out
+}
+
+export interface EditPlanExtra {
+    plan?: string
+}
+
+/**
+ * Edit a nutrition Plan: only the fields sent change. Dates may not overlap
+ * another Plan, and may not leave a dated target change outside the Plan (it
+ * would stop applying without saying so). Targets change through
+ * adjust_plan_targets, which keeps their history.
+ */
+export function planEditPlan(payload: unknown, state: NutritionState, opts: { today: string }): NutritionPlanOutput<EditPlanExtra> {
+    const empty = { errors: [] as ApplyError[], warnings: [] as string[], ops: [] as NutritionOp[], changes: [] as Change[], extra: {} as EditPlanExtra }
+    const { data, errors } = parse(EditPlanInput, payload)
+    if (!data) return { ...empty, errors }
+    const fail = (path: string, message: string) => ({ ...empty, errors: [{ path, message }] })
+    const found = state.plans.filter((p) => nameKey(p.name) === nameKey(data.plan) || p._id === data.plan)
+    if (found.length === 0) {
+        const names = state.plans.map((p) => `"${p.name}"`).join(', ')
+        return fail('plan', `No Plan called "${data.plan}".${names ? ` Plans: ${names}.` : ' There are no Plans.'}`)
+    }
+    if (found.length > 1) return fail('plan', `${found.length} Plans are called "${data.plan}": name one by id (${found.map((p) => p._id).join(', ')}).`)
+    const plan = found[0]
+
+    for (const k of ['start_date', 'end_date', 'goal.target_date'] as const) {
+        const v = k === 'goal.target_date' ? data.goal?.target_date : data[k]
+        if (v && !isRealDate(v)) return fail(k, `${v} is not a real date.`)
+    }
+    const start = data.start_date ?? plan.startDate
+    const end = data.end_date ?? plan.endDate
+    if (end < start) return fail('end_date', `The Plan would end (${end}) before it starts (${start}).`)
+    const overlap = overlapError(state.plans, start, end, plan._id)
+    if (overlap) return fail(data.start_date ? 'start_date' : 'end_date', overlap)
+    const stranded = (plan.adjustments ?? []).filter((a) => a.effectiveFrom < start || a.effectiveFrom > end)
+    if (stranded.length)
+        return fail(
+            data.start_date && stranded.some((a) => a.effectiveFrom < start) ? 'start_date' : 'end_date',
+            `The Plan has a target change from ${stranded.map((a) => a.effectiveFrom).join(', ')}, which the new dates leave outside it. Keep the dates around it.`
+        )
+    if (data.name) {
+        const name = data.name.trim().replace(/\s+/g, ' ')
+        const clash = state.plans.find((p) => p._id !== plan._id && nameKey(p.name) === nameKey(name))
+        if (clash) return fail('name', `A Plan called "${clash.name}" already exists.`)
+    }
+
+    const next: Record<string, unknown> = {
+        name: data.name ? data.name.trim().replace(/\s+/g, ' ') : plan.name,
+        kind: data.type ?? plan.kind,
+        startDate: start,
+        endDate: end,
+        weeklyRate: data.weekly_rate_kg === undefined ? plan.weeklyRate : (data.weekly_rate_kg ?? undefined),
+        notes: data.notes === undefined ? plan.notes : data.notes?.trim() || undefined,
+        goalMode: data.goal === null ? undefined : (data.goal?.mode ?? plan.goalMode),
+        goal: data.goal === null ? undefined : data.goal === undefined ? plan.goal : goalFrom(data.goal, plan.goal),
+        strategy: data.training_days === null ? undefined : data.training_days === undefined ? plan.strategy : strategyFrom(data.training_days, plan.strategy),
+    }
+    const now: Record<string, unknown> = { name: plan.name, kind: plan.kind, startDate: plan.startDate, endDate: plan.endDate, weeklyRate: plan.weeklyRate, notes: plan.notes, goalMode: plan.goalMode, goal: plan.goal, strategy: plan.strategy }
+    const set: Record<string, unknown> = {}
+    const unset: string[] = []
+    const before: Record<string, unknown> = {}
+    const after: Record<string, unknown> = {}
+    const canon = (v: unknown) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([k, y]) => y !== undefined && y !== null && k !== '_id').sort(([a], [b]) => a.localeCompare(b))) : x))
+    for (const k of Object.keys(next)) {
+        if (canon(next[k] ?? null) === canon(now[k] ?? null)) continue
+        before[k] = now[k] ?? null
+        after[k] = next[k] ?? null
+        if (next[k] === undefined) unset.push(k)
+        else set[k] = next[k]
+    }
+    const out = { ...empty, extra: { plan: (next.name as string) } }
+    if (!unset.length && !Object.keys(set).length) {
+        out.warnings.push(`"${plan.name}" is already like that.`)
+        return out
+    }
+    out.warnings.push(...goalWarnings(next.kind as NutritionPlanDoc['kind'], { goal: next.goal as PlanGoalDoc | undefined, startDate: start, endDate: end }))
+    if (start < plan.startDate && start < opts.today) out.warnings.push(`Days from ${start} are in the past: they will be judged against this Plan’s targets.`)
+    out.ops.push({ kind: 'updatePlan', id: plan._id, set, unset })
+    out.changes.push({ op: 'update', entity: 'NutritionPhase', id: plan._id, key: plan.name, before, after })
+    return out
 }

@@ -164,6 +164,8 @@ export interface ITargetStrategy {
     hardKcal?: number
     /** kcal removed on a rest day. */
     restKcal?: number
+    /** Keep each Monday-to-Sunday week averaging the target (judging/nutritionTargets balancedModifier). */
+    balanceWeek?: boolean
 }
 
 /**
@@ -292,6 +294,7 @@ const strategySchema = new Schema<ITargetStrategy>(
         type: { type: String, enum: TARGET_STRATEGIES, required: true, default: 'flat' },
         hardKcal: { type: Number, min: 0 },
         restKcal: { type: Number, min: 0 },
+        balanceWeek: { type: Boolean },
     },
     { _id: false }
 )

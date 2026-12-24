@@ -9,7 +9,7 @@ import { listWeightLogs } from '../../services/weightLogs'
 import { listDailyEnergy } from '../../services/dailyEnergy'
 import { addDays, todayKey } from '../../lib/calendar'
 import { phaseFor } from '../../lib/nutrition'
-import { effectiveTargetsFor } from '../../lib/nutritionTargets'
+import { effectiveTargetsFor, mondayOfIso } from '../../lib/nutritionTargets'
 import { usableRate, weightTrend } from '../../lib/nutritionTrend'
 import { rateStatus, trendSeries, type RateStatus } from '../../lib/weightTrend'
 import { planPace } from '../../lib/planPace'
@@ -88,7 +88,8 @@ async function load(today: string) {
     // Sessions can be logged a day either side of the plan.
     const logs = { from: addDays(from, -1), to: today }
     const [training, workoutLogs, conditioningLogs, meals, phases, weightLogs, energy] = await Promise.all([
-        listFitnessEntries(from, today),
+        // To the end of this week: a Plan that balances its week needs every day of it.
+        listFitnessEntries(from, addDays(mondayOfIso(today), 6)),
         listWorkoutLogs(logs),
         listConditioningLogs(logs),
         listMealEntries(from, today),

@@ -49,6 +49,7 @@ interface SessionLean extends Lean, Phased<ISessionPart> {
     category: string
     purpose?: string
     level?: string | null
+    dayRole?: string | null
     howToUse?: string
     helpers?: string[]
     watchSteps?: unknown[]
@@ -224,6 +225,7 @@ export async function buildPlanExport(plan: ITrainingPlan): Promise<PlanExport> 
             category: doc.category,
             purpose: doc.purpose,
             level: doc.level ?? undefined,
+            dayRole: doc.dayRole ?? undefined,
             ...mapPhases(doc, (list) =>
                 list.map((p) =>
                     compact({

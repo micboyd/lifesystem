@@ -5,7 +5,7 @@ import { listWeightLogs } from '../../services/weightLogs'
 import { listPlanEntries as listFitnessEntries } from '../../services/fitnessPlan'
 import { addDays } from '../../lib/calendar'
 import { sumEatenMacros } from '../../lib/nutrition'
-import { effectiveTargetsFor } from '../../lib/nutritionTargets'
+import { effectiveTargetsFor, mondayOfIso } from '../../lib/nutritionTargets'
 import { weightTrend, usableRate } from '../../lib/nutritionTrend'
 import { useAuth } from '../../context/AuthContext'
 import type { FitnessPlanEntry, MacroGoals, Macros, MealPlanEntry, NutritionPhase, WeightLog } from '../../types'
@@ -45,7 +45,8 @@ export function useNutritionToday(date: string): NutritionToday {
             listPlanEntries(date, date).catch(() => [] as MealPlanEntry[]),
             listNutritionPhases(date, date).catch(() => [] as NutritionPhase[]),
             listWeightLogs(addDays(date, -120)).catch(() => [] as WeightLog[]),
-            listFitnessEntries(date, date).catch(() => null),
+            // The whole Monday-to-Sunday week: a Plan that balances its week needs every day of it.
+            listFitnessEntries(mondayOfIso(date), addDays(mondayOfIso(date), 6)).catch(() => null),
         ])
             .then(([e, p, w, f]) => {
                 if (!active) return

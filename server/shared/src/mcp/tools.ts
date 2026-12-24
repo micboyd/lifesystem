@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { FinancePlan, MonthString } from '../finance/schema'
-import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, DateString, DeleteMealsInput, DeletePlanInput, MealSlotSchema, PlanMealsInput, SaveMealsInput } from '../nutrition/schema'
+import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, EditPlanInput, DateString, DeleteMealsInput, DeletePlanInput, MealSlotSchema, PlanMealsInput, SaveMealsInput } from '../nutrition/schema'
 import { MAX_CLEAR_DAYS } from '../nutrition/plan'
 import { isRealDate } from '../nutrition/state'
 import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, GetTrainingPlansInput, MAX_PLANNER_ADDS, SaveFitnessLibraryInput, SaveTrainingPlanInput } from '../fitness/schema'
@@ -125,7 +125,9 @@ export const getNutritionPlans = define({
     description:
         'Read the user’s nutrition Plans: dated stretches (cut / maintain / gain) with daily calorie and macro ' +
         'targets. Each Plan says whether it is running, upcoming or finished, the targets in force, its opening ' +
-        'targets, every dated target change with its reason, the intended kg per week, and its meal week if it has one.',
+        'targets, every dated target change with its reason, the intended kg per week, its goal, its training-day ' +
+        'settings (calories up on hard days, down on rest days, and whether each week balances), and its meal week ' +
+        'if it has one. get_meal_planner gives each day’s type and adjusted target.',
     scope: 'read',
     inputSchema: {
         active_on: DateString.optional().describe('Only the Plans running on this date. Leave out for every Plan.'),
@@ -142,7 +144,12 @@ export const getMealPlanner = define({
     description:
         'Read the nutrition planner day by day: each slot’s meals with macros and status (planned / eaten / ' +
         'skipped), away notes (at an event, no meal), the day’s total and what’s eaten, and the running Plan’s ' +
-        `targets with what's left. Up to ${MAX_PLANNER_DAYS} days at once. Read it before plan_meals.`,
+        `targets with what's left. On a Plan with training days, each day also has its type (hard / standard / ` +
+        `rest, from the fitness planner) with the reason, the target moved for it, and the Plan's own target. ` +
+        `Up to ${MAX_PLANNER_DAYS} days at once. Read it before plan_meals.\n\n` +
+        'Training days: rest is nothing planned or recovery only; hard is a match, club training, a run of 60 ' +
+        'minutes or more, a session marked hard, or two or more sessions; standard is anything else. Skipped ' +
+        'sessions don’t count. ',
     scope: 'read',
     inputSchema: {
         start: DateString.optional().describe('First day. Defaults to today (UK).'),
@@ -278,8 +285,14 @@ export const createNutritionPlan = define({
     title: 'Create a nutrition Plan',
     description:
         'Create a nutrition Plan: a dated stretch (cut / maintain / gain) with daily calorie and macro targets and, ' +
-        'optionally, the intended kg per week. Calories are required. It may not overlap another Plan: the error ' +
-        'names the one in the way. Change its targets later with adjust_plan_targets.\n\n' +
+        'optionally, the intended kg per week, a goal (weight, body fat, date) and training days: calories up on ' +
+        'hard days and down on rest days, read from the fitness planner, with balance_week keeping each ' +
+        'Monday-to-Sunday week averaging the target. Calories are required. It may not overlap another Plan: the ' +
+        'error names the one in the way. Change its targets later with adjust_plan_targets, and anything else with ' +
+        'edit_nutrition_plan.\n\n' +
+        'Training days: rest is nothing planned or recovery only; hard is a match, club training, a run of 60 ' +
+        'minutes or more, a session marked hard, or two or more sessions; standard is anything else. Skipped ' +
+        'sessions don’t count. ' + '\n\n' +
         DRY_RUN_RULE,
     scope: 'write',
     inputSchema: {
@@ -290,6 +303,28 @@ export const createNutritionPlan = define({
     async run(api, input) {
         const { dry_run, ...rest } = input
         const result = await api.createNutritionPlan(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const editNutritionPlan = define({
+    name: 'edit_nutrition_plan',
+    title: 'Edit a nutrition Plan',
+    description:
+        'Change a nutrition Plan’s name, type, dates, kg per week, goal, training days or notes: only the fields ' +
+        'sent change, and null clears one. New dates may not overlap another Plan, or leave one of its dated ' +
+        'target changes outside it; the error says which. Targets change with adjust_plan_targets, which keeps ' +
+        'their history.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...EditPlanInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.editNutritionPlan(rest, { dryRun: dry_run })
         return { result, isError: !result.ok }
     },
 })
@@ -722,6 +757,7 @@ export const TOOLS: ToolDefinition[] = [
     saveMeals,
     adjustPlanTargets,
     createNutritionPlan,
+    editNutritionPlan,
     deleteNutritionPlan,
     deleteMeals,
     clearMealPlanner,

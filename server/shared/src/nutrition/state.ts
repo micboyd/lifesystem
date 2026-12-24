@@ -60,8 +60,29 @@ export interface NutritionPlanDoc {
     adjustments?: PlanAdjustmentDoc[]
     weeklyRate?: number
     goalMode?: string
+    goal?: PlanGoalDoc
+    strategy?: PlanStrategyDoc
     notes?: string
     menu?: { day: number; slot: MealSlot; meal: string }[]
+}
+
+/** The parts of a Plan's goal (models/NutritionPhase IPhaseGoal) the tools read and write. */
+export interface PlanGoalDoc {
+    startWeightKg?: number
+    startBodyFatPct?: number
+    targetDate?: string
+    targetWeightKg?: number
+    targetBodyFatPct?: number
+    proteinFloorG?: number
+    [other: string]: unknown
+}
+
+/** Calorie cycling by training day (models/NutritionPhase ITargetStrategy). */
+export interface PlanStrategyDoc {
+    type: 'flat' | 'activity'
+    hardKcal?: number
+    restKcal?: number
+    balanceWeek?: boolean
 }
 
 /** A meal on a planner day. */

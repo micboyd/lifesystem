@@ -5,7 +5,7 @@ import type { AuditContext } from '../lib/audit'
 import { applyFinance, readFinanceMonth } from '../imports/finance'
 import {
     applyClearPlanner,
-    applyCreatePlan,
+    applyCreatePlan, applyEditPlan,
     applyDeleteMeals,
     applyDeletePlan,
     applyPlanMeals,
@@ -151,6 +151,10 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async deleteGoals(input, opts) {
             admit()
             return applyDeleteGoals(ctx, input, opts)
+        },
+        async editNutritionPlan(input, opts) {
+            admit()
+            return applyEditPlan(ctx, input, opts)
         },
         async saveFitnessLogs(input, opts) {
             admit()

@@ -5,6 +5,7 @@ import {
     planCreatePlan,
     planDeleteMeals,
     planDeletePlan,
+    planEditPlan,
     buildMealPlanner,
     buildNutritionPlans,
     nutritionApplyResult,
@@ -22,8 +23,11 @@ import {
     type NutritionPlanView,
     type NutritionState,
     type PlannerEntryDoc,
+    judging,
 } from '@adminlife/shared'
+type PlannedSession = judging.judgingTypes.FitnessPlanEntry
 import Meal from '../models/Meal'
+import FitnessPlanEntryModel from '../models/FitnessPlanEntry'
 import MealPlanEntry from '../models/MealPlanEntry'
 import NutritionPhase from '../models/NutritionPhase'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
@@ -91,6 +95,8 @@ function toPlan(p: Lean): NutritionPlanDoc {
         adjustments: (p.adjustments as NutritionPlanDoc['adjustments']) ?? [],
         ...(typeof p.weeklyRate === 'number' ? { weeklyRate: p.weeklyRate } : {}),
         ...(p.goalMode ? { goalMode: p.goalMode as string } : {}),
+        ...(p.goal ? { goal: JSON.parse(JSON.stringify(p.goal)) as NutritionPlanDoc['goal'] } : {}),
+        ...(p.strategy ? { strategy: JSON.parse(JSON.stringify(p.strategy)) as NutritionPlanDoc['strategy'] } : {}),
         ...(p.notes ? { notes: p.notes as string } : {}),
         menu: ((p.menu as { day: number; slot: MealSlot; meal: unknown }[]) ?? []).map((x) => ({ day: x.day, slot: x.slot, meal: id(x.meal) })),
     }
@@ -195,6 +201,15 @@ export const mongoNutritionStore: NutritionStore = {
                 case 'createPlan':
                     await NutritionPhase.create([{ user: userId, ...op.fields }], { session })
                     break
+                case 'updatePlan': {
+                    const $unset = Object.fromEntries(op.unset.map((k) => [k, 1]))
+                    await NutritionPhase.updateOne(
+                        { _id: op.id, user: userId },
+                        { ...(Object.keys(op.set).length ? { $set: op.set } : {}), ...(op.unset.length ? { $unset } : {}) },
+                        { session, runValidators: true }
+                    )
+                    break
+                }
                 case 'deletePlan': {
                     const filter = { user: userId, _id: op.id }
                     keep(await NutritionPhase.find(filter).session(session).lean())
@@ -302,6 +317,12 @@ export async function applyCreatePlan(ctx: AuditContext, payload: unknown, opts:
     return run(ctx, 'nutrition.create_nutrition_plan', planCreatePlan(payload, state, { today: deps.today() }), opts, deps)
 }
 
+/** edit_nutrition_plan / POST /api/nutrition-phases/edit */
+export async function applyEditPlan(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
+    const state = await deps.store.load(ctx.userId, {})
+    return run(ctx, 'nutrition.edit_nutrition_plan', planEditPlan(payload, state, { today: deps.today() }), opts, deps)
+}
+
 /** delete_nutrition_plan / POST /api/nutrition-phases/delete */
 export async function applyDeletePlan(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: NutritionDeps = defaultDeps) {
     const state = await deps.store.load(ctx.userId, {})
@@ -317,6 +338,30 @@ export async function readNutritionPlans(userId: string, q: { date: string; acti
     return buildNutritionPlans(state.plans, state.meals, q)
 }
 
-export async function readMealPlanner(userId: string, q: { start: string; end: string }, store = mongoNutritionStore): Promise<MealPlanner> {
-    return buildMealPlanner(await store.load(userId, q), q.start, q.end)
+export async function readMealPlanner(
+    userId: string,
+    q: { start: string; end: string },
+    store = mongoNutritionStore,
+    /** The fitness planner for whole weeks, for day types. Defaults to the user's planner. */
+    loadFitness: (userId: string, start: string, end: string) => Promise<PlannedSession[]> = plannerForDayTypes
+): Promise<MealPlanner> {
+    const state = await store.load(userId, q)
+    const cycling = state.plans.some((p) => p.strategy?.type === 'activity' && p.startDate <= q.end && p.endDate >= q.start)
+    const fitness = cycling ? await loadFitness(userId, judging.nutritionTargets.mondayOfIso(q.start), addIsoDays(judging.nutritionTargets.mondayOfIso(q.end), 6)) : null
+    return buildMealPlanner(state, q.start, q.end, fitness)
+}
+
+function addIsoDays(date: string, n: number): string {
+    const d = new Date(`${date}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + n)
+    return d.toISOString().slice(0, 10)
+}
+
+/** The fitness planner as the app's day-type rule reads it: each entry with its workout or session. */
+export async function plannerForDayTypes(userId: string, start: string, end: string): Promise<PlannedSession[]> {
+    const rows = await FitnessPlanEntryModel.find({ user: userId, date: { $gte: start, $lte: end } })
+        .populate('workout', 'name level duration')
+        .populate('session', 'name category duration level dayRole')
+        .lean()
+    return JSON.parse(JSON.stringify(rows)) as PlannedSession[]
 }

@@ -174,6 +174,7 @@ function readStrategy(v: unknown): ITargetStrategy | undefined {
         type: v.type as TargetStrategyType,
         hardKcal: readPositive(v.hardKcal),
         restKcal: readPositive(v.restKcal),
+        ...(v.balanceWeek === true ? { balanceWeek: true } : {}),
     }
 }
 

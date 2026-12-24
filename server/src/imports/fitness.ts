@@ -83,7 +83,7 @@ export async function readFitnessPlanner(userId: string, q: { start: string; end
         FitnessPlanEntry.find({ user: userId, date: range, kind: { $in: ['workout', 'conditioning'] } })
             .sort({ date: 1, order: 1, createdAt: 1 })
             .populate('workout', q.details ? 'name duration level warmUp.exercise main.exercise coolDown.exercise' : 'name duration level')
-            .populate('session', 'name duration level category')
+            .populate('session', 'name duration level category dayRole')
             .lean(),
         FitnessPlanNote.find({ user: userId, date: { $gte: mondayOf(q.start), $lte: q.end } }).sort({ date: 1 }).lean(),
         WorkoutLog.find({ user: userId, date: range }).sort({ date: 1, createdAt: 1 }).lean(),
@@ -106,7 +106,7 @@ export async function readFitnessPlanner(userId: string, q: { start: string; end
 
     const partRank = { morning: 0, afternoon: 1, evening: 2 } as const
     for (const e of entries) {
-        const item = (e.kind === 'workout' ? e.workout : e.session) as unknown as (Lean & { duration?: number; level?: string; category?: string }) | null
+        const item = (e.kind === 'workout' ? e.workout : e.session) as unknown as (Lean & { duration?: number; level?: string; category?: string; dayRole?: string }) | null
         if (!item) continue // its library item was deleted: the app hides it too
         const view: FitnessPlannerEntryView = {
             id: sid(e._id),
@@ -117,6 +117,7 @@ export async function readFitnessPlanner(userId: string, q: { start: string; end
             ...(item.duration ? { duration: item.duration } : {}),
             ...(item.level ? { level: item.level } : {}),
             ...(item.category ? { category: item.category } : {}),
+            ...(item.dayRole ? { dayRole: item.dayRole } : {}),
             ...(e.skipped ? { skipped: true, ...(e.skipReason ? { skipReason: e.skipReason } : {}) } : {}),
             ...(e.plan && plans.has(sid(e.plan)) ? { plan: plans.get(sid(e.plan)) } : {}),
             ...(e.garmin ? { onGarmin: true } : {}),

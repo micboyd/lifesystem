@@ -87,6 +87,7 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             deleteMeals: (input, { dryRun }) => write('/meals/delete', input, dryRun),
             clearMealPlanner: (input, { dryRun }) => write('/meal-plan/clear-range', input, dryRun),
             createNutritionPlan: (input, { dryRun }) => write('/nutrition-phases/create', input, dryRun),
+            editNutritionPlan: (input, { dryRun }) => write('/nutrition-phases/edit', input, dryRun),
             deleteNutritionPlan: (input, { dryRun }) => write('/nutrition-phases/delete', input, dryRun),
             async getFitnessLibrary(q) {
                 const params = new URLSearchParams({ scope: q.scope })

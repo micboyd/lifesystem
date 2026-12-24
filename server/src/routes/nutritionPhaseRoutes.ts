@@ -13,7 +13,7 @@ import {
 } from '../controllers/nutritionPhaseController'
 import { applyMenu, getApplied, saveMenu, unapplyMenu } from '../controllers/nutritionMenuController'
 import { requireAuth } from '../middleware/auth'
-import { adjustTargetsHttp, createPlanHttp, deletePlanHttp } from '../controllers/nutritionApplyController'
+import { adjustTargetsHttp, createPlanHttp, editNutritionPlanHttp, deletePlanHttp } from '../controllers/nutritionApplyController'
 
 const router = Router()
 router.use(requireAuth)
@@ -23,6 +23,7 @@ router.post('/', createNutritionPhase)
 router.post('/import', importNutritionPhases)
 router.post('/adjust-targets', adjustTargetsHttp)
 router.post('/create', createPlanHttp)
+router.post('/edit', editNutritionPlanHttp)
 router.post('/delete', deletePlanHttp)
 router.get('/import/last', lastImport)
 router.delete('/import/last', undoImport)

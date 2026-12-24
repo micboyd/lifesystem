@@ -117,7 +117,7 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
 
 /** Methods added for the 2027 plan: reads answer {}, writes an empty result. */
 const LATER_READS = ['getBodyLog', 'getGoals', 'getTrainingPlans', 'getPersonalBests'] as const
-const LATER_WRITES = ['saveBodyLog', 'saveGoals', 'deleteGoals', 'saveTrainingPlan', 'saveFitnessLogs'] as const
+const LATER_WRITES = ['saveBodyLog', 'saveGoals', 'deleteGoals', 'saveTrainingPlan', 'saveFitnessLogs', 'editNutritionPlan'] as const
 function later(tool: string, calls: { tool: string; method: string; args: unknown[] }[]): Pick<ApiClient, (typeof LATER_READS)[number] | (typeof LATER_WRITES)[number]> {
     const out: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
     for (const m of LATER_READS)
@@ -166,6 +166,7 @@ describe('AdminLife MCP tools', () => {
             'save_meals',
             'adjust_plan_targets',
             'create_nutrition_plan',
+            'edit_nutrition_plan',
             'delete_nutrition_plan',
             'delete_meals',
             'clear_meal_planner',

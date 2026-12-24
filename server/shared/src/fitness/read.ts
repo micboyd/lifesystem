@@ -25,6 +25,8 @@ export interface FitnessPlannerEntryView {
     duration?: number
     level?: string
     category?: string
+    /** A match or club training: a hard day for nutrition. */
+    dayRole?: string
     skipped?: boolean
     skipReason?: string
     /** The training plan that placed it, if one did. */

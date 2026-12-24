@@ -2,7 +2,7 @@ import type { FinanceApplyResult } from '../finance/changes'
 import type { FinanceMonth } from '../finance/month'
 import type { ApplyResult } from '../diff'
 import type { MealLibraryItem, MealPlanner, NutritionPlanView } from '../nutrition/read'
-import type { AdjustTargetsExtra, ClearPlannerExtra, CreatePlanExtra, DeleteMealsExtra, DeletePlanExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
+import type { AdjustTargetsExtra, ClearPlannerExtra, CreatePlanExtra, EditPlanExtra, DeleteMealsExtra, DeletePlanExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
 import type { MealSlot } from '../nutrition/state'
 import type { FitnessLibraryView, FitnessPlannerView, TrainingPlansView } from '../fitness/read'
 import type { CalendarRead } from '../calendar/read'
@@ -34,6 +34,7 @@ export interface ApiClient {
     deleteMeals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<DeleteMealsExtra>>
     clearMealPlanner(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<ClearPlannerExtra>>
     createNutritionPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<CreatePlanExtra>>
+    editNutritionPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<EditPlanExtra>>
     deleteNutritionPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<DeletePlanExtra>>
 
     getFitnessLibrary(q: { scope: 'strength' | 'conditioning' | 'both'; query?: string }): Promise<FitnessLibraryView>

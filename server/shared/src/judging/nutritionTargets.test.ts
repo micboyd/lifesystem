@@ -32,15 +32,16 @@ function phase(over: Partial<NutritionPhase> = {}): NutritionPhase {
 function fit(
     date: string,
     kind: FitnessPlanEntry['kind'],
-    category?: string
+    category?: string,
+    more: Record<string, unknown> = {}
 ): FitnessPlanEntry {
     return {
-        _id: `${date}-${kind}-${category ?? ''}`,
+        _id: `${date}-${kind}-${category ?? ''}-${Object.keys(more).join()}`,
         date,
         part: 'morning',
         kind,
         workout: null,
-        session: category ? ({ category } as FitnessPlanEntry['session']) : null,
+        session: category ? ({ name: category, duration: 30, category, ...more } as unknown as FitnessPlanEntry['session']) : null,
         plan: null,
         order: 0,
         createdAt: '',
@@ -200,10 +201,29 @@ describe('classifyDay', () => {
         expect(classifyDay('2026-08-21', entries)).toBe('hard')
     })
 
-    it('calls a demanding conditioning session hard on its own', () => {
-        expect(classifyDay('2026-08-21', [fit('2026-08-21', 'conditioning', 'HIIT')])).toBe('hard')
-        expect(classifyDay('2026-08-21', [fit('2026-08-21', 'conditioning', 'Endurance')])).toBe('hard')
+    it('calls one ordinary conditioning session a standard day, whatever its category', () => {
+        expect(classifyDay('2026-08-21', [fit('2026-08-21', 'conditioning', 'HIIT')])).toBe('standard')
         expect(classifyDay('2026-08-21', [fit('2026-08-21', 'conditioning', 'Cardio')])).toBe('standard')
+    })
+
+    it('calls a match, club training, an hour’s run or anything marked hard a hard day', () => {
+        const d = '2026-08-21'
+        expect(classifyDay(d, [fit(d, 'conditioning', 'HIIT', { dayRole: 'match' })])).toBe('hard')
+        expect(classifyDay(d, [fit(d, 'conditioning', 'HIIT', { dayRole: 'club' })])).toBe('hard')
+        expect(classifyDay(d, [fit(d, 'conditioning', 'Endurance', { duration: 60 })])).toBe('hard')
+        expect(classifyDay(d, [fit(d, 'conditioning', 'Cardio', { duration: 59 })])).toBe('standard')
+        expect(classifyDay(d, [fit(d, 'conditioning', 'HIIT', { duration: 75 })])).toBe('standard')
+        expect(classifyDay(d, [fit(d, 'conditioning', 'Cardio', { level: 'hard' })])).toBe('hard')
+        expect(classifyDay(d, [{ ...fit(d, 'workout'), workout: { name: 'Legs', level: 'hard' } as never }])).toBe('hard')
+    })
+
+    it('reads recovery-only days as rest, and leaves recovery and skipped sessions out of the count', () => {
+        const d = '2026-08-21'
+        expect(classifyDay(d, [fit(d, 'conditioning', 'Recovery'), fit(d, 'conditioning', 'Mobility')])).toBe('rest')
+        expect(classifyDay(d, [fit(d, 'workout'), fit(d, 'conditioning', 'Mobility')])).toBe('standard')
+        expect(classifyDay(d, [fit(d, 'workout'), { ...fit(d, 'conditioning', 'Cardio'), skipped: true }])).toBe('standard')
+        expect(classifyDay(d, [{ ...fit(d, 'workout'), skipped: true }])).toBe('rest')
+        expect(classifyDay(d, [{ ...fit(d, 'conditioning', 'Cardio', { dayRole: 'match' }), skipped: true }])).toBe('rest')
     })
 
     it('only reads the day asked for', () => {
@@ -271,7 +291,7 @@ describe('effectiveTargetsFor', () => {
 
     it('moves carbohydrate and leaves protein and fat where they were', () => {
         const hard = effectiveTargetsFor('2026-09-01', [cycling], null, [
-            fit('2026-09-01', 'conditioning', 'HIIT'),
+            fit('2026-09-01', 'conditioning', 'HIIT', { level: 'hard' }),
         ])
         expect(hard.goals?.protein).toBe(210)
         expect(hard.goals?.fat).toBe(90)
@@ -321,5 +341,48 @@ describe('proteinFloorOf', () => {
 
     it('is undefined without a phase', () => {
         expect(proteinFloorOf(null)).toBeUndefined()
+    })
+})
+
+describe('balance_week', () => {
+    // A cut at 2400 a day, Monday 2027-03-01 to Sunday 2027-03-07, cycling ±300/250.
+    const cut = phase({
+        startDate: '2027-01-04',
+        endDate: '2027-06-27',
+        targets: { calories: 2400, protein: 200, fat: 70 },
+        strategy: { type: 'activity', hardKcal: 300, restKcal: 250, balanceWeek: true },
+    })
+    const week = ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05', '2027-03-06', '2027-03-07']
+    const training = [
+        fit('2027-03-02', 'workout'),
+        fit('2027-03-02', 'conditioning', 'Cardio'),
+        fit('2027-03-03', 'workout'),
+        fit('2027-03-04', 'conditioning', 'HIIT', { dayRole: 'club' }),
+        fit('2027-03-06', 'conditioning', 'HIIT', { dayRole: 'match' }),
+        fit('2027-03-07', 'conditioning', 'Recovery'),
+    ]
+
+    it('keeps the Monday-to-Sunday week averaging the target, hard days above it and rest days below', () => {
+        const days = week.map((d) => effectiveTargetsFor(d, [cut], null, training))
+        const kcal = days.map((d) => d.goals!.calories!)
+        expect(kcal.reduce((a, b) => a + b, 0)).toBe(2400 * 7)
+        expect(days.map((d) => d.dayType)).toEqual(['rest', 'hard', 'standard', 'hard', 'rest', 'hard', 'rest'])
+        const rest = kcal[0]
+        const hard = kcal[1]
+        expect(hard).toBeGreaterThan(2400)
+        expect(rest).toBeLessThan(2400)
+        expect(hard - rest).toBe(550)
+        expect(days[1].goals?.protein).toBe(200)
+    })
+
+    it('balances a week the Plan only partly covers over the days it covers', () => {
+        const short = phase({ ...cut, startDate: '2027-03-03', endDate: '2027-03-31' })
+        const kcal = week.slice(2).map((d) => effectiveTargetsFor(d, [short], null, training).goals!.calories!)
+        expect(kcal.reduce((a, b) => a + b, 0)).toBe(2400 * 5)
+    })
+
+    it('leaves an unbalanced Plan as it was', () => {
+        const plain = phase({ ...cut, strategy: { type: 'activity', hardKcal: 300, restKcal: 250 } })
+        expect(effectiveTargetsFor('2027-03-02', [plain], null, training).goals?.calories).toBe(2700)
     })
 })

@@ -1,7 +1,7 @@
 import { Schema, model, Document, Types, Model } from 'mongoose'
 import { softDeletePlugin, type SoftDeleteStatics } from '../lib/softDelete'
 import type { Phased } from '../lib/phases'
-import { WORKOUT_LEVELS, type WorkoutLevel } from '../lib/workoutLevel'
+import { SESSION_DAY_ROLES, WORKOUT_LEVELS, type SessionDayRole, type WorkoutLevel } from '../lib/workoutLevel'
 import type { WatchStep } from '../lib/watchSteps'
 import type { IRepEffort, ISessionRep } from '../lib/sessionReps'
 
@@ -62,6 +62,8 @@ export interface IConditioningSession extends Document, Phased<ISessionPart> {
     watchSteps?: WatchStep[]
     /** How hard it is: easy, moderate or hard. Null when not set. */
     level?: WorkoutLevel | null
+    /** A match or club training: always a hard day for nutrition. Unset on ordinary sessions. */
+    dayRole?: SessionDayRole | null
     /** Priority position in the library (lower = sooner). */
     order: number
     /** Import batch id if this record came from a bulk import (for undo). */
@@ -120,6 +122,7 @@ const conditioningSessionSchema = new Schema<IConditioningSession>(
         helpers: { type: [String], default: [] },
         watchSteps: { type: Schema.Types.Mixed, default: undefined },
         level: { type: String, enum: [...WORKOUT_LEVELS, null], default: null },
+        dayRole: { type: String, enum: [...SESSION_DAY_ROLES, null] },
         order: { type: Number, default: 0 },
         importBatch: { type: String, default: null },
     },
