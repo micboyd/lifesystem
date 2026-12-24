@@ -24,7 +24,8 @@ import TrainingPlan from '../models/TrainingPlan'
 import { libraryShapes, previewLibraryImport, readLibraryWithIds, runLibraryImport, type LibraryKind } from '../controllers/fitnessLibraryController'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
 import type { SoftDeleteBy } from '../lib/softDelete'
-import { inAmbientTransaction, inTransaction } from '../lib/transaction'
+import { inAmbientTransaction } from '../lib/transaction'
+import { runWrite } from './apply'
 import { ukToday, withRemovedDocs } from './nutrition'
 import { applyResult, plain, resolveRef, zodErrors } from './refs'
 
@@ -66,39 +67,8 @@ const mondayOf = (date: string) => {
     return addDays(date, -((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7))
 }
 
-function by(ctx: AuditContext, auditId: string): SoftDeleteBy {
-    return { source: ctx.source, tokenId: ctx.auth && ctx.auth.kind !== 'session' ? ctx.auth.tokenId : null, auditId }
-}
-
-/**
- * The shared end of every fitness write: nothing on errors or a dry run, else
- * `execute` and the audit entry in one transaction. A failure rolls back and
- * is itself recorded.
- */
-async function run<S extends Record<string, unknown>>(
-    ctx: AuditContext,
-    action: string,
-    p: { errors: ApplyError[]; warnings: string[]; changes: Change[]; extra?: S },
-    opts: { dryRun: boolean },
-    deps: FitnessDeps,
-    execute: (session: ClientSession, by: SoftDeleteBy) => Promise<Map<string, Record<string, unknown>>>,
-    transaction: typeof inTransaction = inTransaction
-): Promise<ApplyResult<S>> {
-    if (p.errors.length || opts.dryRun || p.changes.length === 0) return applyResult(p, { dryRun: opts.dryRun })
-    const auditId = deps.newAuditId()
-    const result = applyResult(p, { dryRun: false, auditId })
-    const summary = { created: result.summary.created, updated: result.summary.updated, deleted: result.summary.deleted }
-    try {
-        await transaction(async (session) => {
-            const removed = await execute(session, by(ctx, auditId))
-            await deps.audit(ctx, action, summary, withRemovedDocs(result.changes, removed), auditId, session)
-        })
-    } catch (err) {
-        await deps.audit(ctx, action, { ...summary, failed: true, rolledBack: true, error: String((err as Error)?.message ?? err) }, result.changes, auditId)
-        throw err
-    }
-    return result
-}
+/** Every fitness write ends in the shared runWrite (imports/apply). */
+const run = <S extends Record<string, unknown>>(...args: Parameters<typeof runWrite<S>>) => runWrite<S>(...args)
 
 // ---------------------------------------------------------------- reads
 

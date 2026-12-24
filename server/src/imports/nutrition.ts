@@ -218,9 +218,8 @@ export interface NutritionDeps {
 }
 
 /** The audit copy of a change list: each delete carries the whole removed document. */
-export function withRemovedDocs(changes: Change[], removed: Map<string, Record<string, unknown>>): Change[] {
-    return changes.map((c) => (c.op === 'delete' && c.id && removed.has(c.id) ? { ...c, before: removed.get(c.id) } : c))
-}
+import { withRemovedDocs } from './apply'
+export { withRemovedDocs }
 
 /** Today in the UK, where the user lives (dynos run UTC). */
 export function ukToday(now = new Date()): string {

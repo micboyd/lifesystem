@@ -317,3 +317,39 @@ export function weightChanges(points: TrendPoint[]): WeightChange[] {
     rows.push(row('Since first weigh-in', first))
     return rows
 }
+
+export interface FortnightAverage {
+    /** Inclusive bounds of the fortnight. */
+    start: string
+    end: string
+    /** Mean of the weigh-ins in it, kg; null with none. */
+    averageKg: number | null
+    readings: number
+}
+
+/**
+ * Average weight over back-to-back fortnights ending on `end`, newest first.
+ * Two weeks irons out the water a single week can carry, so this is the
+ * comparison the weekly review makes: this fortnight against the one before.
+ */
+export function fortnightAverages(logs: Pick<WeightLog, 'date' | 'weight'>[], end: string, count = 2): FortnightAverage[] {
+    const out: FortnightAverage[] = []
+    let to = end
+    for (let i = 0; i < count; i++) {
+        const from = shiftDate(to, -13)
+        const inside = logs.filter((l) => l.date >= from && l.date <= to && l.weight > 0)
+        out.push({
+            start: from,
+            end: to,
+            averageKg: inside.length ? Math.round((inside.reduce((s, l) => s + l.weight, 0) / inside.length) * 100) / 100 : null,
+            readings: inside.length,
+        })
+        to = shiftDate(from, -1)
+    }
+    return out
+}
+
+function shiftDate(date: string, n: number): string {
+    const [y, m, d] = date.split('-').map(Number)
+    return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}

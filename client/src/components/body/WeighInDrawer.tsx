@@ -3,12 +3,19 @@ import Button from '../Button'
 import Input from '../Input'
 import DatePicker from '../DatePicker'
 import Drawer from '../Drawer'
+import { Segmented } from '../Blok'
 import { useToast } from '../../context/ToastContext'
 import { todayKey } from '../../lib/calendar'
 import { saveWeightLog, updateWeightLog, type WeightLogPayload } from '../../services/weightLogs'
 import { deletePhoto, uploadPhoto } from '../../services/progressPhotos'
 import { MEASUREMENT_FIELDS } from '../../types'
-import type { PhotoPose, ProgressPhoto, WeightLog } from '../../types'
+import type { BodyFatMethod, PhotoPose, ProgressPhoto, WeightLog } from '../../types'
+
+const FAT_METHODS: { value: BodyFatMethod; label: string }[] = [
+    { value: 'scan', label: 'Scan' },
+    { value: 'scale', label: 'Scales' },
+    { value: 'estimate', label: 'Estimate' },
+]
 
 const POSES: { value: PhotoPose; label: string }[] = [
     { value: 'front', label: 'Front' },
@@ -58,6 +65,7 @@ export default function WeighInDrawer({
     const [weight, setWeight] = useState(initial ? String(initial.weight) : '')
     const [waist, setWaist] = useState(initial?.waist ? String(initial.waist) : '')
     const [bodyFat, setBodyFat] = useState(initial?.bodyFat ? String(initial.bodyFat) : '')
+    const [fatMethod, setFatMethod] = useState<BodyFatMethod>(initial?.bodyFatMethod ?? 'scale')
     const [files, setFiles] = useState<Partial<Record<PhotoPose, File>>>({})
     const [removing, setRemoving] = useState<Set<string>>(new Set())
     const [saving, setSaving] = useState(false)
@@ -94,6 +102,7 @@ export default function WeighInDrawer({
             weight: kg,
             waist: cm !== undefined && Number.isFinite(cm) && cm > 0 ? cm : undefined,
             bodyFat: fat,
+            bodyFatMethod: fat !== undefined ? fatMethod : undefined,
             notes: initial?.notes,
         }
 
@@ -206,6 +215,13 @@ export default function WeighInDrawer({
                         onChange={(e) => setBodyFat(e.target.value)}
                     />
                 </div>
+                {bodyFat.trim() && (
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-[13px] font-medium text-neutral-700">Body fat measured by</span>
+                        <Segmented label="Body fat measured by" options={FAT_METHODS} value={fatMethod} onChange={setFatMethod} className="self-start" />
+                        {fatMethod !== 'scan' && <span className="text-[12px] text-neutral-500">Only a scan counts for a goal that needs one.</span>}
+                    </div>
+                )}
 
                 <div className="flex flex-col gap-1.5 border-t border-hairline pt-5">
                     <span className="text-[13px] font-medium text-neutral-700">Photos</span>

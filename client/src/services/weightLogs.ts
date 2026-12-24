@@ -1,5 +1,5 @@
 import api from './api'
-import type { ApiResponse, BodyMeasurements, WeightLog } from '../types'
+import type { ApiResponse, BodyFatMethod, BodyMeasurements, WeightLog } from '../types'
 
 /**
  * One weigh-in as it is sent. Every measurement is optional and every omitted
@@ -15,6 +15,8 @@ export interface WeightLogPayload extends BodyMeasurements {
     waist?: number
     /** Body fat percentage; omit or send undefined to clear. */
     bodyFat?: number
+    /** How the body fat was measured; sent with body fat. */
+    bodyFatMethod?: BodyFatMethod
     notes?: string
 }
 

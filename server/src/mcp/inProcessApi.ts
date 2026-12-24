@@ -1,4 +1,4 @@
-import { ApiError, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, TOOLS, addDays, isRealDate, type ApiClient, type ToolScope } from '@adminlife/shared'
+import { ApiError, MAX_BODY_LOG_DAYS, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, TOOLS, addDays, isRealDate, type ApiClient, type ToolScope } from '@adminlife/shared'
 import { hasScope, type AuthInfo } from '../middleware/auth'
 import { tokenReadLimiter, tokenWriteLimiter } from '../lib/rateLimit'
 import type { AuditContext } from '../lib/audit'
@@ -17,6 +17,7 @@ import {
 } from '../imports/nutrition'
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary, readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars, readCalendar } from '../imports/calendar'
+import { applySaveBodyLog, readBodyLog } from '../imports/body'
 
 /**
  * The ApiClient the remote MCP server's tools use: the same functions the
@@ -126,5 +127,19 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
             admit()
             return applyEditCalendars(ctx, input, opts)
         },
+        async getBodyLog(q) {
+            admit()
+            window(q, MAX_BODY_LOG_DAYS)
+            return readBodyLog(caller.userId, q)
+        },
+        async saveBodyLog(input, opts) {
+            admit()
+            return applySaveBodyLog(ctx, input, opts)
+        },
+    }
+
+    function window(q: { start: string; end: string }, max: number) {
+        if (!isRealDate(q.start) || !isRealDate(q.end) || q.end < q.start) throw new ApiError(400, 'start and end must be dates, end not before start')
+        if (q.end > addDays(q.start, max - 1)) throw new ApiError(400, `Read at most ${max} days at once.`)
     }
 }

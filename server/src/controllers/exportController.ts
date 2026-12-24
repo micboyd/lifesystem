@@ -1,9 +1,10 @@
 import { Response } from 'express'
-import { ApiError, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
+import { ApiError, MAX_BODY_LOG_DAYS, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { readFinanceMonth } from '../imports/finance'
 import { readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { readCalendar } from '../imports/calendar'
+import { readBodyLog } from '../imports/body'
 import { readMealLibrary, readMealPlanner, readNutritionPlans, ukToday } from '../imports/nutrition'
 
 /**
@@ -106,3 +107,28 @@ export async function exportCalendar(req: AuthRequest, res: Response) {
         throw err
     }
 }
+
+/**
+ * A read over a window of days: ?start=&end= must be real dates, end not
+ * before start, at most `max` days apart. Anything else in the query is
+ * handed to `read` as text.
+ */
+export function windowRead<T>(max: number, read: (userId: string, q: { start: string; end: string; query: Record<string, string> }) => Promise<T>) {
+    return async (req: AuthRequest, res: Response) => {
+        const start = typeof req.query.start === 'string' ? req.query.start.trim() : ''
+        const end = typeof req.query.end === 'string' ? req.query.end.trim() : ''
+        if (!isRealDate(start) || !isRealDate(end) || end < start) {
+            res.status(400).json({ message: 'start and end (YYYY-MM-DD, end not before start) are required' })
+            return
+        }
+        if (end > addDays(start, max - 1)) {
+            res.status(400).json({ message: `Read at most ${max} days at once.` })
+            return
+        }
+        const query = Object.fromEntries(Object.entries(req.query).filter((e): e is [string, string] => typeof e[1] === 'string'))
+        res.json({ message: 'OK', data: await read(req.userId!, { start, end, query }) })
+    }
+}
+
+/** GET /api/export/body-log?start=&end= */
+export const exportBodyLog = windowRead(MAX_BODY_LOG_DAYS, (userId, q) => readBodyLog(userId, q))

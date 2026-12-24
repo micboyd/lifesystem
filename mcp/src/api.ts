@@ -3,6 +3,7 @@ import {
     type ApiClient,
     type ApiClientFactory,
     type ApplyResult,
+    type BodyLogView,
     type CalendarRead,
     type FinanceApplyResult,
     type FinanceMonth,
@@ -105,6 +106,8 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             },
             editCalendarEvents: (input, { dryRun }) => write('/events/apply', input, dryRun),
             editCalendars: (input, { dryRun }) => write('/calendars/apply', input, dryRun),
+            getBodyLog: (q) => read<BodyLogView>(`/export/body-log?${new URLSearchParams({ start: q.start, end: q.end })}`),
+            saveBodyLog: (input, { dryRun }) => write('/weight-logs/apply', input, dryRun),
         }
 
         async function read<T>(path: string): Promise<T> {

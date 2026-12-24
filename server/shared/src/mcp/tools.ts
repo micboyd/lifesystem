@@ -6,6 +6,7 @@ import { MAX_CLEAR_DAYS } from '../nutrition/plan'
 import { isRealDate } from '../nutrition/state'
 import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, SaveFitnessLibraryInput } from '../fitness/schema'
 import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
+import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import type { ApiClient } from './api'
 
 export type ToolScope = 'read' | 'write'
@@ -505,6 +506,59 @@ export const editCalendars = define({
     },
 })
 
+/** Checks a read window: real dates, in order, no longer than `max` days. Null when fine. */
+function badWindow(start: string, end: string, max: number): string | null {
+    if (!isRealDate(start) || !isRealDate(end)) return 'start and end must be real dates (YYYY-MM-DD).'
+    if (end < start) return 'end is before start.'
+    if (end > addDays(start, max - 1)) return `Read at most ${max} days at once.`
+    return null
+}
+
+export const getBodyLog = define({
+    name: 'get_body_log',
+    title: 'Read body measurements',
+    description:
+        'Read weigh-ins between two dates: weight, body fat (with how it was measured: scan, scale or estimate), ' +
+        'waist and the other tape measurements, notes, and how many progress photos each day has. Also returns the ' +
+        'smoothed weight and body fat, kg per week over the last four weeks, and the average weight of the last two ' +
+        'fortnights. Defaults to the last 90 days.',
+    scope: 'read',
+    inputSchema: {
+        start: DateString.optional().describe('First day. Defaults to 89 days before end.'),
+        end: DateString.optional().describe('Last day, inclusive. Defaults to today (UK).'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        const end = input.end ?? currentDate()
+        const start = input.start ?? addDays(end, -89)
+        const bad = badWindow(start, end, MAX_BODY_LOG_DAYS)
+        if (bad) return { result: bad, isError: true }
+        return { result: await api.getBodyLog({ start, end }) }
+    },
+})
+
+export const saveBodyLog = define({
+    name: 'save_body_log',
+    title: 'Save body measurements',
+    description:
+        'Add or correct weigh-ins, one reading per day, and remove readings. On a day that already has a reading, a ' +
+        'field left out keeps its value and null clears it; a new day needs weight_kg. Give body_fat_method with body ' +
+        'fat: only a scan can complete a body-fat goal that needs one. remove takes dates; a day with progress photos ' +
+        'is refused, because removing it in the app deletes the photos too.\n\n' +
+        DRY_RUN_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...SaveBodyLogInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true, idempotentHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.saveBodyLog(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
 /** Every tool, in the order clients list them. */
 export const TOOLS: ToolDefinition[] = [
     getFinanceMonth,
@@ -527,4 +581,6 @@ export const TOOLS: ToolDefinition[] = [
     getCalendar,
     editCalendarEvents,
     editCalendars,
+    getBodyLog,
+    saveBodyLog,
 ] as unknown as ToolDefinition[]

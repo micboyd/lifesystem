@@ -1,4 +1,7 @@
 import { Schema, model, Document, Types } from 'mongoose'
+import { BODY_FAT_METHODS, type BodyFatMethod } from '@adminlife/shared'
+
+export { BODY_FAT_METHODS }
 
 export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -45,6 +48,8 @@ export interface IWeightLog extends Document, IMeasurements {
     waist?: number
     /** Optional body fat, as a percentage of bodyweight. */
     bodyFat?: number
+    /** How the body fat was measured. Only a scan can complete a goal that needs one. */
+    bodyFatMethod?: BodyFatMethod
     notes?: string
     createdAt: Date
     updatedAt: Date
@@ -77,6 +82,7 @@ const weightLogSchema = new Schema<IWeightLog>(
         thighLeft: { type: Number, min: 0 },
         thighRight: { type: Number, min: 0 },
         bodyFat: { type: Number, min: 0, max: 100 },
+        bodyFatMethod: { type: String, enum: BODY_FAT_METHODS },
         notes: { type: String, trim: true },
     },
     { timestamps: true }

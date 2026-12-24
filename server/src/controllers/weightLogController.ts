@@ -1,7 +1,7 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
 import { readBulkIds } from '../lib/bulkIds'
-import WeightLog, { ISO_DATE_PATTERN, MEASUREMENT_FIELDS } from '../models/WeightLog'
+import WeightLog, { BODY_FAT_METHODS, ISO_DATE_PATTERN, MEASUREMENT_FIELDS } from '../models/WeightLog'
 import ProgressPhoto from '../models/ProgressPhoto'
 import { cloudinaryConfig, destroyImage } from '../lib/cloudinary'
 
@@ -48,7 +48,7 @@ export async function listWeightLogs(req: AuthRequest, res: Response) {
 function readingUpdate(
     body: Record<string, unknown>
 ): { set: Record<string, unknown>; unset: Record<string, 1> } | string {
-    const { weight, waist, bodyFat, notes } = body
+    const { weight, waist, bodyFat, bodyFatMethod, notes } = body
     const kg = toMeasure(weight)
     if (kg === undefined) return 'weight must be a positive number'
 
@@ -70,6 +70,10 @@ function readingUpdate(
 
     if (fat !== undefined) set.bodyFat = fat
     else unset.bodyFat = 1
+    // A method only means something next to a body-fat figure.
+    const method = typeof bodyFatMethod === 'string' && (BODY_FAT_METHODS as readonly string[]).includes(bodyFatMethod) ? bodyFatMethod : undefined
+    if (fat !== undefined && method) set.bodyFatMethod = method
+    else unset.bodyFatMethod = 1
     if (note) set.notes = note
     else unset.notes = 1
     return { set, unset }
@@ -145,6 +149,15 @@ export async function updateWeightLog(req: AuthRequest, res: Response) {
  * weigh-in deletes them, the images in Cloudinary included. An image Cloudinary
  * won't delete is left there rather than keeping the record alive.
  */
+/** How many progress photos each of these days has. */
+export async function photoCountsOn(userId: string | undefined, dates: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>()
+    if (!dates.length) return counts
+    const photos = await ProgressPhoto.find({ user: userId, kind: 'progress', date: { $in: dates } }).select('date').lean()
+    for (const p of photos) counts.set(p.date, (counts.get(p.date) ?? 0) + 1)
+    return counts
+}
+
 async function deletePhotosOn(userId: string | undefined, dates: string[]): Promise<number> {
     if (!dates.length) return 0
     const photos = await ProgressPhoto.find({ user: userId, kind: 'progress', date: { $in: dates } })

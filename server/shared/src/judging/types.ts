@@ -1,3 +1,7 @@
+/** How a body-fat reading was taken: a DEXA or similar scan, smart scales, or an estimate. */
+export const BODY_FAT_METHODS = ['scan', 'scale', 'estimate'] as const
+export type BodyFatMethod = (typeof BODY_FAT_METHODS)[number]
+
 /** Daily macronutrient targets used by the nutrition planner. Any field may be
  *  unset (or 0), meaning "no goal for this macro". */
 export interface MacroGoals {
@@ -37,6 +41,8 @@ export interface WeightLog extends BodyMeasurements {
     waist?: number
     /** Body fat as a percentage of bodyweight, if measured. */
     bodyFat?: number
+    /** How the body fat was measured. Only a scan can complete a goal that needs one. */
+    bodyFatMethod?: BodyFatMethod
     notes?: string
     createdAt: string
     updatedAt: string

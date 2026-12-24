@@ -5,6 +5,7 @@ import { contextFromRequest, type AuditContext } from '../lib/audit'
 import { applyClearPlanner, applyCreatePlan, applyDeleteMeals, applyDeletePlan, applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars } from '../imports/calendar'
+import { applySaveBodyLog } from '../imports/body'
 
 /**
  * The nutrition write tools over HTTP, for the stdio MCP build and scripts.
@@ -49,3 +50,5 @@ export const editFitnessPlannerHttp = handler(applyEditFitnessPlanner)
 export const editCalendarEventsHttp = handler(applyEditCalendarEvents)
 /** POST /api/calendars/apply { add?, update?, remove? } */
 export const editCalendarsHttp = handler(applyEditCalendars)
+/** POST /api/weight-logs/apply { readings?, remove? } */
+export const saveBodyLogHttp = handler(applySaveBodyLog)

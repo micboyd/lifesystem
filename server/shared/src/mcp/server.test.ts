@@ -110,8 +110,27 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
             calls.push({ tool, method: 'editCalendars', args: [input, opts] })
             return nutritionResult(opts.dryRun, {})
         },
+        ...later(tool, calls),
     })
     return { factory, calls }
+}
+
+/** Methods added for the 2027 plan: reads answer {}, writes an empty result. */
+const LATER_READS = ['getBodyLog'] as const
+const LATER_WRITES = ['saveBodyLog'] as const
+function later(tool: string, calls: { tool: string; method: string; args: unknown[] }[]): Pick<ApiClient, (typeof LATER_READS)[number] | (typeof LATER_WRITES)[number]> {
+    const out: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
+    for (const m of LATER_READS)
+        out[m] = async (...args) => {
+            calls.push({ tool, method: m, args })
+            return {}
+        }
+    for (const m of LATER_WRITES)
+        out[m] = async (input, opts) => {
+            calls.push({ tool, method: m, args: [input, opts] })
+            return nutritionResult((opts as { dryRun: boolean }).dryRun, {})
+        }
+    return out as unknown as Pick<ApiClient, (typeof LATER_READS)[number] | (typeof LATER_WRITES)[number]>
 }
 
 async function connect(factory: (tool: string) => ApiClient) {
@@ -158,8 +177,10 @@ describe('AdminLife MCP tools', () => {
             'get_calendar',
             'edit_calendar_events',
             'edit_calendars',
+            'get_body_log',
+            'save_body_log',
         ])
-        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars']
+        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars', 'save_body_log']
         for (const t of tools) {
             const writes = !t.name.startsWith('get_')
             expect(t.annotations?.readOnlyHint).toBe(!writes)
