@@ -1,5 +1,5 @@
 import { LevelInput, LevelTag } from './WorkoutLevel'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BringInput } from './BringList'
 import PhaseHeading, { phaseSpan } from './PhaseHeading'
 import Spinner from './Spinner'
@@ -14,8 +14,7 @@ import Drawer from './Drawer'
 import JsonImportPanel from './JsonImportPanel'
 import WorkoutImportPanel from './WorkoutImportPanel'
 import LibraryBackupDrawer from './LibraryBackupDrawer'
-import DropdownMenu from './DropdownMenu'
-import LineIcon from './LineIcon'
+import type { MenuEntry } from './DropdownMenu'
 import { downloadText, exercisesToCsv, exercisesToJson } from '../lib/exerciseExport'
 import {
     listExercises,
@@ -31,17 +30,15 @@ import {
     deleteWorkout,
     type WorkoutInput,
 } from '../services/workouts'
-import WorkoutsLog from './WorkoutsLog'
 import WorkoutDetail, { useLastWorkoutLog } from './session/WorkoutDetail'
 import { createLog as createWorkoutLog, listLogs as listWorkoutLogs } from '../services/workoutLogs'
-import { BarButton, PageHero, Segmented } from './Blok'
+import { BarButton } from './Blok'
 import {
     agoLabel,
     bodySplit,
     latestByWorkout,
     SPLIT_LABEL,
     STRENGTH_TINT,
-    StrengthFigures,
     topLift,
     workoutMins,
 } from './strength/StrengthParts'
@@ -87,13 +84,13 @@ const EQUIPMENT_OPTIONS = [
     ...EQUIPMENT.map((e) => ({ label: e, value: e })),
 ]
 
+type LibraryHeader = (items: MenuEntry[]) => ReactNode
+
 /**
- * The Strength area: the workout library with its figures and recent sessions,
- * and two pages behind it, the exercise library and the full session log. The
- * exercise library is loaded up front so workouts can resolve exercise names.
+ * Library → Workouts and Library → Exercises. One component for both, so the
+ * exercises are loaded once: workouts read their names from them.
  */
-export default function StrengthLibraries() {
-    const [view, setView] = useState<'home' | 'exercises'>('home')
+export default function StrengthLibraries({ view, header }: { view: 'workouts' | 'exercises'; header: LibraryHeader }) {
     const [loading, setLoading] = useState(true)
     const [exercises, setExercises] = useState<Exercise[]>([])
     const [logs, setLogs] = useState<WorkoutLog[]>([])
@@ -118,42 +115,18 @@ export default function StrengthLibraries() {
 
     if (loading)
         return (
-            <div className="grid place-items-center py-16">
-                <Spinner />
-            </div>
-        )
-
-    if (view !== 'home')
-        return (
-            <div className="flex flex-col gap-6">
-                <div className="-mb-4">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setView('home')
-                            reloadLogs()
-                        }}
-                        className="label-caps -ml-1 mb-2 inline-flex h-11 items-center gap-2 px-1 text-[11px] text-neutral-600 hover:text-neutral-900"
-                    >
-                        ‹ Strength
-                    </button>
+            <>
+                {header([])}
+                <div className="grid place-items-center py-16">
+                    <Spinner />
                 </div>
-                <ExerciseLibrary
-                    exercises={exercises}
-                    setExercises={setExercises}
-                    reload={reload}
-                />
-            </div>
+            </>
         )
 
-    return (
-        <WorkoutLibrary
-            exercises={exercises}
-            reload={reload}
-            logs={logs}
-            onLogged={reloadLogs}
-            onExercises={() => setView('exercises')}
-        />
+    return view === 'exercises' ? (
+        <ExerciseLibrary exercises={exercises} setExercises={setExercises} reload={reload} header={header} />
+    ) : (
+        <WorkoutLibrary exercises={exercises} reload={reload} logs={logs} onLogged={reloadLogs} header={header} />
     )
 }
 
@@ -203,10 +176,12 @@ function ExerciseLibrary({
     exercises,
     setExercises,
     reload,
+    header,
 }: {
     exercises: Exercise[]
     setExercises: React.Dispatch<React.SetStateAction<Exercise[]>>
     reload: () => Promise<void>
+    header: LibraryHeader
 }) {
     const [drawer, setDrawer] = useState<ExerciseDrawered>(null)
     const [importing, setImporting] = useState(false)
@@ -272,51 +247,33 @@ function ExerciseLibrary({
 
     return (
         <>
-            <PageHero
-                phone
-                eyebrow={`${exercises.length} in the library`}
-                title="Exercises"
-                actions={
-                    <>
-                        {exercises.length > 0 && (
-                            <DropdownMenu
-                                align="right"
-                                trigger={
-                                    <span
-                                        aria-label="Export exercises"
-                                        className="grid h-11 w-11 place-items-center bg-[#f4f4f4] text-neutral-900 hover:bg-[#ebebeb] lg:h-10 lg:w-10"
-                                    >
-                                        <LineIcon name="more" className="h-4 w-4" />
-                                    </span>
-                                }
-                                items={[
-                                    {
-                                        label: 'Export as JSON',
-                                        icon: 'fa-solid fa-file-export',
-                                        onClick: () =>
-                                            downloadText(
-                                                JSON.stringify(exercisesToJson(exercises), null, 2),
-                                                `exercise-library-${todayKey()}.json`,
-                                                'application/json'
-                                            ),
-                                    },
-                                    {
-                                        label: 'Export as CSV',
-                                        icon: 'fa-solid fa-file-csv',
-                                        onClick: () =>
-                                            downloadText(
-                                                exercisesToCsv(exercises),
-                                                `exercise-library-${todayKey()}.csv`,
-                                                'text/csv'
-                                            ),
-                                    },
-                                ]}
-                            />
-                        )}
-                        <BarButton onClick={() => setImporting(true)}>Import</BarButton>
-                    </>
-                }
-            />
+            {header([
+                { label: 'Import exercises…', icon: 'fa-solid fa-file-import', onClick: () => setImporting(true) },
+                ...(exercises.length
+                    ? [
+                          {
+                              label: 'Export exercises as JSON',
+                              icon: 'fa-solid fa-file-export',
+                              onClick: () =>
+                                  downloadText(
+                                      JSON.stringify(exercisesToJson(exercises), null, 2),
+                                      `exercise-library-${todayKey()}.json`,
+                                      'application/json'
+                                  ),
+                          },
+                          {
+                              label: 'Export exercises as CSV',
+                              icon: 'fa-solid fa-file-csv',
+                              onClick: () =>
+                                  downloadText(
+                                      exercisesToCsv(exercises),
+                                      `exercise-library-${todayKey()}.csv`,
+                                      'text/csv'
+                                  ),
+                          },
+                      ]
+                    : []),
+            ])}
 
             <Library
                 id="exercises"
@@ -541,13 +498,13 @@ function WorkoutLibrary({
     reload,
     logs,
     onLogged,
-    onExercises,
+    header,
 }: {
     exercises: Exercise[]
     reload: () => Promise<void>
     logs: WorkoutLog[]
     onLogged: () => void
-    onExercises: () => void
+    header: LibraryHeader
 }) {
     const toast = useToast()
     const [drawer, setDrawer] = useState<WorkoutDrawered>(null)
@@ -555,7 +512,6 @@ function WorkoutLibrary({
     const [backupOpen, setBackupOpen] = useState(false)
     const [workouts, setWorkouts] = useState<Workout[]>([])
     const [libLoading, setLibLoading] = useState(true)
-    const [sub, setSub] = useState<'Library' | 'Sessions'>('Library')
 
     // Fast id → exercise lookup for rendering workout contents.
     const byId = useMemo(() => {
@@ -628,14 +584,6 @@ function WorkoutLibrary({
         onLogged()
     }
 
-    const actions = (
-        <>
-            <BarButton onClick={onExercises}>Exercises</BarButton>
-            <BarButton onClick={() => setImporting(true)}>Import</BarButton>
-            <BarButton onClick={() => setBackupOpen(true)}>Backup</BarButton>
-        </>
-    )
-
     return (
         <>
             <LibraryBackupDrawer
@@ -644,102 +592,73 @@ function WorkoutLibrary({
                 defaultScope="strength"
                 onImported={refreshAll}
             />
-            <PageHero
-                eyebrow={`${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'} · ${exercises.length} exercises`}
-                phone
-                title="Strength"
-                meta={`${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'}`}
-                actions={actions}
-            />
+            {header([
+                { label: 'Import workouts…', icon: 'fa-solid fa-file-import', onClick: () => setImporting(true) },
+                { label: 'Back up or restore…', icon: 'fa-solid fa-box-archive', onClick: () => setBackupOpen(true) },
+            ])}
 
-            <div className="mt-6 sm:mt-8">
-                <StrengthFigures logs={logs} />
-            </div>
-
-            <div className="mt-10 sm:mt-12">
-                <Segmented
-                    label="View"
-                    value={sub}
-                    onChange={(v) => {
-                        setSub(v)
-                        // The log can be edited there — refresh the figures on the way back.
-                        if (v === 'Library') onLogged()
-                    }}
-                    options={[
-                        { value: 'Library', label: 'Workout library' },
-                        { value: 'Sessions', label: 'Logged sessions' },
-                    ]}
-                />
-            </div>
-
-            <div className="mt-6">
-                {sub === 'Sessions' ? (
-                    <WorkoutsLog />
-                ) : (
-                    <Library
-                        id="workouts"
-                        action={
-                            <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
-                                New workout
-                            </BarButton>
-                        }
-                        noun="workout"
-                        items={workouts}
-                        loading={libLoading}
-                        searchText={(w) =>
-                            `${w.name} ${w.description} ${w.main.map((it) => byId.get(it.exercise)?.name ?? '').join(' ')}`
-                        }
-                        categories={WORKOUT_CATEGORIES}
-                        categoryLabel="Split"
-                        color={() => STRENGTH_TINT}
-                        meta={(w) => {
-                            const n = w.main.length
-                            const mins = workoutMins(w)
-                            return `${n} ${n === 1 ? 'exercise' : 'exercises'}${mins ? ` · ${mins} min` : ''}`
-                        }}
-                        columns={[
-                            {
-                                head: 'Level',
-                                width: '100px',
-                                phone: true,
-                                render: (w) => <LevelTag level={w.level} />,
-                            },
-                            {
-                                head: 'Last done',
-                                width: 'minmax(0,1fr)',
-                                render: (w) => {
-                                    const l = lastByWorkout.get(w._id)
-                                    return l ? (
-                                        agoLabel(l.date)
-                                    ) : (
-                                        <span className="text-neutral-500">Not done yet</span>
-                                    )
-                                },
-                            },
-                            {
-                                head: 'Top lift',
-                                width: 'minmax(0,1fr)',
-                                render: (w) =>
-                                    topLift(lastByWorkout.get(w._id)) ?? (
-                                        <span className="text-neutral-500">–</span>
-                                    ),
-                            },
-                        ]}
-                        onOpen={(w) => setDrawer({ mode: 'view', workout: w })}
-                        onDelete={handleBulkDelete}
-                        deleteNote="Logged sessions keep their names and numbers."
-                        empty={{
-                            title: 'No workouts yet',
-                            body: 'Combine exercises from your library into a repeatable workout.',
-                            actions: (
-                                <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
-                                    New workout
-                                </BarButton>
+            <Library
+                id="workouts"
+                action={
+                    <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                        New workout
+                    </BarButton>
+                }
+                noun="workout"
+                items={workouts}
+                loading={libLoading}
+                searchText={(w) =>
+                    `${w.name} ${w.description} ${w.main.map((it) => byId.get(it.exercise)?.name ?? '').join(' ')}`
+                }
+                categories={WORKOUT_CATEGORIES}
+                categoryLabel="Split"
+                color={() => STRENGTH_TINT}
+                meta={(w) => {
+                    const n = w.main.length
+                    const mins = workoutMins(w)
+                    return `${n} ${n === 1 ? 'exercise' : 'exercises'}${mins ? ` · ${mins} min` : ''}`
+                }}
+                columns={[
+                    {
+                        head: 'Level',
+                        width: '100px',
+                        phone: true,
+                        render: (w) => <LevelTag level={w.level} />,
+                    },
+                    {
+                        head: 'Last done',
+                        width: 'minmax(0,1fr)',
+                        render: (w) => {
+                            const l = lastByWorkout.get(w._id)
+                            return l ? (
+                                agoLabel(l.date)
+                            ) : (
+                                <span className="text-neutral-500">Not done yet</span>
+                            )
+                        },
+                    },
+                    {
+                        head: 'Top lift',
+                        width: 'minmax(0,1fr)',
+                        render: (w) =>
+                            topLift(lastByWorkout.get(w._id)) ?? (
+                                <span className="text-neutral-500">–</span>
                             ),
-                        }}
-                    />
-                )}
-            </div>
+                    },
+                ]}
+                onOpen={(w) => setDrawer({ mode: 'view', workout: w })}
+                onDelete={handleBulkDelete}
+                deleteNote="Logged sessions keep their names and numbers."
+                empty={{
+                    title: 'No workouts yet',
+                    body: 'Combine exercises from your library into a repeatable workout.',
+                    actions: (
+                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                            New workout
+                        </BarButton>
+                    ),
+                }}
+            />
 
             <WorkoutViewDrawer
                 workout={drawer?.mode === 'view' ? drawer.workout : null}

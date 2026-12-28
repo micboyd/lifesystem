@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
     AreaRow,
+    BackLink,
     Bar,
     BarButton,
     FigureStrip,
@@ -57,6 +58,8 @@ export const STATUS_COLOR: Record<GoalStatus, string> = {
 
 /** A goal hit within this many days gets the black block at the top. */
 const JUST_HIT_DAYS = 14
+/** Goals shown in Coach's short section. */
+const SHORT_LIST = 4
 
 export interface GoalView {
     goal: FitnessGoal
@@ -105,12 +108,21 @@ function useGoalData(goals: FitnessGoal[] | null) {
 }
 
 /**
- * Fitness → Goals. Set a measurable target — a lift, a rep count, a run, a
+ * Fitness → Coach → Goals, in full or as Coach's short section. Set a measurable target — a lift, a rep count, a run, a
  * habit of sessions, a running total, a resting heart rate — and the page
  * reads your logs to say how close you are. The first time the logs show a
  * goal met, it's stamped hit with the day and what did it.
  */
-export default function FitnessGoals() {
+export default function FitnessGoals({
+    compact = false,
+    onOpenAll,
+    onBack,
+}: {
+    /** A short section for Coach: the goals nearest to done, and a way to the rest. */
+    compact?: boolean
+    onOpenAll?: () => void
+    onBack?: () => void
+}) {
     const [goals, setGoals] = useState<FitnessGoal[] | null>(null)
     const loaded = useGoalData(goals)
     const groups = useConditioningGroups()
@@ -258,8 +270,98 @@ export default function FitnessGoals() {
         },
     ]
 
+    const drawers = (
+        <>
+            <GoalDrawer
+                open={!!drawer}
+                editing={drawer?.editing ?? false}
+                view={selected}
+                workouts={data?.workouts ?? []}
+                groups={groups}
+                onEdit={() => setDrawer((d) => (d ? { ...d, editing: true } : d))}
+                onCancelEdit={() =>
+                    drawer?.id ? setDrawer({ id: drawer.id, editing: false }) : setDrawer(null)
+                }
+                onClose={() => setDrawer(null)}
+                onSaved={saved}
+                onDeleted={removed}
+            />
+            <CoachGoalsDrawer
+                open={fromCoach}
+                onClose={() => setFromCoach(false)}
+                report={coach}
+                today={today}
+                goals={goals ?? []}
+                onCreated={created}
+            />
+        </>
+    )
+
+    if (compact)
+        return (
+            <section aria-labelledby="goals-short">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                    <SectionTitle id="goals-short">Goals</SectionTitle>
+                    <div className="flex flex-wrap gap-2">
+                        {!!goals?.length && (
+                            <BarButton onClick={onOpenAll}>
+                                {goals.length === 1 ? 'See goal' : `See all ${goals.length}`}
+                            </BarButton>
+                        )}
+                        {newGoal}
+                    </div>
+                </div>
+                {!goals || (goals.length > 0 && !data) ? (
+                    <div className="grid place-items-center py-10">
+                        <Spinner />
+                    </div>
+                ) : goals.length === 0 ? (
+                    <div className="mt-5 flex flex-col items-start gap-4 bg-[#f4f4f4] p-5">
+                        <p className="text-neutral-700">
+                            No goals yet. Set one, or let Coach suggest some from your watch.
+                        </p>
+                        {fromCoachButton}
+                    </div>
+                ) : (
+                    <ul className="mt-5 flex flex-col gap-1.5">
+                        {/* A goal just hit first, then the ones nearest to done. */}
+                        {[...(justHit ? [justHit] : []), ...open].slice(0, SHORT_LIST).map((v) => (
+                            <li key={v.goal._id}>
+                                <AreaRow
+                                    color={STATUS_COLOR[v.progress.status]}
+                                    onClick={() => setDrawer({ id: v.goal._id, editing: false })}
+                                    className="w-full py-3"
+                                >
+                                    <span className="min-w-0">
+                                        <span className="block font-medium">{v.title}</span>
+                                        <span className="mt-0.5 block text-[13px] leading-snug text-neutral-600">
+                                            {v.progress.note}
+                                        </span>
+                                        <Bar pct={v.progress.pct} color={STATUS_COLOR[v.progress.status]} className="mt-2" />
+                                    </span>
+                                    <span className="flex flex-col items-end gap-1.5 pl-2">
+                                        <span className="tabular-nums">{v.progress.pct}%</span>
+                                        {statusTag(v.progress)}
+                                    </span>
+                                </AreaRow>
+                            </li>
+                        ))}
+                        {!justHit && open.length === 0 && (
+                            <li className="bg-[#f4f4f4] p-5 text-neutral-700">Every goal is hit. Time for a new one.</li>
+                        )}
+                    </ul>
+                )}
+                {drawers}
+            </section>
+        )
+
     return (
         <div className="flex flex-col gap-8">
+            {onBack && (
+                <BackLink onClick={onBack} className="-mb-4 min-h-11">
+                    Coach
+                </BackLink>
+            )}
             <PageHero eyebrow="Fitness" title="Goals" actions={fromCoachButton} />
             <div className="-mt-5 flex flex-wrap gap-2 sm:hidden">{fromCoachButton}</div>
 
@@ -368,29 +470,7 @@ export default function FitnessGoals() {
                 </>
             )}
 
-            <GoalDrawer
-                open={!!drawer}
-                editing={drawer?.editing ?? false}
-                view={selected}
-                workouts={data?.workouts ?? []}
-                groups={groups}
-                onEdit={() => setDrawer((d) => (d ? { ...d, editing: true } : d))}
-                onCancelEdit={() =>
-                    drawer?.id ? setDrawer({ id: drawer.id, editing: false }) : setDrawer(null)
-                }
-                onClose={() => setDrawer(null)}
-                onSaved={saved}
-                onDeleted={removed}
-            />
-
-            <CoachGoalsDrawer
-                open={fromCoach}
-                onClose={() => setFromCoach(false)}
-                report={coach}
-                today={today}
-                goals={goals ?? []}
-                onCreated={created}
-            />
+            {drawers}
         </div>
     )
 }

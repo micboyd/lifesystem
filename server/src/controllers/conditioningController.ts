@@ -6,7 +6,7 @@ import ConditioningSession, {
     CONDITIONING_CATEGORIES,
     ConditioningCategory,
 } from '../models/ConditioningSession'
-import ConditioningLog from '../models/ConditioningLog'
+import { unlinkSessionLogs } from '../lib/unlinkSessionLogs'
 import { newBatchId, makeLastImportHandler, makeUndoImportHandler } from '../lib/importBatch'
 import { nameKey, extractList, extractOverwrite } from '../lib/importReconcile'
 import { parsePlacements, placeOnPlan, PlanEntrySpec } from '../lib/planPlacement'
@@ -261,11 +261,7 @@ export async function deleteSession(req: AuthRequest, res: Response) {
         res.status(404).json({ message: 'Session not found' })
         return
     }
-    // Existing completion logs keep their name/category snapshot; just unlink them.
-    await ConditioningLog.updateMany(
-        { user: req.userId, session: session._id },
-        { $set: { session: null } }
-    )
+    await unlinkSessionLogs(req.userId, [String(session._id)])
     res.json({ message: 'Deleted', data: session })
 }
 
@@ -277,6 +273,6 @@ export async function bulkDeleteSessions(req: AuthRequest, res: Response) {
         return
     }
     const { deletedCount } = await ConditioningSession.deleteMany({ user: req.userId, _id: { $in: ids } })
-    await ConditioningLog.updateMany({ user: req.userId, session: { $in: ids } }, { $set: { session: null } })
+    await unlinkSessionLogs(req.userId, ids)
     res.json({ message: 'Deleted', data: { deleted: deletedCount ?? 0 } })
 }

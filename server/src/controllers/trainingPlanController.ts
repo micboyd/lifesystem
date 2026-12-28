@@ -23,6 +23,7 @@ import ConditioningGroup, {
 } from '../models/ConditioningGroup'
 import WorkoutLog from '../models/WorkoutLog'
 import ConditioningLog from '../models/ConditioningLog'
+import { unlinkSessionLogs } from '../lib/unlinkSessionLogs'
 import { toSessionParts } from '../lib/sessionParts'
 import { missingWindows, readWindow } from '../lib/timeWindow'
 import { readSteps } from '../lib/steps'
@@ -965,10 +966,7 @@ async function removePlanLibrary(
             { $set: { workout: null } }
         )
     if (byKind.conditioning.length)
-        await ConditioningLog.updateMany(
-            { user: userId, session: { $in: byKind.conditioning } },
-            { $set: { session: null } }
-        )
+        await unlinkSessionLogs(userId, byKind.conditioning)
 
     // Exercises the plan created that nothing left in the library uses.
     let madeExercises: string[]

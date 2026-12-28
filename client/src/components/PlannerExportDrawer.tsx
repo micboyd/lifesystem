@@ -98,7 +98,7 @@ interface Loaded {
  * Exports the planner as it currently stands — the items sitting on each day and
  * slot of a range of weeks, with their flags, and what was actually done. This is
  * the state, not the training plan: a plan is the template that places items, and
- * lives in the Plans tab; what came out of it, and everything changed by hand
+ * lives in Library → Plans; what came out of it, and everything changed by hand
  * since, is what this writes out.
  *
  * The range runs backwards as readily as forwards, by weeks or by whole months,

@@ -1,48 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FIELD_BASE, FIELD_IDLE } from '../fieldStyles'
 import { Link } from 'react-router-dom'
 import Drawer from '../Drawer'
 import EmptyState from '../EmptyState'
 import Spinner from '../Spinner'
-import {
-    BarButton,
-    CAPS,
-    PageHero,
-    Segmented,
-    SectionTitle,
-    Tag,
-    TextTabs,
-    TickBox,
-} from '../Blok'
+import { AreaRow, BarButton, CAPS, PageHero, SectionTitle, Tag, TextTabs, TickBox } from '../Blok'
+import FitnessGoals from '../fitnessGoals/FitnessGoals'
 import CoachReportPanel from './CoachReportPanel'
+import { useCoachData } from './useCoachData'
 import { TIER_STYLE } from './tierStyle'
 import GarminTrendsPanel from '../stats/GarminTrendsPanel'
 import TrendChart from '../stats/TrendChart'
-import { useGarminHistory } from '../stats/useGarminHistory'
-import { listSessions } from '../../services/conditioning'
-import { listWorkouts } from '../../services/workouts'
-import { listPlanEntries } from '../../services/fitnessPlan'
-import { addDaysIso } from '../../lib/garminTrends'
 import { progressTrend, type ProgressTrend } from '../../lib/progressTrend'
 import { dailyBenefits } from '../../lib/dailyBenefits'
-import { fiveKGuidance, type GuideItem as TargetItem } from '../../lib/fiveKGuidance'
 import FiveKDrawer from './FiveKDrawer'
-import { suggestWeek, type WeekSlot } from '../../lib/weeklyWorkouts'
-import { guideWeek, summarise, type GuideChange, type GuideDay, type GuideItem, type GuideSummary } from '../../lib/guideWeek'
-import type {
-    BodyGoals,
-    ConditioningSession,
-    FitnessPlanEntry,
-    WeightLog,
-    Workout,
-} from '../../types'
-import { listWeightLogs } from '../../services/weightLogs'
+import type { BodyGoals } from '../../types'
 import { updateSettings } from '../../services/users'
 import { useAuth } from '../../context/AuthContext'
 import { todayKey } from '../../lib/calendar'
 import {
     TIERS,
-    buildCoachReport,
     buildOverallReport,
     eta,
     shortDate,
@@ -51,140 +28,11 @@ import {
     type Tier,
     type TodayPlan,
 } from '../../lib/fitnessCoach'
-import {
-    garminError,
-    getCoachSnapshot,
-    refreshCoachSnapshot,
-    type StoredCoachSnapshot,
-} from '../../services/garmin'
-
-/** A stored snapshot older than this is read again from Garmin when the page opens. */
-const STALE_MS = 30 * 60 * 1000
-/** Parts every snapshot should have; one missing means it predates them. */
-const NEEDED_PARTS = ['body'] as const
 
 const styleOf = (a: Area) => TIER_STYLE[a.tier ?? 'none']
 
-/** One job per screen: what to do today, this week, how each area stands, the long view. */
-const COACH_TABS = ['Today', 'Week', 'Progress', 'History'] as const
-type CoachTab = (typeof COACH_TABS)[number]
-/** Remembered for the visit, so coming back from the planner lands on the same tab. */
-const TAB_KEY = 'coach-tab'
-
-type Filter = 'All' | Tier
 /** Worst first, so the list reads as a to-do. */
 const ORDER: (Tier | 'none')[] = ['Poor', 'Fair', 'Good', 'Excellent', 'none']
-
-/** The stored snapshot, refreshed from Garmin in the background when it's old. */
-function useCoachSnapshot(today: string, connected: boolean) {
-    const [stored, setStored] = useState<StoredCoachSnapshot | null>(null)
-    const [loaded, setLoaded] = useState(false)
-    const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const alive = useRef(true)
-
-    const refresh = useCallback(async () => {
-        setRefreshing(true)
-        setError(null)
-        try {
-            const fresh = await refreshCoachSnapshot(today)
-            if (alive.current) setStored(fresh)
-        } catch (err) {
-            if (alive.current) setError(garminError(err).message)
-        } finally {
-            if (alive.current) setRefreshing(false)
-        }
-    }, [today])
-
-    useEffect(() => {
-        alive.current = true
-        getCoachSnapshot()
-            .then((s) => {
-                if (!alive.current) return
-                setStored(s)
-                setLoaded(true)
-            })
-            .catch(() => alive.current && setLoaded(true))
-        return () => {
-            alive.current = false
-        }
-    }, [])
-
-    // Once we know Garmin is connected and what's stored, top it up if it's old.
-    const asked = useRef(false)
-    useEffect(() => {
-        if (!loaded || !connected || asked.current) return
-        const age = stored ? Date.now() - Date.parse(stored.fetchedAt) : Infinity
-        // A snapshot saved before a part was added (e.g. scale readings) is read again straight away.
-        const complete = !!stored && NEEDED_PARTS.every((k) => k in stored.snapshot)
-        if (age <= STALE_MS && stored?.snapshot.today === today && complete) return
-        const t = window.setTimeout(() => {
-            asked.current = true
-            void refresh()
-        }, 0)
-        return () => window.clearTimeout(t)
-    }, [loaded, connected, stored, today, refresh])
-
-    return { stored, loaded, refreshing, error, refresh }
-}
-
-/** The two libraries and the next 7 days of the planner, for the weekly ideas. */
-function useLibraries(today: string) {
-    const [data, setData] = useState<{
-        sessions: ConditioningSession[]
-        workouts: Workout[]
-        entries: FitnessPlanEntry[]
-        weighIns: WeightLog[]
-    } | null>(null)
-    useEffect(() => {
-        let alive = true
-        Promise.all([
-            listSessions(),
-            listWorkouts(),
-            listPlanEntries(today, addDaysIso(today, 6)),
-            listWeightLogs(addDaysIso(today, -365)).catch(() => [] as WeightLog[]),
-        ])
-            .then(
-                ([sessions, workouts, entries, weighIns]) =>
-                    alive && setData({ sessions, workouts, entries, weighIns })
-            )
-            .catch(
-                () => alive && setData({ sessions: [], workouts: [], entries: [], weighIns: [] })
-            )
-        return () => {
-            alive = false
-        }
-    }, [today])
-    return data
-}
-
-const ADJUST_KEY = 'coach-week-adjust'
-
-/** "Too easy" / "too hard" per kind of session, kept on this device so later weeks remember. */
-function useWeekAdjust() {
-    const [adjust, setAdjust] = useState<Record<string, number>>(() => {
-        try {
-            return JSON.parse(localStorage.getItem(ADJUST_KEY) ?? '{}') as Record<string, number>
-        } catch {
-            return {}
-        }
-    })
-    const save = (next: Record<string, number>) => {
-        setAdjust(next)
-        try {
-            localStorage.setItem(ADJUST_KEY, JSON.stringify(next))
-        } catch {
-            // Private mode: the swap still works until a reload.
-        }
-    }
-    const nudge = (key: string, by: number) => save({ ...adjust, [key]: (adjust[key] ?? 0) + by })
-    const reset = (key: string) => {
-        const next = { ...adjust }
-        delete next[key]
-        save(next)
-    }
-    return { adjust, nudge, reset }
-}
 
 /** Ticks on today's to-do list, kept on this device for the day. */
 function useTicks(today: string) {
@@ -209,57 +57,38 @@ function useTicks(today: string) {
     return { ticks, toggle }
 }
 
+export const COACH_VIEWS = ['today', 'progress', 'trends'] as const
+export type CoachView = (typeof COACH_VIEWS)[number]
+const VIEW_LABEL: Record<CoachView, string> = { today: 'Today', progress: 'Progress', trends: 'Trends' }
+
 /**
- * Coach: what your Garmin watch knows, in plain words. What to do today, a
- * short to-do list, the three things to focus on, and every area rated Poor to
- * Excellent with how long each level takes. Advice only: nothing here changes
- * the planner. All the judging is in lib/fitnessCoach.
+ * Coach: what your Garmin watch knows, in plain words. Today is the call and
+ * its to-do list; Progress is the last 4 weeks, your goals and every area rated
+ * Poor to Excellent; Trends is the watch's long history. Advice only: nothing
+ * here changes the planner. All the judging is in lib/fitnessCoach.
  */
 export default function FitnessCoach({
-    onExport,
+    view,
+    onView,
+    onOpenGoals,
+    onOpenIdeas,
     onOpenPlanner,
 }: {
-    onExport?: () => void
-    onOpenPlanner?: () => void
+    view: CoachView
+    onView: (v: CoachView) => void
+    /** The full goals list. */
+    onOpenGoals: () => void
+    /** The drawer of ideas for the next 7 days. */
+    onOpenIdeas: () => void
+    onOpenPlanner: () => void
 }) {
     const today = todayKey()
-    const { user } = useAuth()
-    const history = useGarminHistory(today)
-    const connected = history.status === 'connected'
-    const snap = useCoachSnapshot(today, connected)
+    const { history, connected, snap, libraries, report } = useCoachData(today)
     const { ticks, toggle } = useTicks(today)
     const [open, setOpen] = useState<Area | null>(null)
-    const [filter, setFilter] = useState<Filter>('All')
-    const [tab, setTab] = useState<CoachTab>(() => {
-        const saved = sessionStorage.getItem(TAB_KEY)
-        return COACH_TABS.includes(saved as CoachTab) ? (saved as CoachTab) : 'Today'
-    })
-    const pickTab = (t: CoachTab) => {
-        setTab(t)
-        sessionStorage.setItem(TAB_KEY, t)
-    }
-    /** The report sits at the top of Progress: go there and bring it into view. */
-    const openReport = () => {
-        pickTab('Progress')
-        requestAnimationFrame(() =>
-            document.getElementById('coach-report')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        )
-    }
+    const [moreOpen, setMoreOpen] = useState(false)
+    const [reportOpen, setReportOpen] = useState(false)
 
-    const libraries = useLibraries(today)
-    const report = useMemo(
-        () =>
-            history.days
-                ? buildCoachReport(history.days, snap.stored?.snapshot ?? null, today, {
-                      stepGoal: user?.settings?.stepGoal || 10_000,
-                      weighIns: libraries?.weighIns,
-                      lowestWeight: user?.settings?.bodyGoals?.lowestWeight,
-                      trainingAge: user?.settings?.timelineQuiz?.trainingAge,
-                      wakeTime: user?.settings?.wakeTime,
-                  })
-                : null,
-        [history.days, snap.stored, today, user?.settings, libraries?.weighIns]
-    )
     const overall = useMemo(() => (report ? buildOverallReport(report) : null), [report])
     const trend = useMemo(
         () => (history.days ? progressTrend(history.days, today) : null),
@@ -269,47 +98,10 @@ export default function FitnessCoach({
         () => (history.days ? dailyBenefits(history.days, today) : []),
         [history.days, today]
     )
-    const [moreOpen, setMoreOpen] = useState(false)
-    const { adjust, nudge, reset } = useWeekAdjust()
-    const week = useMemo(() => {
-        if (!report || !libraries) return null
-        const z3 = snap.stored?.snapshot.zones?.zone3Floor
-        return suggestWeek({
-            report,
-            ...libraries,
-            activities: snap.stored?.snapshot.activities ?? [],
-            today,
-            easyMax: z3 ? z3 - 1 : undefined,
-            adjust,
-        })
-    }, [report, libraries, snap.stored, today, adjust])
-    const guide = useMemo(
-        () => (week && report ? guideWeek(week, report, today) : null),
-        [week, report, today]
-    )
-    // Library ideas the guide didn't put on a day: listed under the week so none go missing.
-    const unplaced = useMemo(() => {
-        if (!week || !guide) return []
-        const placed = new Set(guide.flatMap((d) => d.items.map((x) => x.key.replace(/-moved$/, ''))))
-        return week.slots.filter((sl) => !placed.has(sl.key))
-    }, [week, guide])
-    // The 5K running targets (the same as See more's checklist), checked against the planner.
-    const targets = useMemo(
-        () =>
-            history.days
-                ? fiveKGuidance(
-                      history.days,
-                      snap.stored?.snapshot.activities ?? [],
-                      today,
-                      0.1,
-                      libraries?.entries ?? []
-                  ).filter((i) => i.plan)
-                : [],
-        [history.days, snap.stored, today, libraries?.entries]
-    )
 
     const notConnected = history.status !== null && history.status !== 'connected'
     const updated = snap.stored ? updatedText(snap.stored.fetchedAt) : null
+    const goals = <FitnessGoals compact onOpenAll={onOpenGoals} />
 
     const hero = (
         <PageHero
@@ -324,24 +116,22 @@ export default function FitnessCoach({
             phone
             actions={
                 <>
-                    <BarButton solid onClick={openReport} disabled={!overall}>
-                        Report
-                    </BarButton>
+                    <BarButton onClick={onOpenIdeas}>Ideas for the week</BarButton>
                     {connected && (
                         <BarButton onClick={() => void snap.refresh()} disabled={snap.refreshing}>
                             {snap.refreshing ? 'Updating…' : 'Update'}
                         </BarButton>
                     )}
-                    {onExport && <BarButton onClick={onExport}>Export</BarButton>}
                 </>
             }
         />
     )
 
+    // Goals don't need a watch, so they stay reachable without one.
     if (notConnected && !snap.stored && !history.days?.length)
         return (
             <div>
-                {hero}
+                <PageHero title="Coach" />
                 <EmptyState
                     className="mt-10"
                     icon="fa-solid fa-stopwatch"
@@ -360,29 +150,94 @@ export default function FitnessCoach({
                         </Link>
                     }
                 />
+                <div className="mt-12">{goals}</div>
             </div>
         )
 
-    if (!report || !snap.loaded)
-        return (
-            <div>
-                {hero}
-                <div className="grid place-items-center py-24">
-                    <Spinner />
-                </div>
-            </div>
-        )
+    const ready = report && snap.loaded
 
     return (
         <div>
             {hero}
+            <div className="mt-5 sm:mt-6">
+                <TextTabs<CoachView>
+                    label="Coach"
+                    value={view}
+                    onChange={onView}
+                    options={COACH_VIEWS.map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
+                />
+            </div>
             <StatusLine
                 refreshing={snap.refreshing}
                 error={snap.error}
                 syncing={!!history.sync?.running}
             />
 
-            {trend && <TrendBlock trend={trend} onMore={() => setMoreOpen(true)} />}
+            <div className="mt-6 flex flex-col gap-12 sm:mt-8 sm:gap-14">
+                {!ready && (
+                    <div className="grid place-items-center py-16">
+                        <Spinner />
+                    </div>
+                )}
+                {ready && view === 'today' && (
+                    <TodayCard
+                        plan={report.today}
+                        tasks={report.tasks}
+                        ticks={ticks}
+                        onToggle={toggle}
+                    />
+                )}
+                {view === 'progress' && (
+                    <>
+                        {ready && trend && <TrendBlock trend={trend} onMore={() => setMoreOpen(true)} />}
+                        {goals}
+                        {ready && (
+                            <section aria-labelledby="coach-areas">
+                                <div className="flex flex-wrap items-end justify-between gap-4">
+                                    <div>
+                                        <SectionTitle id="coach-areas">Your fitness, area by area</SectionTitle>
+                                        <p className="mt-2 text-[14px] text-neutral-600">
+                                            {overall ? `${overall.level} overall, ${overall.score} out of 100. ` : ''}
+                                            Tap an area to see how to improve it.
+                                        </p>
+                                    </div>
+                                    <BarButton onClick={() => setReportOpen(true)} disabled={!overall}>
+                                        Full report
+                                    </BarButton>
+                                </div>
+                                {report.priorities.length > 0 && (
+                                    <AreaGroup
+                                        label="Start here"
+                                        areas={report.priorities}
+                                        onOpen={setOpen}
+                                        note={(a) => a.actions[0] ?? a.headline}
+                                    />
+                                )}
+                                {ORDER.map((t) => (
+                                    <AreaGroup
+                                        key={t}
+                                        label={TIER_STYLE[t].label}
+                                        areas={report.areas.filter(
+                                            (a) => (a.tier ?? 'none') === t && !report.priorities.some((p) => p.key === a.key)
+                                        )}
+                                        onOpen={setOpen}
+                                        note={(a) => a.headline}
+                                    />
+                                ))}
+                            </section>
+                        )}
+                    </>
+                )}
+                {ready && view === 'trends' && (
+                    <section aria-labelledby="coach-long">
+                        <SectionTitle id="coach-long">Your watch over time</SectionTitle>
+                        <div className="mt-5">
+                            <GarminTrendsPanel history={history} />
+                        </div>
+                    </section>
+                )}
+            </div>
+
             {history.days && (
                 <FiveKDrawer
                     open={moreOpen}
@@ -393,206 +248,65 @@ export default function FitnessCoach({
                     activities={snap.stored?.snapshot.activities ?? []}
                     entries={libraries?.entries ?? []}
                     onOpenPlanner={onOpenPlanner}
-                    onSeeWeek={() => pickTab('Week')}
+                    onSeeWeek={onOpenIdeas}
                 />
             )}
-
-            <div className="mt-5 sm:mt-6">
-                <TextTabs<CoachTab>
-                    label="Coach"
-                    value={tab}
-                    onChange={pickTab}
-                    options={COACH_TABS.map((t) => ({ value: t, label: t }))}
-                />
-            </div>
-
-            <div className="mt-6 flex flex-col gap-12 sm:mt-8 sm:gap-14">
-                {tab === 'Today' && (
-                    <>
-                        {/* Today: the call, then the to-do list that carries it out */}
-                        <TodayCard
-                            plan={report.today}
-                            tasks={report.tasks}
-                            ticks={ticks}
-                            onToggle={toggle}
-                        />
-
-                    </>
+            <Drawer open={reportOpen} onClose={() => setReportOpen(false)} size="3xl" title="Full report">
+                {overall && (
+                    <div className="pb-6">
+                        <CoachReportPanel report={overall} />
+                    </div>
                 )}
-                {tab === 'Week' && (
-                    <>
-                        {/* Your week: targets, then each day with its session, why, and too hard / too easy */}
-                        {guide && week && (
-                            <section aria-labelledby="coach-week">
-                                <div className="flex flex-wrap items-end justify-between gap-4">
-                                    <div>
-                                        <SectionTitle id="coach-week">Your week</SectionTitle>
-                                        <p className="mt-2 max-w-[70ch] text-[14px] text-neutral-600">
-                                            What to do each day for the next 7 days. {week.note}
-                                        </p>
-                                    </div>
-                                    {onOpenPlanner && (
-                                        <BarButton line arrow onClick={onOpenPlanner}>
-                                            Open planner
-                                        </BarButton>
-                                    )}
-                                </div>
-                                {targets.length > 0 && <WeekTargets items={targets} />}
-                                <GuideSummaryBar summary={summarise(guide)} />
-                                <ol className="mt-4 flex flex-col border-t border-hairline">
-                                    {guide.map((d) => (
-                                        <GuideRow
-                                            key={d.date}
-                                            day={d}
-                                            slots={week.slots}
-                                            onEasier={(k) => nudge(k, -1)}
-                                            onHarder={(k) => nudge(k, 1)}
-                                            onUndo={reset}
-                                        />
-                                    ))}
-                                </ol>
-                                {unplaced.length > 0 && (
-                                    <div className="mt-6">
-                                        <p className={`${CAPS} mb-3 text-neutral-600`}>Also worth doing</p>
-                                        <ul className="flex flex-col gap-2">
-                                            {unplaced.map((slot) => (
-                                                <WeekRow
-                                                    key={slot.key}
-                                                    slot={slot}
-                                                    onEasier={() => nudge(slot.key, -1)}
-                                                    onHarder={() => nudge(slot.key, 1)}
-                                                    onUndo={() => reset(slot.key)}
-                                                />
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
-                                <p className="mt-3 text-[12px] text-neutral-500">
-                                    A guide, with sessions from your own library. Nothing is added to your planner.
-                                </p>
-                            </section>
-                        )}
-                    </>
-                )}
-                {tab === 'Progress' && (
-                    <>
-                        {overall && <CoachReportPanel report={overall} />}
-
-                        {/* Start here: the three areas with the most to gain */}
-                        {report.priorities.length > 0 && (
-                            <section aria-labelledby="coach-focus">
-                                <SectionTitle id="coach-focus">Start here</SectionTitle>
-                                <p className="mt-2 text-[14px] text-neutral-600">
-                                    The three areas with the most to gain right now.
-                                </p>
-                                <ol className="mt-5 grid gap-3 lg:grid-cols-3">
-                                    {report.priorities.map((a, i) => (
-                                        <li key={a.key}>
-                                            <button
-                                                type="button"
-                                                onClick={() => setOpen(a)}
-                                                className="flex h-full w-full flex-col gap-2.5 bg-[#f4f4f4] p-5 text-left transition-colors hover:bg-[#ededed] sm:p-6"
-                                            >
-                                                <span className="flex items-center justify-between gap-3">
-                                                    <span className="text-[15px] font-medium">
-                                                        {i + 1}. {a.title}
-                                                    </span>
-                                                    <Tag tone={styleOf(a).tone}>
-                                                        {styleOf(a).label}
-                                                    </Tag>
-                                                </span>
-                                                <span className="text-[18px] leading-snug tracking-[-0.01em]">
-                                                    {a.headline}
-                                                </span>
-                                                <span className="text-[14px] leading-snug text-neutral-700">
-                                                    <span className="font-medium text-neutral-900">
-                                                        Start with:{' '}
-                                                    </span>
-                                                    {a.actions[0]}
-                                                </span>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ol>
-                            </section>
-                        )}
-                        {/* Every area */}
-                        <section aria-labelledby="coach-areas">
-                            <div className="flex flex-wrap items-end justify-between gap-4">
-                                <div>
-                                    <SectionTitle id="coach-areas">All areas</SectionTitle>
-                                    <p className="mt-2 text-[14px] text-neutral-600">
-                                        Tap one to see how to get it to Excellent.
-                                    </p>
-                                </div>
-                                <Segmented<Filter>
-                                    label="Show by level"
-                                    value={filter}
-                                    onChange={setFilter}
-                                    options={(['All', ...TIERS] as Filter[]).map((t) => ({
-                                        value: t,
-                                        label: (
-                                            <span className="text-[13px]">
-                                                {t}{' '}
-                                                <span className="text-neutral-500">
-                                                    {t === 'All'
-                                                        ? report.areas.length
-                                                        : report.areas.filter((a) => a.tier === t)
-                                                              .length}
-                                                </span>
-                                            </span>
-                                        ),
-                                    }))}
-                                />
-                            </div>
-                            {ORDER.filter((t) => filter === 'All' || t === filter).map((t) => {
-                                const group = report.areas.filter((a) => (a.tier ?? 'none') === t)
-                                if (!group.length) return null
-                                return (
-                                    <div key={t} className="mt-7">
-                                        <p
-                                            className={`${CAPS} mb-3 flex items-center gap-2 text-neutral-600`}
-                                        >
-                                            <span
-                                                className="h-2.5 w-2.5"
-                                                style={{ background: TIER_STYLE[t].color }}
-                                                aria-hidden="true"
-                                            />
-                                            {TIER_STYLE[t].label}
-                                        </p>
-                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                                            {group.map((a) => (
-                                                <AreaCard
-                                                    key={a.key}
-                                                    area={a}
-                                                    onOpen={() => setOpen(a)}
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
-                                )
-                            })}
-                            {filter !== 'All' && !report.areas.some((a) => a.tier === filter) && (
-                                <p className="mt-7 text-[14px] text-neutral-600">
-                                    Nothing at {filter} right now.
-                                </p>
-                            )}
-                        </section>
-                    </>
-                )}
-                {tab === 'History' && (
-                    <>
-                        <section aria-labelledby="coach-long">
-                            <SectionTitle id="coach-long">Your watch over time</SectionTitle>
-                            <div className="mt-5">
-                                <GarminTrendsPanel history={history} />
-                            </div>
-                        </section>
-                    </>
-                )}
-            </div>
-
+            </Drawer>
             <AreaDrawer area={open} today={today} onClose={() => setOpen(null)} />
+        </div>
+    )
+}
+
+/** A few areas under one small heading, a row each. Drawn only when there are any. */
+function AreaGroup({
+    label,
+    areas,
+    note,
+    onOpen,
+}: {
+    label: string
+    areas: Area[]
+    /** The line under the area's name. */
+    note: (a: Area) => string
+    onOpen: (a: Area) => void
+}) {
+    if (!areas.length) return null
+    return (
+        <div className="mt-7">
+            <h3 className={`${CAPS} mb-3 text-neutral-600`}>{label}</h3>
+            <ul className="flex flex-col gap-1.5">
+                {areas.map((a) => {
+                    const next = a.ladder.find((r) => !r.reached)
+                    return (
+                        <li key={a.key}>
+                            <AreaRow color={styleOf(a).color} onClick={() => onOpen(a)} className="w-full py-3">
+                                <span className="min-w-0">
+                                    <span className="block font-medium">{a.title}</span>
+                                    <span className="mt-0.5 block text-[13px] leading-snug text-neutral-600">{note(a)}</span>
+                                </span>
+                                <span className="flex flex-col items-end gap-1.5 pl-2 text-right">
+                                    <span className="whitespace-nowrap tabular-nums">
+                                        {a.value}
+                                        {a.unit && <span className="text-[12px] text-neutral-600"> {a.unit}</span>}
+                                    </span>
+                                    <Tag tone={styleOf(a).tone}>{styleOf(a).label}</Tag>
+                                    {next && (
+                                        <span className="hidden text-[12px] text-neutral-600 sm:block">
+                                            {next.tier} in {eta(next.weeks)}
+                                        </span>
+                                    )}
+                                </span>
+                            </AreaRow>
+                        </li>
+                    )
+                })}
+            </ul>
         </div>
     )
 }
@@ -672,7 +386,7 @@ function TrendBlock({ trend: t, onMore }: { trend: ProgressTrend; onMore: () => 
     return (
         <section
             aria-labelledby="coach-trend"
-            className="mt-5 grid border-t-4 bg-[#f7f7f7] sm:mt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"
+            className="grid border-t-4 bg-[#f7f7f7] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"
             style={{ borderTopColor: colour }}
         >
             <div className="flex flex-col p-5 sm:p-7">
@@ -784,37 +498,6 @@ function TodayCard({
                 </div>
             )}
         </section>
-    )
-}
-
-function AreaCard({ area: a, onOpen }: { area: Area; onOpen: () => void }) {
-    const v = styleOf(a)
-    const next = a.ladder.find((r) => !r.reached)
-    return (
-        <button
-            type="button"
-            onClick={onOpen}
-            className="flex w-full flex-col gap-3 bg-[#f7f7f7] p-5 text-left transition-colors hover:bg-[#efefef] sm:p-6"
-            style={{ boxShadow: `inset 4px 0 0 ${v.color}` }}
-        >
-            <span className="flex items-center justify-between gap-3">
-                <span className="text-[15px] font-medium sm:text-[16px]">{a.title}</span>
-                <Tag tone={v.tone}>{v.label}</Tag>
-            </span>
-            <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-[30px] leading-none tracking-[-0.03em]">{a.value}</span>
-                {a.unit && <span className="text-[13px] text-neutral-600">{a.unit}</span>}
-            </span>
-            <span className="text-[14px] leading-snug text-neutral-800">{a.headline}</span>
-            {a.tier && <LevelStrip tier={a.tier} />}
-            {next ? (
-                <span className="text-[13px] text-neutral-700">
-                    Next: <span className="font-medium">{next.tier}</span> in {eta(next.weeks)}
-                </span>
-            ) : a.tier === 'Excellent' ? (
-                <span className="text-[13px] text-neutral-700">Top level. Keep it up.</span>
-            ) : null}
-        </button>
     )
 }
 
@@ -1047,164 +730,6 @@ function LevelsTable({ area: a }: { area: Area }) {
     )
 }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-/** "Tue 22" */
-function dayName(date: string): string {
-    return `${DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${Number(date.slice(8, 10))}`
-}
-
-/** One idea for the week: what kind, which session, why, and "too easy / too hard". */
-/** What your too hard / too easy taps have done to a slot, in a line; null when nothing. */
-function slotFeedback(slot: WeekSlot): string | null {
-    const swapped = !slot.planned && !slot.tip && slot.adjust !== 0 && !slot.atLimit
-    return slot.tip
-        ? slot.tip
-        : slot.atLimit
-          ? slot.adjust > 0
-              ? 'That’s already the hardest one in your library.'
-              : 'That’s already the easiest one in your library.'
-          : slot.instead
-            ? `Try this instead: ${slot.instead.name}${slot.instead.minutes ? ` (${slot.instead.minutes} min)` : ''}. Change it on your planner.`
-            : swapped
-              ? `Swapped for ${slot.adjust > 0 ? 'a harder' : 'an easier'} one.`
-              : null
-}
-
-/** A session's why, your feedback so far, and the too hard / too easy buttons. */
-function SlotControls({
-    slot,
-    onEasier,
-    onHarder,
-    onUndo,
-}: {
-    slot: WeekSlot
-    onEasier: () => void
-    onHarder: () => void
-    onUndo: () => void
-}) {
-    const feedback = slotFeedback(slot)
-    const canRate = !!(slot.pick || slot.planned)
-    return (
-        <span className="mt-1.5 flex flex-col gap-2">
-            <span className="block text-[13px] text-neutral-600">{slot.why}</span>
-            {feedback && (
-                <span className="block text-[13px] text-neutral-900">
-                    <i className="fa-solid fa-arrows-rotate mr-1.5 text-[11px]" aria-hidden="true" />
-                    {feedback}{' '}
-                    {slot.adjust !== 0 && (
-                        <button type="button" onClick={onUndo} className="font-medium underline underline-offset-4">
-                            Undo
-                        </button>
-                    )}
-                </span>
-            )}
-            {canRate && (
-                <span className="flex gap-1.5">
-                    <RateButton
-                        onClick={onEasier}
-                        disabled={!slot.canEasier && !slot.tip}
-                        label={`${slot.label}: too hard, show an easier one`}
-                    >
-                        Too hard
-                    </RateButton>
-                    <RateButton
-                        onClick={onHarder}
-                        disabled={!slot.canHarder && !slot.tip}
-                        label={`${slot.label}: too easy, show a harder one`}
-                    >
-                        Too easy
-                    </RateButton>
-                </span>
-            )}
-        </span>
-    )
-}
-
-/** A library idea the guide didn't place on a day. */
-function WeekRow({
-    slot,
-    onEasier,
-    onHarder,
-    onUndo,
-}: {
-    slot: WeekSlot
-    onEasier: () => void
-    onHarder: () => void
-    onUndo: () => void
-}) {
-    return (
-        <li className="flex flex-col gap-1 bg-[#f7f7f7] px-5 py-4">
-            <span className="flex flex-wrap items-center gap-2">
-                <span className="text-[15px] font-medium">{slot.label}</span>
-                {slot.hard && <Tag tone="warn">Hard</Tag>}
-                {slot.planned && <Tag tone="good">On your planner · {dayName(slot.planned.date)}</Tag>}
-            </span>
-            <span className="block text-[15px]">
-                {slot.planned?.name ?? slot.pick?.name ?? 'Nothing in your library fits yet'}
-                {!slot.planned && slot.pick?.minutes ? (
-                    <span className="text-neutral-500"> · {slot.pick.minutes} min</span>
-                ) : null}
-            </span>
-            <SlotControls slot={slot} onEasier={onEasier} onHarder={onHarder} onUndo={onUndo} />
-        </li>
-    )
-}
-
-/** This week's running targets from the 5K trend, each marked booked or missing on the planner. */
-function WeekTargets({ items }: { items: TargetItem[] }) {
-    return (
-        <div className="mt-5">
-            <p className={`${CAPS} mb-2 text-neutral-600`}>This week’s targets</p>
-            <ul className="grid gap-px bg-hairline sm:grid-cols-2 xl:grid-cols-4">
-                {items.map((i) => (
-                    <li key={i.key} className="flex flex-col gap-1 bg-[#f7f7f7] px-4 py-3">
-                        <span className="text-[14px] font-medium leading-snug">{i.text}</span>
-                        {i.plan && (
-                            <span
-                                className={`flex items-center gap-1.5 text-[12px] font-medium ${i.plan.booked ? 'text-[#2f5a44]' : 'text-[#b07a2a]'}`}
-                            >
-                                <i
-                                    className={`fa-solid ${i.plan.booked ? 'fa-calendar-check' : 'fa-calendar-xmark'}`}
-                                    aria-hidden
-                                />
-                                <span>
-                                    <span className="sr-only">Planner: </span>
-                                    {i.plan.text}
-                                </span>
-                            </span>
-                        )}
-                    </li>
-                ))}
-            </ul>
-        </div>
-    )
-}
-
-function RateButton({
-    children,
-    onClick,
-    disabled,
-    label,
-}: {
-    children: string
-    onClick: () => void
-    disabled: boolean
-    label: string
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={disabled}
-            aria-label={label}
-            title={disabled ? 'Nothing further that way in your library' : undefined}
-            className="h-9 whitespace-nowrap bg-[#f4f4f4] px-3 text-[13px] text-neutral-900 transition-colors hover:bg-[#ebebeb] disabled:cursor-not-allowed disabled:opacity-40"
-        >
-            {children}
-        </button>
-    )
-}
-
 /** "The lowest you'd want to weigh": Coach never sets a target below it. Saved with your body goals. */
 function LowestWeightField() {
     const { user, updateUser } = useAuth()
@@ -1266,154 +791,5 @@ function LowestWeightField() {
             )}
             {error && <p className="mt-1 text-[13px] text-[#8e3b46]">{error}</p>}
         </div>
-    )
-}
-
-/** How each kind of change looks: one colour and one word, used everywhere. */
-const CHANGE_STYLE: Record<Exclude<GuideChange, 'keep' | 'movedAway'>, { tone: 'good' | 'warn' | 'done' | 'bad'; word: string; color: string }> = {
-    add: { tone: 'good', word: 'Add', color: '#2f5a44' },
-    swap: { tone: 'warn', word: 'Swap', color: '#b07a2a' },
-    move: { tone: 'done', word: 'Move here', color: '#111111' },
-    remove: { tone: 'bad', word: 'Remove', color: '#8e3b46' },
-}
-
-/** "Changes to your planner: 1 to add · 1 swap": or that there's nothing to change. */
-function GuideSummaryBar({ summary: c }: { summary: GuideSummary }) {
-    const parts = [
-        c.add && { key: 'add' as const, text: `${c.add} to add` },
-        c.swap && { key: 'swap' as const, text: `${c.swap} to swap` },
-        c.move && { key: 'move' as const, text: `${c.move} to move` },
-        c.remove && { key: 'remove' as const, text: `${c.remove} to remove` },
-    ].filter((x): x is { key: keyof typeof CHANGE_STYLE; text: string } => !!x)
-    return (
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 bg-[#f7f7f7] px-4 py-3 text-[14px]">
-            {parts.length ? (
-                <>
-                    <span className="font-medium">Changes to your planner:</span>
-                    {parts.map((p) => (
-                        <span key={p.key} className="flex items-center gap-1.5">
-                            <span className="h-2.5 w-2.5" style={{ background: CHANGE_STYLE[p.key].color }} aria-hidden="true" />
-                            {p.text}
-                        </span>
-                    ))}
-                </>
-            ) : (
-                <span>
-                    <span className="font-medium">No changes.</span> Your planner already matches this week.
-                </span>
-            )}
-        </div>
-    )
-}
-
-/** One session in a Guide week day, showing what's different from the planner. */
-function GuideEntry({
-    x,
-    slot,
-    onEasier,
-    onHarder,
-    onUndo,
-}: {
-    x: GuideItem
-    slot?: WeekSlot
-    onEasier: () => void
-    onHarder: () => void
-    onUndo: () => void
-}) {
-    const gone = x.change === 'remove' || x.change === 'movedAway'
-    const style = x.change === 'keep' || x.change === 'movedAway' ? null : CHANGE_STYLE[x.change]
-    const minutes = x.minutes ? ` · ${x.minutes} min` : ''
-    return (
-        <li className="min-w-0 pl-3" style={{ boxShadow: `inset 3px 0 0 ${style?.color ?? (gone ? '#d4d4d4' : 'transparent')}` }}>
-            <span className="flex flex-wrap items-center gap-2">
-                <span className={`text-[15px] font-medium ${gone ? 'text-neutral-500 line-through' : ''}`}>{x.label}</span>
-                {style && <Tag tone={style.tone}>{style.word}</Tag>}
-                {x.hard && !gone && <Tag tone="grey">Hard</Tag>}
-                {x.change === 'keep' && <span className="text-[12px] text-neutral-500">On your planner</span>}
-            </span>
-            {x.change === 'swap' && x.swapTo ? (
-                <span className="block text-[13px]">
-                    <span className="text-neutral-500 line-through">{x.name}</span>
-                    <span className="block text-neutral-900">
-                        <i className="fa-solid fa-arrow-right mr-1.5 text-[10px]" aria-hidden="true" />
-                        {x.swapTo.name}
-                        {x.swapTo.minutes ? ` · ${x.swapTo.minutes} min` : ''}
-                    </span>
-                </span>
-            ) : (
-                <span className={`block truncate text-[13px] ${gone ? 'text-neutral-500 line-through' : 'text-neutral-600'}`}>
-                    {x.name ?? 'Nothing in your library fits yet'}
-                    {minutes}
-                </span>
-            )}
-            {x.change === 'move' && <span className="block text-[13px] text-neutral-900">Moved from {x.otherDay}. {x.reason}.</span>}
-            {x.change === 'movedAway' && <span className="block text-[13px] text-neutral-700">Moved to {x.otherDay}. {x.reason}.</span>}
-            {x.change === 'remove' && <span className="block text-[13px] text-[#8e3b46]">Drop it: {x.reason?.toLowerCase()}.</span>}
-            {x.change === 'swap' && x.reason && <span className="block text-[13px] text-neutral-700">{x.reason}.</span>}
-            {slot && !gone && <SlotControls slot={slot} onEasier={onEasier} onHarder={onHarder} onUndo={onUndo} />}
-        </li>
-    )
-}
-
-/** One day of the Guide week: the day, what to do, when to be asleep, steps. */
-function GuideRow({
-    day: d,
-    slots,
-    onEasier,
-    onHarder,
-    onUndo,
-}: {
-    day: GuideDay
-    slots: WeekSlot[]
-    onEasier: (key: string) => void
-    onHarder: (key: string) => void
-    onUndo: (key: string) => void
-}) {
-    const resting = !d.items.some((x) => x.change !== 'remove' && x.change !== 'movedAway')
-    return (
-        <li
-            className={`grid grid-cols-[56px_minmax(0,1fr)] gap-x-4 gap-y-2 border-b border-hairline px-3 py-4 sm:grid-cols-[72px_minmax(0,1fr)_200px] sm:px-4 ${
-                d.isToday ? 'bg-[#f7f7f7]' : ''
-            }`}
-        >
-            <span className="leading-tight">
-                <span className="block text-[13px] text-neutral-600">{d.isToday ? 'Today' : d.weekday}</span>
-                <span className="block text-[24px] tracking-[-0.02em]">{d.day}</span>
-                {d.changed && <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.08em] text-neutral-900">Changes</span>}
-            </span>
-            <span className="min-w-0">
-                {d.items.length > 0 && (
-                    <ul className="flex flex-col gap-2.5">
-                        {d.items.map((x) => {
-                            const key = x.key.replace(/-moved$/, '')
-                            return (
-                                <GuideEntry
-                                    key={x.key}
-                                    x={x}
-                                    slot={slots.find((sl) => sl.key === key)}
-                                    onEasier={() => onEasier(key)}
-                                    onHarder={() => onHarder(key)}
-                                    onUndo={() => onUndo(key)}
-                                />
-                            )
-                        })}
-                    </ul>
-                )}
-                {resting && <span className={`block text-[15px] font-medium text-neutral-600 ${d.items.length ? 'mt-2.5' : ''}`}>Rest</span>}
-                <span className="mt-1.5 block text-[13px] text-neutral-700">{d.note}</span>
-            </span>
-            <span className="col-start-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-neutral-700 sm:col-start-3 sm:flex-col sm:items-end sm:text-right">
-                {d.bedtime && (
-                    <span>
-                        <i className="fa-solid fa-moon mr-1.5 text-[11px] text-neutral-500" aria-hidden="true" />
-                        In bed by {d.bedtime}
-                    </span>
-                )}
-                <span>
-                    <i className="fa-solid fa-shoe-prints mr-1.5 text-[11px] text-neutral-500" aria-hidden="true" />
-                    {d.steps.toLocaleString('en-GB')} steps
-                </span>
-            </span>
-        </li>
     )
 }

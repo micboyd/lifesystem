@@ -18,7 +18,8 @@ export function conditioningPayload(
     date: string,
     taps: SessionTaps,
     notes?: string,
-    run?: RunFields
+    run?: RunFields,
+    rpe?: number | null
 ): ConditioningLogInput {
     const parts = allInPhases(session)
     const rounds: RoundProgress[] = parts
@@ -65,6 +66,8 @@ export function conditioningPayload(
         ...(notes !== undefined ? { notes } : {}),
         // The same for a run's distance and time: sent once typed in the wrap-up.
         ...(run ?? {}),
+        // And for the effort rating.
+        ...(rpe !== undefined ? { rpe } : {}),
     }
 }
 
@@ -88,8 +91,11 @@ export function useConditioningLog({
     existingLogId,
     notes,
     run,
+    rpe,
     onCreated,
 }: {
+    /** The wrap-up's effort rating, once tapped; null clears it. */
+    rpe?: number | null
     /** The wrap-up's run distance and time, once edited. */
     run?: RunFields
     /** Where this session's presses are kept on the device, or null when none is open. */
@@ -159,7 +165,7 @@ export function useConditioningLog({
         saving.current = true
         setSaveState('saving')
         try {
-            const fields = conditioningPayload(session, date, taps, notes, run)
+            const fields = conditioningPayload(session, date, taps, notes, run, rpe)
             if (logId) {
                 await updateLog(logId, fields)
             } else {
@@ -180,7 +186,7 @@ export function useConditioningLog({
                 setPending((n) => n + 1)
             }
         }
-    }, [session, date, taps, notes, run, logId])
+    }, [session, date, taps, notes, run, rpe, logId])
 
     // Autosave a beat after the last change.
     useEffect(() => {

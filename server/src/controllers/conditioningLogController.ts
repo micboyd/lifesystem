@@ -164,12 +164,13 @@ export async function updateLog(req: AuthRequest, res: Response) {
     if (b.category !== undefined) fields.category = toCategory(b.category)
     if (isValidDate(b.date)) fields.date = b.date
     if (b.duration !== undefined) fields.duration = toAmount(b.duration)
-    if (b.rpe !== undefined) fields.rpe = toRpe(b.rpe)
     if (b.rounds !== undefined) fields.rounds = toRounds(b.rounds)
     if (b.checkpoints !== undefined) fields.checkpoints = toCheckpoints(b.checkpoints)
     if (typeof b.notes === 'string') fields.notes = b.notes.trim() || undefined
     const run = readRunFields(b)
     const unset: Record<string, 1> = {}
+    if (b.rpe === null) unset.rpe = 1
+    else if (toRpe(b.rpe) !== undefined) fields.rpe = toRpe(b.rpe)
     for (const [k, v] of Object.entries(run)) {
         if (v === null) unset[k] = 1
         else fields[k] = v

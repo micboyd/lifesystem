@@ -47,7 +47,7 @@ export default function FiveKDrawer({
     /** The planner's next 7 days. */
     entries: FitnessPlanEntry[]
     onOpenPlanner?: () => void
-    /** Close the drawer and show Coach's Week tab. */
+    /** Close the drawer and show Coach's ideas for the week. */
     onSeeWeek?: () => void
 }) {
     const trend = useMemo(() => fiveKTrend(days, today), [days, today])
@@ -421,7 +421,7 @@ function Guide({
                     <div className="flex flex-wrap gap-2">
                         {onSeeWeek && (
                             <BarButton arrow onClick={onSeeWeek}>
-                                See your week
+                                See the week’s ideas
                             </BarButton>
                         )}
                         {missing > 0 && onOpenPlanner && (

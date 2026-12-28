@@ -90,8 +90,8 @@ function usePlannedStrength(start: string, end: string): number | null {
 }
 
 /**
- * The four figures over the Strength library: kilograms moved this week (last
- * week under it), sessions done against planned over the last four weeks, and
+ * The four figures over the strength log: kilograms moved this week (its
+ * workouts and minutes, and last week, under it), sessions done against planned over the last four weeks, and
  * the two heaviest best sets.
  */
 export function StrengthFigures({ logs }: { logs: WorkoutLog[] }) {
@@ -102,7 +102,9 @@ export function StrengthFigures({ logs }: { logs: WorkoutLog[] }) {
     const planned = usePlannedStrength(blockStart, today)
 
     const figures = useMemo((): Figure[] => {
-        const week = logs.filter((l) => l.date >= monday && l.date <= today).reduce((n, l) => n + logVolume(l), 0)
+        const thisWeek = logs.filter((l) => l.date >= monday && l.date <= today)
+        const week = thisWeek.reduce((n, l) => n + logVolume(l), 0)
+        const mins = thisWeek.reduce((n, l) => n + (l.durationMin || 0), 0)
         const last = logs.filter((l) => l.date >= lastMonday && l.date < monday).reduce((n, l) => n + logVolume(l), 0)
         const done = logs.filter((l) => l.date >= blockStart && l.date <= today).length
         const target = Math.max(planned ?? 0, done)
@@ -127,7 +129,13 @@ export function StrengthFigures({ logs }: { logs: WorkoutLog[] }) {
                 label: 'Volume this week',
                 value: Math.round(week).toLocaleString('en-GB'),
                 unit: 'kg',
-                note: `${Math.round(last).toLocaleString('en-GB')} kg last week`,
+                note: [
+                    `${thisWeek.length} ${thisWeek.length === 1 ? 'workout' : 'workouts'}`,
+                    mins ? `${mins} min` : null,
+                    `${Math.round(last).toLocaleString('en-GB')} kg last week`,
+                ]
+                    .filter(Boolean)
+                    .join(' · '),
             },
             {
                 label: 'Sessions, last 4 weeks',

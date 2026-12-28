@@ -8,10 +8,10 @@ import Drawer from './Drawer'
 import DatePicker from './DatePicker'
 import Library, { type LibraryCategory } from './Library'
 import { BarButton } from './Blok'
-import { STRENGTH_TINT } from './strength/StrengthParts'
+import { STRENGTH_TINT, StrengthFigures } from './strength/StrengthParts'
 import { bulkDeleteWorkoutLogs } from '../services/bulkDelete'
 import { todayKey } from '../lib/calendar'
-import { formatLogDate, weekStartMonday } from '../lib/logFilters'
+import { formatLogDate } from '../lib/logFilters'
 import { listWorkouts } from '../services/workouts'
 import { listExercises } from '../services/exercises'
 import WorkoutLogWeightsDrawer from './WorkoutLogWeightsDrawer'
@@ -170,58 +170,13 @@ export default function WorkoutsLog() {
             .map(([name]) => ({ value: name, label: name, match: (l: WorkoutLog) => l.name === name }))
     }, [logs])
 
-    // This-week summary, derived from the whole log rather than the filtered view —
-    // it's a training readout, not a description of what's on screen.
-    const summary = useMemo(() => {
-        const start = weekStartMonday(todayISO())
-        const thisWeek = logs.filter((l) => l.date >= start)
-        return {
-            count: thisWeek.length,
-            minutes: thisWeek.reduce((sum, l) => sum + (l.durationMin || 0), 0),
-            volume: thisWeek.reduce((sum, l) => sum + logVolume(l), 0),
-        }
-    }, [logs])
-
     const hasHistory = logs.length > 0
 
     return (
         <>
-            <div>
-                {hasHistory ? (
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-neutral-500">
-                        <span>
-                            <span className="font-semibold text-neutral-900">{summary.count}</span>{' '}
-                            {summary.count === 1 ? 'workout' : 'workouts'} this week
-                        </span>
-                        {summary.minutes > 0 && (
-                            <span>
-                                <i
-                                    className="fa-regular fa-clock mr-1.5 text-neutral-300"
-                                    aria-hidden="true"
-                                />
-                                <span className="font-semibold text-neutral-900">
-                                    {summary.minutes}
-                                </span>{' '}
-                                min
-                            </span>
-                        )}
-                        {summary.volume > 0 && (
-                            <span>
-                                <i
-                                    className="fa-solid fa-weight-hanging mr-1.5 text-neutral-300"
-                                    aria-hidden="true"
-                                />
-                                <span className="font-semibold text-neutral-900">
-                                    {summary.volume.toLocaleString()}
-                                </span>{' '}
-                                kg
-                            </span>
-                        )}
-                    </div>
-                ) : null}
-            </div>
+            {hasHistory && <StrengthFigures logs={logs} />}
 
-            <div className={hasHistory ? 'mt-6' : ''}>
+            <div className={hasHistory ? 'mt-10' : ''}>
                 <Library
                     id="workoutLogs"
                     action={

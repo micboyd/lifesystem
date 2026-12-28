@@ -15,6 +15,9 @@ export interface StoredRun extends GoalRun {
     name: string
     /** The conditioning log this run was linked to, if any. */
     log: string | null
+    avgHr: number | null
+    /** Seconds in heart rate zones 1–5; empty without heart rate. */
+    zoneS: number[]
 }
 
 /**
@@ -23,7 +26,7 @@ export interface StoredRun extends GoalRun {
  */
 export async function storedRuns(userId: string, from?: string | null): Promise<StoredRun[]> {
     const runs = await GarminActivity.find({ user: userId, dismissed: false, ...(from ? { date: { $gte: from } } : {}) })
-        .select('activityId date summary chart.t chart.d log')
+        .select('activityId date summary chart.t chart.d zones log')
         .sort({ date: 1 })
         .lean()
     return runs.map((r) => ({
@@ -37,6 +40,8 @@ export async function storedRuns(userId: string, from?: string | null): Promise<
         t: r.chart?.t ?? [],
         d: r.chart?.d ?? [],
         log: r.log ? String(r.log) : null,
+        avgHr: r.summary?.avgHr ?? null,
+        zoneS: r.zones?.length ? [1, 2, 3, 4, 5].map((n) => r.zones.find((z) => z.zone === n)?.seconds ?? 0) : [],
     }))
 }
 

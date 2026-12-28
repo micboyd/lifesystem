@@ -1,12 +1,12 @@
 import Library, { type LibraryCategory } from './Library'
 import { bulkDeletePlans } from '../services/bulkDelete'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BarButton, PageHero, SectionTitle, Tag } from './Blok'
+import { BarButton, SectionTitle, Tag } from './Blok'
 import PlanOverview, { currentPlan, planRange, planState, planWeeks } from './plans/PlanOverview'
 import Spinner from './Spinner'
 import Button from './Button'
 import DatePicker from './DatePicker'
-import DropdownMenu from './DropdownMenu'
+import DropdownMenu, { type MenuEntry } from './DropdownMenu'
 import Drawer from './Drawer'
 import ConfirmModal from './ConfirmModal'
 import Tabs from './Tabs'
@@ -112,7 +112,14 @@ const PLAN_CATEGORIES: LibraryCategory<TrainingPlan>[] = ['Running', 'Not applie
     match: (p: TrainingPlan) => planState(p) === state,
 }))
 
-export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: string) => void }) {
+export default function PlanLibrary({
+    header,
+    onApplied,
+}: {
+    /** The Library tab's head, given this view's menu items. */
+    header: (items: MenuEntry[]) => ReactNode
+    onApplied?: (firstDate: string) => void
+}) {
     const toast = useToast()
     const [loading, setLoading] = useState(true)
     const [plans, setPlans] = useState<TrainingPlan[]>([])
@@ -256,19 +263,12 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
 
     return (
         <div>
-            <PageHero
-                eyebrow={lead ? planRange(lead) : 'Training plans'}
-                title={lead?.name ?? 'Plans'}
-                actions={
-                    <>
-                        {lead && <BarButton onClick={() => setOpenId(lead._id)}>Details</BarButton>}
-                        {lead && <BarButton onClick={() => setExporting(lead)}>Export</BarButton>}
-                        <BarButton solid onClick={() => setImporting(true)}>
-                            Import plan
-                        </BarButton>
-                    </>
-                }
-            />
+            {header([
+                { label: 'Import plan…', icon: 'fa-solid fa-file-import', onClick: () => setImporting(true) },
+                ...(lead
+                    ? [{ label: 'Export this plan…', icon: 'fa-solid fa-file-export', onClick: () => setExporting(lead) }]
+                    : []),
+            ])}
 
             {totalOverloads > 0 && (
                 <button
@@ -302,7 +302,14 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
             ) : (
                 <>
                     {lead && (
-                        <div className="mt-6 sm:mt-8">
+                        <section aria-labelledby="plans-now" className={totalOverloads > 0 ? 'mt-6 sm:mt-8' : ''}>
+                            <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+                                <div className="min-w-0">
+                                    <SectionTitle id="plans-now">{lead.name}</SectionTitle>
+                                    <p className="mt-2 text-[14px] text-neutral-600">{planRange(lead)}</p>
+                                </div>
+                                <BarButton onClick={() => setOpenId(lead._id)}>Plan details</BarButton>
+                            </div>
                             {lead.appliedEntries === 0 && (
                                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#f4f4f4] px-4 py-3">
                                     <span className="text-neutral-700">This plan isn’t on the planner yet.</span>
@@ -312,7 +319,7 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
                                 </div>
                             )}
                             <PlanOverview plan={lead} onOpenWeek={(monday) => onApplied?.(monday)} />
-                        </div>
+                        </section>
                     )}
 
                     <section aria-labelledby="plans-all" className="mt-10 sm:mt-12">
@@ -321,6 +328,11 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
                         </div>
                         <Library
                             id="trainingPlans"
+                            action={
+                                <BarButton solid onClick={() => setImporting(true)}>
+                                    Import plan
+                                </BarButton>
+                            }
                             noun="plan"
                             items={plans}
                             categories={PLAN_CATEGORIES}
@@ -360,12 +372,6 @@ export default function PlanLibrary({ onApplied }: { onApplied?: (firstDate: str
                             empty={{ title: 'No plans yet' }}
                         />
                     </section>
-                    <div className="mt-6 flex flex-wrap gap-2 sm:hidden">
-                        {lead && <BarButton onClick={() => setOpenId(lead._id)}>Details</BarButton>}
-                        <BarButton solid onClick={() => setImporting(true)}>
-                            Import plan
-                        </BarButton>
-                    </div>
                 </>
             )}
 

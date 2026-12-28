@@ -323,6 +323,11 @@ export interface GarminRunLite {
     t: (number | null)[]
     /** Metres so far, sampled with `t`. */
     d: (number | null)[]
+    /** The conditioning log it's linked to. */
+    log: string | null
+    avgHr: number | null
+    /** Seconds in heart rate zones 1–5; empty without heart rate. */
+    zoneS: number[]
 }
 
 /** Every run kept in the app from a day on — what fitness goals read. */

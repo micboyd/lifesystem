@@ -14,7 +14,8 @@ export interface ConditioningLogInput {
     distanceKm?: number | null
     /** A run's time to the second; null clears it. */
     durationSec?: number | null
-    rpe?: number
+    /** How hard it felt, 1–10; null clears it. */
+    rpe?: number | null
     /** Completed rounds per counted part, if tracked. */
     rounds?: RoundProgress[]
     /** Each part's slot and when it was tapped completed. */

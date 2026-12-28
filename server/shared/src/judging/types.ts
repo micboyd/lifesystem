@@ -323,6 +323,8 @@ export interface ConditioningLog {
     /** Snapshot of the session name at log time. */
     name: string
     category: ConditioningCategory
+    /** The category (ConditioningGroup id) its session had, kept once that session is deleted. */
+    group?: string | null
     /** YYYY-MM-DD — the day it was completed. */
     date: string
     /** Actual minutes spent. */

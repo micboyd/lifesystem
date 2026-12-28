@@ -4,6 +4,7 @@ import Button from './Button'
 import DatePicker from './DatePicker'
 import Textarea from './Textarea'
 import Input from './Input'
+import EffortPicker from './conditioning/EffortPicker'
 import SessionSteps from './session/SessionSteps'
 import { SaveStatus } from './SessionPace'
 import { SummaryExerciseList, SummaryStats, type SummaryRow } from './session/WorkoutSummary'
@@ -53,6 +54,8 @@ export interface ConditioningLogTarget {
     existingLogId: string | null
     /** That log's notes, so the wrap-up starts from them. */
     notes?: string
+    /** Its effort rating, the same way. */
+    rpe?: number
     /** The planned entry, when logging from the planner — its chosen route shows live. */
     entryId?: string
 }
@@ -83,6 +86,8 @@ export default function ConditioningLogDrawer({
     const [date, setDate] = useState(target?.date ?? todayKey())
     /** Undefined until edited, so autosaves leave the log's notes alone. */
     const [notes, setNotes] = useState<string | undefined>(undefined)
+    /** Undefined until tapped, null once cleared. */
+    const [rpe, setRpe] = useState<number | null | undefined>(undefined)
     /** A run's distance and time as typed, undefined until edited (like notes). */
     const [runText, setRunText] = useState<{ km: string; time: string } | undefined>(undefined)
     const run = useMemo((): RunFields | undefined => {
@@ -108,6 +113,7 @@ export default function ConditioningLogDrawer({
         setStep(parts > 0 && done >= parts ? 'wrap' : 'log')
         setDate(target.date)
         setNotes(undefined)
+        setRpe(undefined)
         setRunText(undefined)
     }
 
@@ -119,6 +125,7 @@ export default function ConditioningLogDrawer({
         existingLogId: view?.existingLogId ?? null,
         notes,
         run,
+        rpe,
         onCreated: (logId) => onLogged?.(logId, date),
     })
     // In the gym the phone sits on the treadmill or the floor: keep it awake.
@@ -364,6 +371,11 @@ export default function ConditioningLogDrawer({
                             counts={logger.taps.counts}
                             duration={conditioningPayload(session, date, logger.taps).duration ?? 0}
                             notes={notes ?? view?.notes ?? ''}
+                            rpe={rpe === undefined ? (view?.rpe ?? null) : rpe}
+                            onRpe={(v) => {
+                                setRpe(v)
+                                logger.touch()
+                            }}
                             date={date}
                             onNotes={(v) => {
                                 setNotes(v)
@@ -403,7 +415,12 @@ function WrapUp({
     run,
     runBad,
     onRun,
+    rpe,
+    onRpe,
 }: {
+    /** How hard it felt, 1–10. */
+    rpe: number | null
+    onRpe: (v: number | null) => void
     /** A run's distance and time as typed. */
     run: { km: string; time: string }
     /** The time doesn't read as minutes, mm:ss or h:mm:ss. */
@@ -437,6 +454,8 @@ function WrapUp({
                 duration={duration}
                 onPartClick={onBack}
             />
+
+            {session.category !== 'Recovery' && <EffortPicker value={rpe} onChange={onRpe} />}
 
             {(session.category === 'Cardio' || session.category === 'Endurance' || run.km || run.time) && (
                 <div className="grid grid-cols-2 gap-3">

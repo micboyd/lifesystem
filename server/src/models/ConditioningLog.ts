@@ -28,6 +28,8 @@ export interface IConditioningLog extends Document {
     session: Types.ObjectId | null
     name: string
     category: ConditioningCategory
+    /** The user's category its session had, kept once that session is deleted (lib/unlinkSessionLogs). */
+    group?: Types.ObjectId | null
     /** YYYY-MM-DD — the day it was completed. */
     date: string
     /** Actual minutes spent. */
@@ -76,6 +78,7 @@ const conditioningLogSchema = new Schema<IConditioningLog>(
         session: { type: Schema.Types.ObjectId, ref: 'ConditioningSession', default: null },
         name: { type: String, required: true, trim: true },
         category: { type: String, enum: CONDITIONING_CATEGORIES, default: 'HIIT' },
+        group: { type: Schema.Types.ObjectId, ref: 'ConditioningGroup', default: null },
         date: { type: String, required: true },
         duration: { type: Number, default: 0, min: 0 },
         distanceKm: { type: Number, min: 0 },

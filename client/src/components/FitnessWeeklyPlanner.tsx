@@ -467,7 +467,14 @@ function findFreeSlotAround(
 /** The part a new session goes in when the day gives no better hint. */
 const DEFAULT_PART: FitnessPlanPart = 'evening'
 
-export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) {
+export default function FitnessWeeklyPlanner({
+    startOn,
+    onIdeas,
+}: {
+    startOn?: string
+    /** Open Coach's ideas for the next 7 days. */
+    onIdeas?: () => void
+}) {
     // Wide screens always get the full-width week board; smaller ones a day feed
     // (one day at a time on a phone).
     const board = useMediaQuery(LARGE_QUERY)
@@ -1335,7 +1342,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                 onStep={step}
                 onPick={setAnchor}
                 onAdd={() => setPicker({ date: anchor >= today || mondayOf(today) !== range.start ? anchor : today, part: DEFAULT_PART })}
-                onCopy={() => setCopying(true)}
+                onIdeas={onIdeas}
                 onEditFlag={() => setFlagTarget({ scope: 'week', date: range.start })}
             />
 
@@ -1563,7 +1570,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                     setDetail(null)
                     setLogTarget({ workout, date, log, loads })
                 }}
-                onStartSession={(entry, logId, notes) => {
+                onStartSession={(entry, logId, notes, rpe) => {
                     if (!entry.session) return
                     setDetail(null)
                     setSessionTarget({
@@ -1573,6 +1580,7 @@ export default function FitnessWeeklyPlanner({ startOn }: { startOn?: string }) 
                         stepsKey: stepTicksKey(entry)!,
                         existingLogId: logId,
                         notes,
+                        rpe,
                         entryId: entry._id,
                     })
                 }}
@@ -2754,7 +2762,7 @@ function PlannedDetailDrawer({
     onLogWeights: (workout: Workout, date: string, log?: WorkoutLog) => void
     /** Open the session logger for a planned conditioning session — fresh, or
      *  picking its log back up. */
-    onStartSession: (entry: FitnessPlanEntry, logId: string | null, notes?: string) => void
+    onStartSession: (entry: FitnessPlanEntry, logId: string | null, notes?: string, rpe?: number) => void
     /** A conditioning session went to Garmin, so its row can say so. */
     onGarminSent: (entryId: string, state: GarminState) => void
     /** A finished run from Garmin was linked, writing or attaching this log. */
@@ -3022,6 +3030,9 @@ function PlannedDetailDrawer({
                                                     done ? doneLogId : null,
                                                     doneLog?.kind === 'conditioning'
                                                         ? doneLog.log.notes
+                                                        : undefined,
+                                                    doneLog?.kind === 'conditioning'
+                                                        ? doneLog.log.rpe
                                                         : undefined
                                                 )
                                             }}
@@ -3460,7 +3471,7 @@ function WeekHero3({
     onStep,
     onPick,
     onAdd,
-    onCopy,
+    onIdeas,
     onEditFlag,
 }: {
     weekStart: string
@@ -3473,7 +3484,7 @@ function WeekHero3({
     onStep: (dir: -1 | 1) => void
     onPick: (date: string) => void
     onAdd: () => void
-    onCopy: () => void
+    onIdeas?: () => void
     onEditFlag: () => void
 }) {
     const isThisWeek = mondayOf(today) === weekStart
@@ -3499,7 +3510,7 @@ function WeekHero3({
                         {!isThisWeek && <BarButton onClick={() => onPick(today)}>This week</BarButton>}
                         <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
                         <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
-                        <BarButton onClick={onCopy}>Copy week</BarButton>
+                        {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
                         <HeroMenu items={menu} />
                         <BarButton solid onClick={onAdd}>
                             <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add session
@@ -3520,7 +3531,8 @@ function WeekHero3({
                         Back to this week
                     </button>
                 )}
-                <span className="ml-auto">
+                <span className="ml-auto flex items-center gap-1.5">
+                    {onIdeas && isThisWeek && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
                     <HeroMenu items={menu} />
                 </span>
             </div>

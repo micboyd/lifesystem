@@ -7,10 +7,11 @@ import Drawer from './Drawer'
 import DatePicker from './DatePicker'
 import Library, { type LibraryCategory } from './Library'
 import { BarButton } from './Blok'
+import { ConditioningFigures, usePlannedConditioning } from './conditioning/CondParts'
 import { bulkDeleteConditioningLogs } from '../services/bulkDelete'
 import { ConditioningSummary } from './ConditioningLogDrawer'
 import { todayKey } from '../lib/calendar'
-import { formatLogDate, weekStartMonday } from '../lib/logFilters'
+import { formatLogDate } from '../lib/logFilters'
 import { listSessions } from '../services/conditioning'
 import {
     listLogs,
@@ -80,6 +81,7 @@ export default function ConditioningSessionsLog() {
     const [logs, setLogs] = useState<ConditioningLog[]>([])
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
+    const week = usePlannedConditioning()
     useEffect(() => {
         Promise.all([listLogs(), listSessions()])
             .then(([lg, ss]) => {
@@ -110,59 +112,13 @@ export default function ConditioningSessionsLog() {
         setLogs((prev) => prev.filter((l) => !gone.has(l._id)))
     }
 
-    // This-week summary, derived from the whole log rather than the filtered view —
-    // it's a training readout, not a description of what's on screen.
-    const summary = useMemo(() => {
-        const start = weekStartMonday(todayISO())
-        const thisWeek = logs.filter((l) => l.date >= start)
-        const rated = thisWeek.filter((l) => l.rpe != null)
-        return {
-            count: thisWeek.length,
-            minutes: thisWeek.reduce((sum, l) => sum + (l.duration || 0), 0),
-            rpe: rated.length
-                ? Math.round((rated.reduce((sum, l) => sum + (l.rpe ?? 0), 0) / rated.length) * 10) / 10
-                : null,
-        }
-    }, [logs])
-
     const hasHistory = logs.length > 0
 
     return (
         <>
-            <div>
-                {hasHistory ? (
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-neutral-500">
-                        <span>
-                            <span className="font-semibold text-neutral-900">{summary.count}</span>{' '}
-                            {summary.count === 1 ? 'session' : 'sessions'} this week
-                        </span>
-                        {summary.minutes > 0 && (
-                            <span>
-                                <i
-                                    className="fa-regular fa-clock mr-1.5 text-neutral-300"
-                                    aria-hidden="true"
-                                />
-                                <span className="font-semibold text-neutral-900">
-                                    {summary.minutes}
-                                </span>{' '}
-                                min
-                            </span>
-                        )}
-                        {summary.rpe != null && (
-                            <span>
-                                <i
-                                    className="fa-solid fa-gauge-high mr-1.5 text-neutral-300"
-                                    aria-hidden="true"
-                                />
-                                avg RPE{' '}
-                                <span className="font-semibold text-neutral-900">{summary.rpe}</span>
-                            </span>
-                        )}
-                    </div>
-                ) : null}
-            </div>
+            {hasHistory && <ConditioningFigures logs={logs} planned={week.planned} monday={week.monday} />}
 
-            <div className={hasHistory ? 'mt-6' : ''}>
+            <div className={hasHistory ? 'mt-10' : ''}>
                 <Library
                     id="conditioningLogs"
                     action={
@@ -512,7 +468,7 @@ function LogFormDrawer({
 
     async function submit() {
         if (!view || !valid) return
-        const rpeNum = rpe === '' ? undefined : Number(rpe)
+        const rpeNum = rpe === '' ? null : Number(rpe)
         const base = {
             date,
             duration: num(duration),

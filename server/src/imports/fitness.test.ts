@@ -11,6 +11,7 @@ import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import FitnessPlanNote from '../models/FitnessPlanNote'
 import AuditLog from '../models/AuditLog'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
+import { unlinkSessionLogs } from '../lib/unlinkSessionLogs'
 import {
     applyDeleteFitnessItems,
     applyEditFitnessPlanner,
@@ -60,6 +61,14 @@ beforeEach(async () => {
     entry = String((await FitnessPlanEntry.create({ user: userId, date: '2026-12-23', part: 'morning', kind: 'workout', workout: legDay, order: 0 }))._id)
     await ConditioningLog.create({ user: userId, session: intervals, name: 'Intervals', category: 'HIIT', date: '2026-12-20', duration: 40 })
     await Exercise.create({ user: other, name: 'Back squat' })
+})
+
+it('a deleted session’s logs keep the category it had', async () => {
+    await ConditioningSession.deleteOne({ user: userId, _id: intervals })
+    await unlinkSessionLogs(userId, [intervals])
+    const log = await ConditioningLog.findOne({ user: userId }).lean()
+    expect(log).toMatchObject({ session: null, name: 'Intervals' })
+    expect(String(log?.group)).toBe(running)
 })
 
 describe('reads', () => {

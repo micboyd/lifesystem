@@ -18,6 +18,7 @@ import Workout from '../models/Workout'
 import ConditioningSession from '../models/ConditioningSession'
 import ConditioningGroup from '../models/ConditioningGroup'
 import ConditioningLog from '../models/ConditioningLog'
+import { unlinkSessionLogs } from '../lib/unlinkSessionLogs'
 import WorkoutLog from '../models/WorkoutLog'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import FitnessPlanNote from '../models/FitnessPlanNote'
@@ -631,7 +632,7 @@ export async function applyDeleteFitnessItems(ctx: AuditContext, payload: unknow
         if (seGo.size) {
             const ids = [...seGo.keys()]
             await ConditioningSession.softDeleteMany({ user: userId, _id: { $in: ids } }, who, o)
-            await ConditioningLog.updateMany({ user: userId, session: { $in: ids } }, { $set: { session: null } }, o)
+            await unlinkSessionLogs(userId, ids, session)
         }
         if (caGo.size) {
             const ids = [...caGo.keys()]

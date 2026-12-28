@@ -30,6 +30,15 @@ export interface GoalRun {
     log?: string | null
 }
 
+export type Sport = 'run' | 'ride' | 'other'
+
+/** What a Garmin type ("treadmill_running") or a session's name says it was. */
+export function sportOf(text: string): Sport {
+    if (/cycl|\bbik(e|ing)\b|_biking|\brid(e|ing)\b|peloton|spin/i.test(text)) return 'ride'
+    if (/run|jog|treadmill|parkrun/i.test(text)) return 'run'
+    return 'other'
+}
+
 /**
  * Every run: the watch's, plus conditioning logs with a distance (typed in,
  * or from Claude). A log linked to a watch run is that run, so it counts once,
@@ -41,7 +50,7 @@ export function allRuns(data: Pick<GoalData, 'runs' | 'conditioning'>): GoalRun[
         .filter((l) => (l.distanceKm ?? 0) > 0 && !l.garminActivity && !linked.has(String(l._id)))
         .map((l) => {
             const secs = l.durationSec ?? (l.duration ? l.duration * 60 : null)
-            return { date: l.date, typeKey: 'running', distanceM: l.distanceKm! * 1000, durationS: secs, movingS: null, log: String(l._id) }
+            return { date: l.date, typeKey: sportOf(l.name) === 'ride' ? 'cycling' : 'running', distanceM: l.distanceKm! * 1000, durationS: secs, movingS: null, log: String(l._id) }
         })
     return [...data.runs, ...logged].sort((a, b) => a.date.localeCompare(b.date))
 }

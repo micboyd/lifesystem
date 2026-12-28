@@ -13,21 +13,12 @@ function mondayOf(date: string): string {
     return sunday === date ? addDays(date, -6) : addDays(sunday, 1)
 }
 
-/** Conditioning logs and the next fortnight of planned sessions, fetched once. */
-export function useConditioningWeek(): {
-    logs: ConditioningLog[]
-    planned: FitnessPlanEntry[]
-    monday: string
-} {
-    const today = todayKey()
-    const monday = mondayOf(today)
-    const [logs, setLogs] = useState<ConditioningLog[]>([])
+/** This week's and the next fortnight's planned conditioning sessions, fetched once. */
+export function usePlannedConditioning(): { planned: FitnessPlanEntry[]; monday: string } {
+    const monday = mondayOf(todayKey())
     const [planned, setPlanned] = useState<FitnessPlanEntry[]>([])
     useEffect(() => {
         let live = true
-        listConditioningLogs()
-            .then((l) => live && setLogs(l))
-            .catch(() => {})
         listPlanEntries(monday, addDays(monday, 20))
             .then((es) => live && setPlanned(es.filter((e) => e.kind === 'conditioning' && !!e.session)))
             .catch(() => {})
@@ -35,7 +26,23 @@ export function useConditioningWeek(): {
             live = false
         }
     }, [monday])
-    return { logs, planned, monday }
+    return { planned, monday }
+}
+
+/** The same, with the conditioning logs to set against them. */
+export function useConditioningWeek(): { logs: ConditioningLog[]; planned: FitnessPlanEntry[] } {
+    const { planned } = usePlannedConditioning()
+    const [logs, setLogs] = useState<ConditioningLog[]>([])
+    useEffect(() => {
+        let live = true
+        listConditioningLogs()
+            .then((l) => live && setLogs(l))
+            .catch(() => {})
+        return () => {
+            live = false
+        }
+    }, [])
+    return { logs, planned }
 }
 
 const PART_ORDER = { morning: 0, afternoon: 1, evening: 2 } as const
@@ -65,7 +72,10 @@ export function ConditioningFigures({ logs, planned, monday }: { logs: Condition
         const today = todayKey()
         const sunday = addDays(monday, 6)
         const lastMonday = addDays(monday, -7)
-        const week = logs.filter((l) => l.date >= monday && l.date <= today).reduce((n, l) => n + (l.duration || 0), 0)
+        const thisWeek = logs.filter((l) => l.date >= monday && l.date <= today)
+        const week = thisWeek.reduce((n, l) => n + (l.duration || 0), 0)
+        const rated = thisWeek.filter((l) => l.rpe)
+        const weekEffort = rated.length ? rated.reduce((n, l) => n + (l.rpe ?? 0), 0) / rated.length : null
         const last = logs.filter((l) => l.date >= lastMonday && l.date < monday).reduce((n, l) => n + (l.duration || 0), 0)
         const plan = planned
             .filter((e) => e.date >= monday && e.date <= sunday && !e.skipped)
@@ -78,6 +88,7 @@ export function ConditioningFigures({ logs, planned, monday }: { logs: Condition
                 label: 'This week',
                 value: String(week),
                 unit: plan ? `of ${plan} min` : 'min',
+                note: `${thisWeek.length} ${thisWeek.length === 1 ? 'session' : 'sessions'}`,
                 ...(plan ? { pct: Math.min(100, (week / plan) * 100), color: HEALTH_SHADE } : {}),
             },
             {
@@ -86,7 +97,7 @@ export function ConditioningFigures({ logs, planned, monday }: { logs: Condition
                 unit: 'min',
                 ...(plan ? { pct: Math.min(100, (last / Math.max(plan, 1)) * 100), color: HEALTH_SHADE } : {}),
             },
-            { label: 'Average effort', value: effort ? effort.toFixed(1) : '–', unit: effort ? 'of 10' : undefined, note: effort ? 'Last 4 weeks' : 'No efforts logged yet' },
+            { label: 'Average effort', value: effort ? effort.toFixed(1) : '–', unit: effort ? 'of 10' : undefined, note: effort ? `Last 4 weeks${weekEffort ? ` · ${weekEffort.toFixed(1)} this week` : ''}` : 'No efforts logged yet' },
             {
                 label: 'Next',
                 value: <span className="text-[19px] leading-[1.1] tracking-[-0.02em] sm:text-[22px]">{next?.session?.name ?? 'Nothing planned'}</span>,

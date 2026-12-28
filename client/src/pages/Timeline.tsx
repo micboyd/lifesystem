@@ -52,7 +52,7 @@ import type { TimelineQuiz } from '../types'
 const GAP_COPY: Record<TimelineGap, { title: string; detail: string; to: string; action: string }> = {
     'training-plan': {
         title: 'A strength & conditioning plan',
-        detail: 'Import one in Fitness → Plans. It sets the sessions week by week.',
+        detail: 'Import one in Fitness → Library → Plans. It sets the sessions week by week.',
         to: '/fitness?tab=plans',
         action: 'Go to Plans',
     },

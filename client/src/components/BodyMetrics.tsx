@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from 'react'
-import { BarButton, FigureStrip, PageHero, SectionTitle, type Figure } from './Blok'
+import { AreaRow, BarButton, FigureStrip, PageHero, RowText, SectionTitle, type Figure } from './Blok'
 import PillToggle from './PillToggle'
 import { Surface, PanelHeader } from './stats/ui'
 import Button from './Button'
@@ -71,6 +71,8 @@ export default function BodyMetrics() {
     const [entry, setEntry] = useState<{ log: WeightLog | null; date?: string } | null>(null)
     const [confirmDelete, setConfirmDelete] = useState<WeightLog | null>(null)
     const [goalsOpen, setGoalsOpen] = useState(false)
+    /** Which of the detail rows is open in its drawer. */
+    const [detail, setDetail] = useState<'plan' | 'change' | 'measurements' | null>(null)
     const [phases, setPhases] = useState<NutritionPhase[]>([])
     // Progress photos live in weigh-ins (by date) and only show inside one.
     const [photosOn, setPhotosOn] = useState<boolean | null>(null)
@@ -274,19 +276,28 @@ export default function BodyMetrics() {
             onDelete={handleBulkDelete}
         />
     )
+    const changes = weightChanges(points)
+    const measured = MEASUREMENT_FIELDS.filter((f) => readingsOf(logs, f).length > 0).length
     const confirmPhotos = confirmDelete ? (photosByDate.get(confirmDelete.date)?.length ?? 0) : 0
 
     return (
         <div className="flex flex-col gap-8">
-            <PageHero eyebrow={eyebrow} title="Body" actions={actions} />
-            <div className="-mt-3 flex flex-wrap gap-2 sm:hidden">{actions}</div>
+            <PageHero
+                eyebrow={eyebrow}
+                title="Body"
+                phone
+                actions={
+                    <>
+                        {actions}
+                        {points.length > 0 && logButton}
+                    </>
+                }
+            />
             {points.length === 0 ? (
                 weighIns
             ) : (
                 <>
                     <FigureStrip figures={figures} />
-
-                    {weighIns}
 
                     <Surface className="flex min-w-0 flex-col gap-4">
                             <PanelHeader
@@ -319,17 +330,50 @@ export default function BodyMetrics() {
                             />
                     </Surface>
 
-                    <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
-                        <div className="flex min-w-0 flex-col gap-8">
-                            <ChangePanel rows={weightChanges(points)} />
+                    {weighIns}
+
+                    <section aria-labelledby="body-more" className="flex flex-col gap-3.5">
+                        <SectionTitle id="body-more">More detail</SectionTitle>
+                        <div className="flex flex-col gap-1.5">
+                            {pace && (
+                                <DetailRow title="On plan?" meta={pace.phase.name} onOpen={() => setDetail('plan')}>
+                                    {pace.settled && pace.weight ? (
+                                        <Pill tone={PACE_TONE[pace.weight.verdict]}>{PACE_LABELS[pace.weight.verdict]}</Pill>
+                                    ) : null}
+                                </DetailRow>
+                            )}
+                            {changes.length > 0 && (
+                                <DetailRow
+                                    title="Weight change"
+                                    meta={`${changes[0].label}: ${changeText(changes[0].change).toLowerCase()}`}
+                                    onOpen={() => setDetail('change')}
+                                />
+                            )}
+                            <DetailRow
+                                title="Measurements"
+                                meta={measured ? `${measured} measured` : 'None yet'}
+                                onOpen={() => setDetail('measurements')}
+                            />
                         </div>
-                        <div className="flex min-w-0 flex-col gap-8">
-                            <MeasurementsPanel logs={logs} onAdd={() => setEntry({ log: null })} />
-                            {pace && <PlanCheck pace={pace} />}
-                        </div>
-                    </div>
+                    </section>
                 </>
             )}
+
+            <Drawer open={detail === 'plan'} onClose={() => setDetail(null)} size="2xl" title="On plan?">
+                {pace && <PlanCheck pace={pace} />}
+            </Drawer>
+            <Drawer open={detail === 'change'} onClose={() => setDetail(null)} size="2xl" title="Weight change">
+                <ChangePanel rows={changes} />
+            </Drawer>
+            <Drawer open={detail === 'measurements'} onClose={() => setDetail(null)} size="2xl" title="Measurements">
+                <MeasurementsPanel
+                    logs={logs}
+                    onAdd={() => {
+                        setDetail(null)
+                        setEntry({ log: null })
+                    }}
+                />
+            </Drawer>
 
             <WeighInDrawer
                 // Remounted per reading so the fields start from it.
@@ -654,8 +698,8 @@ function PlanCheck({ pace }: { pace: PlanPace }) {
     return (
         <Surface className="flex flex-col gap-3">
             <PanelHeader
-                title="On plan?"
-                hint={`Against “${phase.name}”, ${longDate(phase.startDate)} – ${longDate(by)}`}
+                title={phase.name}
+                hint={`${longDate(phase.startDate)} – ${longDate(by)}`}
             />
             <ul className="divide-y divide-[#ededed]">
                 <PlanRow
@@ -740,6 +784,19 @@ function PlanRow({
                     <Pill tone="neutral">Too early</Pill>
                 ))}
         </li>
+    )
+}
+
+/** One line of detail kept off the page: tap it for the drawer. */
+function DetailRow({ title, meta, onOpen, children }: { title: string; meta: string; onOpen: () => void; children?: ReactNode }) {
+    return (
+        <AreaRow color="#7E9C8A" onClick={onOpen} className="w-full py-2">
+            <RowText title={title} meta={meta} />
+            <span className="flex items-center gap-3">
+                {children}
+                <i className="fa-solid fa-chevron-right text-[11px] text-neutral-500" aria-hidden="true" />
+            </span>
+        </AreaRow>
     )
 }
 
@@ -837,10 +894,9 @@ function ChangePanel({ rows }: { rows: WeightChange[] }) {
     if (!rows.length) return null
     return (
         <Surface className="flex flex-col gap-2">
-            <PanelHeader
-                title="Weight change"
-                hint="Trend now against the trend back then — not single scale readings."
-            />
+            <p className="text-[13px] text-neutral-600">
+                Trend now against the trend back then — not single scale readings.
+            </p>
             <ul className="divide-y divide-[#ededed]">
                 {rows.map((r) => (
                     <li key={r.label} className="flex items-center gap-3 py-3">
@@ -1161,7 +1217,7 @@ function MeasurementsPanel({ logs, onAdd }: { logs: WeightLog[]; onAdd: () => vo
     return (
         <Surface className="flex flex-col gap-3">
             <PanelHeader
-                title="Measurements"
+                title={rows.length ? 'Tape measurements' : 'None yet'}
                 hint={rows.length ? 'Latest reading against the first one.' : 'Add a tape measurement with your next weigh-in.'}
                 aside={
                     <button type="button" onClick={onAdd} className="label-caps h-11 text-[11px]">
