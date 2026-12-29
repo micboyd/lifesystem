@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_MEALS, BBQ, BOXED, busyWeek, CREAMY, EGGS, entry, FAJITA, GREEK, MOZZARELLA, THAI, TIKKA, YOGURT } from './__cookFixtures'
-import { bucketOf, buildCookPlan, defaultCookDay, minutesLeft, onTheGo, roughTime, sortMeals, type CookPlan } from './cookPlan'
+import { bucketOf, buildCookPlan, defaultCookDay, minutesLeft, onTheGo, roughTime, sortMeals, type CookPlan, type KitCount } from './cookPlan'
 import { spoons, wholeOnes } from './cookMeasures'
 import type { Meal, MealPlanEntry } from '../types'
 import { minutesIn, parseMethod, prepClauses } from './cookRecipe'
@@ -237,9 +237,11 @@ describe('timing', () => {
         ])
         const toss = p.steps.find((s) => s.meals[0] === 'Greek lemon & feta chicken' && /^Toss/.test(s.text))!
         const roast = p.steps.find((s) => s.meals[0] === 'Greek lemon & feta chicken' && s.passive?.heat === 'oven')!
-        const n = p.steps.indexOf(roast) + 1
+        // As they're numbered on screen: getting everything out isn't one.
+        const numbered = p.steps.filter((s) => s.kind !== 'gather')
+        const n = numbered.indexOf(roast) + 1
         expect(toss.text).toMatch(new RegExp(`Don’t put it in the oven yet: set it to one side until step ${n}\\.$`))
-        expect(roast.text).toMatch(new RegExp(`^Put the tray from step ${p.steps.indexOf(toss) + 1} in the oven\\. Roast`))
+        expect(roast.text).toMatch(new RegExp(`^Put the tray from step ${numbered.indexOf(toss) + 1} in the oven\\. Roast`))
     })
 
     it('never has more in the oven than fits', () => {
@@ -335,5 +337,107 @@ describe('trays, sauces and late additions', () => {
         // One shelf: two rounds or more, the sauce still made once.
         expect(find(cook([[THAI, 7]], 1), /^Toss/).length).toBeGreaterThan(1)
         one(cook([[THAI, 7]], 1), /^Sauce/)
+    })
+})
+
+describe('the pans and trays you have', () => {
+    const dates = (n: number) => times(n, (i) => `2026-12-${28 + (i % 4)}`)
+    const cook = (meals: [Meal, number][], own: Partial<KitCount> = {}, shelves = 2) =>
+        buildCookPlan(sortMeals(meals.map(([meal, n]) => ({ meal, dates: dates(n) }))), { cookDay: SUN, shelves, own })!
+    const washes = (p: CookPlan) => p.steps.filter((s) => /^wash-\d/.test(s.id))
+    const three: [Meal, number][] = [[TIKKA, 6], [FAJITA, 6], [GREEK, 6]]
+    const everyWay: [string, CookPlan][] = [
+        ['one tray', cook(three, { largeTray: 1 })],
+        ['two trays', cook(three, { largeTray: 2 })],
+        ['one of each', cook([[THAI, 7], [CREAMY, 7]], { largeTray: 1, smallTray: 0, largePan: 1, smallPan: 0 })],
+        ['one pan', cook([[BBQ, 7], [MOZZARELLA, 7]], { largePan: 1 })],
+        ['one tray, more than one round', cook([[FAJITA, 20]], { largeTray: 1, largePan: 1 })],
+        ['no small trays', cook([[BBQ, 2], [TIKKA, 3], [GREEK, 2]], { smallTray: 0, largeTray: 1 })],
+        ['everything, one of each', cook(BOXED.map((m) => [m, 3]), { largeTray: 1, smallTray: 1, largePan: 1, smallPan: 1 })],
+    ]
+
+    it('washes nothing up when there’s plenty', () => {
+        const p = cook(three)
+        expect(p.needs).toEqual({ largeTray: 3, smallTray: 0, largePan: 3, smallPan: 0 })
+        expect(washes(p)).toEqual([])
+        expect(cook(three, { largeTray: 3, largePan: 3 })).toEqual(p)
+    })
+
+    it('washes a tray for the next dish, and that takes time', () => {
+        const p = cook(three, { largeTray: 1 })
+        expect(washes(p)).toHaveLength(2)
+        expect(washes(p)[0].text).toMatch(/Wash and dry a large roasting tray/)
+        expect(p.washing).toBeGreaterThan(0)
+        expect(p.total).toBeGreaterThan(cook(three).total)
+        expect(p.kit[0]).toBe('1 large roasting tray')
+    })
+
+    it('boils the rice in lots when it won’t all fit', () => {
+        const rice = find(cook(three, { largePan: 1 }), /^(?:Cook|Boil) the rice/)
+        expect(rice.length).toBe(3)
+        expect(rice[0].text).not.toMatch(/each of/)
+    })
+
+    it('uses a large one when there’s no small one', () => {
+        const p = cook([[BBQ, 2]], { smallTray: 0 })
+        expect(p.needs).toMatchObject({ smallTray: 0, largeTray: 1 })
+        expect(find(p, /in a large roasting tray/)).toHaveLength(1)
+    })
+
+    it.each(everyWay)('does everything, one job at a time, nothing left to burn: %s', (_, p) => {
+        expect(p.steps.filter((s) => s.kind === 'box').length).toBeGreaterThan(0)
+        for (let i = 1; i < p.steps.length; i++) expect(p.steps[i].start).toBeGreaterThanOrEqual(p.steps[i - 1].start + p.steps[i - 1].hands)
+        for (const s of p.steps) {
+            const before = p.steps.find((x) => x.id === s.after)
+            if (!before) continue
+            const ready = before.start + before.hands + before.passive!.mins
+            expect(s.start).toBeGreaterThanOrEqual(ready)
+            expect(s.start - ready).toBeLessThanOrEqual(12)
+        }
+    })
+
+    it('says where cooked food goes while its tray is washed', () => {
+        const wash = washes(cook(three, { largeTray: 1 }))[0]
+        expect(wash.text).toBe('Tip the Tikka chicken & cauliflower into a bowl and cover it. Wash and dry a large roasting tray, ready for the Fajita chicken & black beans.')
+        expect(wash.notes[0]).toContain('fridge')
+    })
+
+    it('doesn’t count on small trays when there aren’t the large ones', () => {
+        const p = cook([[THAI, 7]], { largeTray: 1 })
+        expect(p.needs).toMatchObject({ largeTray: 2, smallTray: 0 })
+        expect(find(p, /^Toss/)).toHaveLength(2)
+    })
+
+    it('doesn’t send the spinach to the oven', () => {
+        const p = cook([[MOZZARELLA, 7]])
+        expect(find(p, /spinach \(800 g\)/)[0].text).not.toContain('oven')
+        expect(find(p, /Toss the chicken/)[0].text).toMatch(/^Toss/)
+    })
+
+    it('washes the board straight after the raw meat', () => {
+        const p = cook(three)
+        const n = p.steps.findIndex((s) => /^Cut the chicken/.test(s.text))
+        expect(p.steps[n + 1]).toMatchObject({ kind: 'wash', hands: 3, free: 0 })
+        expect(p.steps[n + 1].text).toContain('raw meat')
+    })
+
+    it.each(everyWay)('washes everything that got dirty, the last of it while the boxes cool: %s', (_, p) => {
+        expect(p.steps[p.steps.length - 2].text).toMatch(/^While the boxes cool, wash up/)
+        expect(last(p.steps).kind).toBe('store')
+        expect(p.washing).toBe(p.steps.filter((s) => s.kind === 'wash').reduce((n, s) => n + s.hands, 0))
+    })
+
+    it('uses a wait to wash up, without making it longer', () => {
+        const p = cook(three)
+        const waits = p.steps.filter((s) => /^While you wait/.test(s.text))
+        expect(waits.length).toBeGreaterThan(0)
+        for (const s of waits) expect(p.steps[p.steps.indexOf(s) + 1].start).toBeGreaterThanOrEqual(s.start + s.hands)
+    })
+
+    it('never fills a tray that’s still in use', () => {
+        // One tray: between one dish going in and the next, it's always been washed.
+        const p = cook(three, { largeTray: 1 })
+        const order = p.steps.filter((s) => /^wash-\d/.test(s.id) || /^Toss/.test(s.text)).map((s) => s.kind)
+        expect(order).toEqual(['cook', 'wash', 'cook', 'wash', 'cook'])
     })
 })

@@ -2,23 +2,33 @@ import { useMemo, useState } from 'react'
 import { BarButton, FigureStrip, NextAction, NextBlock, PageHero, SectionTitle, Segmented } from '../Blok'
 import EmptyState from '../EmptyState'
 import Spinner from '../Spinner'
+import CookKit from './CookKit'
 import CookSession from './CookSession'
 import RunningOrder from './RunningOrder'
 import { mealColours } from './cookColours'
 import { clearSession, loadSession, saveSession, type SavedSession } from './savedCook'
 import { useWeekEntries } from './useWeekEntries'
 import { addDays, formatWeekRange, todayKey } from '../../lib/calendar'
-import { buildCookPlan, daysLabel, defaultCookDay, roughTime, shortName, sortMeals, type PlannedMeal } from '../../lib/cookPlan'
+import { buildCookPlan, daysLabel, defaultCookDay, roughTime, shortName, sortMeals, type KitCount, type PlannedMeal } from '../../lib/cookPlan'
 import { daysAhead, weekFood } from '../../lib/weekFood'
 import type { Meal } from '../../types'
 
 const SHELVES_KEY = 'nutrition.cookShelves'
 const MOVED_KEY = 'nutrition.cookMoved'
+const KIT_KEY = 'nutrition.cookKit'
 
 type Moved = Record<string, 'cook' | 'day'>
 function loadMoved(): Moved {
     try {
         return (JSON.parse(localStorage.getItem(MOVED_KEY) ?? '{}') as Moved | null) ?? {}
+    } catch {
+        return {}
+    }
+}
+
+function loadKit(): Partial<KitCount> {
+    try {
+        return (JSON.parse(localStorage.getItem(KIT_KEY) ?? '{}') as Partial<KitCount> | null) ?? {}
     } catch {
         return {}
     }
@@ -46,13 +56,16 @@ export default function CookTab({
     const [shelves, setShelves] = useState(() => (localStorage.getItem(SHELVES_KEY) === '1' ? 1 : 2))
     // Which meals you'd rather make ahead or fresh, kept for next time.
     const [moved, setMoved] = useState<Moved>(loadMoved)
+    // The pans and trays you have, kept for next time. Ones you haven't said are taken as enough.
+    const [own, setOwn] = useState(loadKit)
     // A session under way opens straight back up, so a reload mid-cook costs nothing.
     const [session, setSession] = useState<SavedSession | null>(loadSession)
     const [cooking, setCooking] = useState(() => session?.from === week)
 
     const food = useMemo(() => weekFood(entries ?? [], meals, week, today), [entries, meals, week, today])
     const sorted = useMemo(() => sortMeals(food.meals, moved), [food, moved])
-    const plan = useMemo(() => buildCookPlan(sorted, { cookDay: defaultCookDay(week, today), shelves }), [sorted, week, today, shelves])
+    const plan = useMemo(() => buildCookPlan(sorted, { cookDay: defaultCookDay(week, today), shelves, own }), [sorted, week, today, shelves, own])
+    const roomy = useMemo(() => buildCookPlan(sorted, { cookDay: defaultCookDay(week, today), shelves }), [sorted, week, today, shelves])
     const colour = useMemo(() => mealColours(plan?.steps ?? []), [plan])
 
     const change = (next: SavedSession) => {
@@ -61,10 +74,22 @@ export default function CookTab({
     }
     const start = () => {
         // Fridge or freezer goes by the day it's really cooked, which is now.
-        const now = buildCookPlan(sorted, { cookDay: today, shelves })
+        const now = buildCookPlan(sorted, { cookDay: today, shelves, own })
         if (!now) return
         change({ from: week, plan: now, done: {}, startedAt: Date.now() })
         setCooking(true)
+    }
+    const changeOwn = (next: Partial<KitCount>) => {
+        setOwn(next)
+        try {
+            localStorage.setItem(KIT_KEY, JSON.stringify(next))
+        } catch {
+            // It still counts, it just won't be remembered.
+        }
+        // Opened but not started: the steps are worked out again for what you have.
+        if (session?.from !== week || Object.keys(session.done).length > 0) return
+        const again = buildCookPlan(sorted, { cookDay: today, shelves, own: next })
+        if (again) change({ ...session, plan: again })
     }
     const finish = () => {
         clearSession()
@@ -88,6 +113,8 @@ export default function CookTab({
     const noRecipe = inBucket('noRecipe')
     const doneCount = session ? session.plan.steps.filter((s) => session.done[s.id] !== undefined).length : 0
     const over = daysAhead(week, today) === null
+
+    const kit = plan && roomy && <CookKit plan={plan} roomy={roomy} own={own} onOwn={changeOwn} />
 
     return (
         <div>
@@ -148,11 +175,12 @@ export default function CookTab({
                             />
                             <div className="content-center">
                                 <FigureStrip
-                                    cols={3}
+                                    cols={2}
                                     figures={[
                                         { label: 'Meals', value: cook.length },
                                         { label: 'Boxes', value: plan.boxes },
                                         { label: 'Hands-on', value: roughTime(plan.hands) },
+                                        { label: 'Washing up', value: roughTime(plan.washing) },
                                     ]}
                                 />
                             </div>
@@ -184,10 +212,9 @@ export default function CookTab({
 
                     {plan && (
                         <section className="mt-10 sm:mt-12">
-                            <SectionTitle>Every step</SectionTitle>
-                            <p className="mt-2 text-[14px] text-neutral-600">You’ll need {plan.kit.join(', ')}.</p>
-                            <RunningOrder plan={plan} colour={colour} />
-                            <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <SectionTitle>Pans and trays</SectionTitle>
+                            <div className="mt-5">{kit}</div>
+                            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
                                 <p className="text-[14px] text-neutral-600">Large trays your oven fits at once</p>
                                 <Segmented
                                     label="Large trays your oven fits at once"
@@ -202,13 +229,20 @@ export default function CookTab({
                                     }}
                                 />
                             </div>
-                            <p className="pt-3 text-[13px] text-neutral-500">Oven times come from your recipes. Chopping, rice and boxing times are estimates.</p>
+                        </section>
+                    )}
+
+                    {plan && (
+                        <section className="mt-10 sm:mt-12">
+                            <SectionTitle>Every step</SectionTitle>
+                            <RunningOrder plan={plan} colour={colour} />
+                            <p className="pt-3 text-[13px] text-neutral-500">Oven times come from your recipes. Chopping, rice, washing up and boxing times are estimates.</p>
                         </section>
                     )}
                 </>
             )}
 
-            {cooking && session && <CookSession session={session} onChange={change} onClose={() => setCooking(false)} onFinish={finish} />}
+            {cooking && session && <CookSession session={session} kit={session.from === week ? kit : undefined} onChange={change} onClose={() => setCooking(false)} onFinish={finish} />}
         </div>
     )
 }

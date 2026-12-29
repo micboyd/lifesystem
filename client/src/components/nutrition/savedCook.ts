@@ -10,6 +10,8 @@ export interface SavedSession {
     from: string
     plan: CookPlan
     done: DoneAt
+    /** Ingredients ticked as got out, by their place in the list. */
+    got?: number[]
     startedAt: number
 }
 

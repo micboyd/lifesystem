@@ -52,7 +52,7 @@ export function sortMeals(meals: Pick<WeekMeal, 'meal' | 'dates'>[], moved: Reco
 
 // ─── The plan ───────────────────────────────────────────────────────────────────
 
-export type StepKind = 'gather' | 'preheat' | 'prep' | 'cook' | 'staple' | 'out' | 'box' | 'store'
+export type StepKind = 'gather' | 'preheat' | 'prep' | 'cook' | 'staple' | 'out' | 'wash' | 'box' | 'store'
 
 export interface CookAmount {
     name: string
@@ -92,12 +92,29 @@ export interface CookPlan {
     hands: number
     boxes: number
     kit: string[]
+    /** How many of each it takes to never wash one mid-cook, given the kit it was planned for. */
+    needs: KitCount
+    /** Minutes spent washing up. */
+    washing: number
+}
+
+/** What there's only so many of. */
+export type KitItem = 'largeTray' | 'smallTray' | 'largePan' | 'smallPan'
+export type KitCount = Record<KitItem, number>
+export const KIT_ITEMS: KitItem[] = ['largeTray', 'smallTray', 'largePan', 'smallPan']
+export const KIT_NAMES: Record<KitItem, string> = {
+    largeTray: 'large roasting tray',
+    smallTray: 'small roasting tray',
+    largePan: 'large pan',
+    smallPan: 'small pan',
 }
 
 export interface CookOptions {
     cookDay: string
     /** Large trays the oven takes at once. */
     shelves: number
+    /** How many of each you own. Anything left out is taken as plenty. */
+    own?: Partial<KitCount>
 }
 
 /** A large roasting tray holds about this many portions (his 7-box recipes use one). */
@@ -173,6 +190,22 @@ interface Load {
     lastOven: string
 }
 
+/** Some trays or pans in use, from the job that takes them until they're empty. */
+interface Claim {
+    item: KitItem
+    n: number
+    /** What's in it. */
+    holds: string
+    /** The job after which it's only holding finished food, so it could be tipped out. */
+    cookedBy?: string
+}
+
+/** Washing and drying trays or pans, in minutes. A guess. */
+const washMins = (n: number) => 2 + n * 2
+
+/** Cooking that needs a pan of its own. */
+const IN_A_PAN = /\b(?:pans?|saucepans?|fry|simmer|boil|wilt|saut[eé]|soften)\b/i
+
 interface Job extends Omit<CookStep, 'start' | 'free' | 'after'> {
     /** Finished, including any oven or hob time, before this can start. */
     needs: string[]
@@ -183,6 +216,10 @@ interface Job extends Omit<CookStep, 'start' | 'free' | 'after'> {
     load?: Load
     /** Its oven or hob time ends with something that has to be done there and then. */
     watched?: boolean
+    /** Trays or pans it can't start without. */
+    takes?: Claim
+    /** Ones that are empty, and dirty, once it's done. */
+    frees?: Claim[]
 }
 
 interface Placed {
@@ -191,40 +228,138 @@ interface Placed {
     end: number
 }
 
-/** One pass: always the most pressing job that won't make a tray wait. */
-function place(jobs: Job[], shelves: number, notBefore: Map<string, number>): Map<string, Placed> {
+/** Something to do next. Washing up says what it empties and cleans. */
+interface Option {
+    job: Job
+    rank: number
+    wash?: { item: KitItem; n: number; tip: Claim[] }
+}
+
+/**
+ * One pass: always the most pressing job that won't make a tray wait. When a
+ * job is only waiting for a tray or pan, a dirty one is washed for it, tipped
+ * out into a bowl first if there's finished food in it. Whatever else is dirty
+ * gets washed in the waits, and the last of it while the boxes cool.
+ */
+function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own: KitCount): { at: Map<string, Placed>; washes: Job[] } {
     const done = new Map<string, Placed>()
     const left = new Set(jobs)
     const holding = new Set<Load>()
+    const washes: Job[] = []
+    const clean = { ...own }
+    const dirty: KitCount = { largeTray: 0, smallTray: 0, largePan: 0, smallPan: 0 }
+    const inUse = new Set<Claim>()
     const freeAt = (l: Load) => done.get(l.lastOven)?.end ?? Infinity
     const doneNeeding = (id: string) => ![...left].some((j) => j.needs.includes(id))
     let t = 0
+
+    const hasKit = (j: Job) => !j.takes || clean[j.takes.item] >= j.takes.n
+    /** Everything but the trays and pans is there. */
+    const canStart = (j: Job) => {
+        if ((notBefore.get(j.id) ?? 0) > t) return false
+        if (!j.needs.every((n) => (done.get(n)?.end ?? Infinity) <= t)) return false
+        if (!(j.once ?? []).every((n) => (done.get(n)?.handsEnd ?? Infinity) <= t)) return false
+        if (!j.load || holding.has(j.load)) return true
+        const at = t + j.hands
+        const inOven = [...holding].filter((l) => freeAt(l) > at)
+        if (inOven.length === 0) return true
+        const sameHeat = inOven.every((l) => l.fan === null || j.load!.fan === null || l.fan === j.load!.fan)
+        return sameHeat && inOven.reduce((n, l) => n + l.units, 0) + j.load.units <= shelves * 2
+    }
+    /** How to get `j` the trays or pans it's short of, if there's a way yet. */
+    const washFor = (j: Job, able: Job[], tipping: boolean): Option | null => {
+        const { item, n: wanted } = j.takes!
+        const n = wanted - clean[item]
+        const tip: Claim[] = []
+        let found = dirty[item]
+        for (const c of tipping ? inUse : []) {
+            if (found >= n) break
+            if (c.item !== item || !c.cookedBy || (done.get(c.cookedBy)?.end ?? Infinity) > t) continue
+            // If it can go straight into its boxes, that empties it without a bowl.
+            const box = able.find((b) => b.frees?.includes(c))
+            if (box) return { job: box, rank: j.rank }
+            tip.push(c)
+            found += c.n
+        }
+        if (found < n) return null
+        const what = n > 1 ? `${n} ${KIT_NAMES[item]}s` : `a ${KIT_NAMES[item]}`
+        const job: Job = {
+            id: `wash-${washes.length}`,
+            kind: 'wash',
+            meals: j.meals,
+            text: `${tip.map((c) => `Tip the ${c.holds} into a bowl and cover it. `).join('')}Wash and dry ${what}, ready for the ${j.takes!.holds}.`,
+            amounts: [],
+            notes: tip.length ? ['Once it’s cooled, it goes in the fridge if you won’t be boxing it within the hour.'] : [],
+            hands: washMins(n) + tip.length,
+            needs: [],
+            rank: j.rank,
+        }
+        return { job, rank: j.rank, wash: { item, n, tip } }
+    }
+
+    /** Washes these for good, or for whatever needs them later. */
+    const tidy = (items: KitCount, hands: number, text: string) => {
+        const job: Job = { id: `tidy-${washes.length}`, kind: 'wash', meals: [], text, amounts: [], notes: [], hands, needs: [], rank: 0 }
+        done.set(job.id, { start: t, handsEnd: t + hands, end: t + hands })
+        washes.push(job)
+        for (const i of KIT_ITEMS) {
+            dirty[i] -= items[i]
+            clean[i] += items[i]
+        }
+        t += hands
+    }
+    const named = (items: KitCount, one: 'a' | 'the') => KIT_ITEMS.filter((i) => items[i] > 0).map((i) => (items[i] > 1 ? `${items[i]} ${KIT_NAMES[i]}s` : `${one} ${KIT_NAMES[i]}`))
+    const count = (items: KitCount) => KIT_ITEMS.reduce((n, i) => n + items[i], 0)
+    let cleared = false
+
     while (left.size > 0) {
-        const ready = [...left]
-            .filter((j) => {
-                if ((notBefore.get(j.id) ?? 0) > t) return false
-                if (!j.needs.every((n) => (done.get(n)?.end ?? Infinity) <= t)) return false
-                if (!(j.once ?? []).every((n) => (done.get(n)?.handsEnd ?? Infinity) <= t)) return false
-                if (!j.load || holding.has(j.load)) return true
-                const at = t + j.hands
-                const inOven = [...holding].filter((l) => freeAt(l) > at)
-                if (inOven.length === 0) return true
-                const sameHeat = inOven.every((l) => l.fan === null || j.load!.fan === null || l.fan === j.load!.fan)
-                return sameHeat && inOven.reduce((n, l) => n + l.units, 0) + j.load.units <= shelves * 2
-            })
+        // Only putting the boxes away is left, and they have to cool first.
+        if (!cleared && [...left].every((j) => j.kind === 'store')) {
+            cleared = true
+            tidy({ ...dirty }, 5 + count(dirty) * 2, `While the boxes cool, wash up what’s left: ${[...named(dirty, 'the'), 'the bowls and utensils'].join(', ')}. Then wipe down.`)
+            continue
+        }
+        const able = [...left].filter(canStart)
+        const options = able
+            .map((job): Option | null => (hasKit(job) ? { job, rank: job.rank } : washFor(job, able, true)))
+            .filter((o) => o !== null)
             .sort((a, b) => a.rank - b.rank)
         // The next thing that comes out whether you're ready or not.
         const due = Math.min(
             Infinity,
             ...jobs.filter((j) => j.watched && !left.has(j) && done.get(j.id)!.end > t && !doneNeeding(j.id)).map((j) => done.get(j.id)!.end)
         )
-        const next = ready.find((j) => t + j.hands <= due + 1)
+        const fits = (o: Option) => t + o.job.hands <= due + 1
+        const next =
+            options.find(fits) ??
+            // Nothing to do, so get ahead on the washing up something later is waiting for.
+            [...left]
+                .filter((j) => !hasKit(j))
+                .sort((a, b) => a.rank - b.rank)
+                .map((j) => washFor(j, able, false))
+                .find((o) => o !== null && fits(o))
         if (next) {
-            const handsEnd = t + next.hands
-            done.set(next.id, { start: t, handsEnd, end: handsEnd + (next.passive?.mins ?? 0) })
-            left.delete(next)
-            if (next.load) holding.add(next.load)
+            const { job, wash } = next
+            const handsEnd = t + job.hands
+            done.set(job.id, { start: t, handsEnd, end: handsEnd + (job.passive?.mins ?? 0) })
             t = handsEnd
+            if (wash) {
+                washes.push(job)
+                for (const c of wash.tip) {
+                    inUse.delete(c)
+                    dirty[c.item] += c.n
+                }
+                dirty[wash.item] -= wash.n
+                clean[wash.item] += wash.n
+                continue
+            }
+            left.delete(job)
+            if (job.load) holding.add(job.load)
+            if (job.takes) {
+                clean[job.takes.item] -= job.takes.n
+                inUse.add(job.takes)
+            }
+            for (const c of job.frees ?? []) if (inUse.delete(c)) dirty[c.item] += c.n
             continue
         }
         const later = [...[...done.values()].map((p) => p.end), ...[...left].map((j) => notBefore.get(j.id) ?? 0)].filter((x) => x > t)
@@ -235,11 +370,20 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>): Ma
             stuck.once = undefined
             notBefore.delete(stuck.id)
             if (stuck.load) holding.clear()
+            if (stuck.takes) clean[stuck.takes.item] = Math.max(clean[stuck.takes.item], stuck.takes.n)
             continue
         }
-        t = Math.min(...later)
+        // A wait: wash as much of what's dirty as it has room for.
+        const until = Math.min(...later)
+        const wash: KitCount = { largeTray: 0, smallTray: 0, largePan: 0, smallPan: 0 }
+        for (const i of KIT_ITEMS) while (wash[i] < dirty[i] && t + washMins(count(wash) + 1) <= until) wash[i]++
+        if (count(wash) > 0) {
+            tidy(wash, washMins(count(wash)), `While you wait, wash up ${named(wash, 'a').join(' and ')}.`)
+            continue
+        }
+        t = until
     }
-    return done
+    return { at: done, washes }
 }
 
 // ─── Building ───────────────────────────────────────────────────────────────────
@@ -259,7 +403,17 @@ const prepMins = (grams: number, meat: boolean) =>
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: CookOptions): CookPlan | null {
+export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: owned = {} }: CookOptions): CookPlan | null {
+    // It takes at least one large tray and one large pan; a small one can be stood in for.
+    const own: KitCount = {
+        largeTray: Math.max(1, owned.largeTray ?? Infinity),
+        smallTray: owned.smallTray ?? Infinity,
+        largePan: Math.max(1, owned.largePan ?? Infinity),
+        smallPan: owned.smallPan ?? Infinity,
+    }
+    const smallPan: KitItem = own.smallPan > 0 ? 'smallPan' : 'largePan'
+    /** Trays of one dish that go in together. */
+    const together = Math.min(shelves, own.largeTray)
     const dishes: Dish[] = planned
         .filter((p) => p.bucket === 'cook')
         .map((p) => {
@@ -330,7 +484,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             notes: p.meat
                 ? [
                       ...(p.dishes.length > 1 ? [`Weigh it into ${p.dishes.length} bowls as you go, one for each meal, using the amounts in the list.`] : []),
-                      'Raw meat goes last. Wash your hands, board and knife straight after.',
+                      'Raw meat goes last.',
                   ]
                 : p.dishes.length > 1
                   ? ['Keep each meal’s share in its own bowl.']
@@ -341,6 +495,20 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
         })
         for (const d of p.dishes) prepIds.set(d, [...(prepIds.get(d) ?? []), id])
     })
+
+    if (chopping.length)
+        jobs.push({
+            id: 'wash-board',
+            kind: 'wash',
+            meals: [],
+            text: chopping.some((p) => p.meat) ? 'Wash the board, the knife and your hands in hot soapy water. They’ve had raw meat on them.' : 'Wash the board and knife.',
+            amounts: [],
+            notes: [],
+            hands: 3,
+            needs: chopping.map((_, n) => `prep-${n}`),
+            // Straight after the chopping, before anything else gets touched.
+            rank: 2,
+        })
 
     // ── Rice and the like: one pot for every recipe that asks for the same ──
     const pots = new Map<string, { dishes: Dish[]; staple: ParsedRecipe['staples'][number]; item: MealIngredient | undefined }>()
@@ -354,7 +522,8 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
         }
     const potIds = new Map<Dish, string[]>()
     const kit: string[] = []
-    let pansOut = 0
+    /** For each pot, a lot at a time when there aren't the pans for it all: start, then drain. */
+    const potLots = new Map<number, { start: string; drain: string }[]>()
     const cookedRice = new Map<Dish, number>()
     ;[...pots.values()].forEach((pot, n) => {
         const rows = pot.dishes.flatMap((d) => {
@@ -384,70 +553,89 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                 rank: 190 + n,
             })
         }
-        const eachPan = pans > 1 ? ` in each of ${pans} pans` : ''
-        jobs.push({
-            id: `pot-${n}`,
-            kind: 'staple',
-            meals: names,
-            text: `${
-                withAmounts(
-                    pot.staple.start,
-                    inWords(rows).map((r) => (pans > 1 ? { ...r, label: `${r.label}, ${amountLabel(grams / pans)}${eachPan}` } : r))
-                ).text
-            }.`,
-            amounts: [
-                ...tally(rows).map(({ name, amount }) => ({ name, amount, ...(pans > 1 ? { split: `${amountLabel(grams / pans)}${eachPan}` } : {}) })),
-                ...(rice && grams > 0
+        const atOnce = Math.min(pans, own.largePan)
+        const lots = Math.ceil(pans / atOnce)
+        const drains: string[] = []
+        for (let lot = 0; lot < lots; lot++) {
+            const lotPans = Math.min(atOnce, pans - lot * atOnce)
+            const part = lotPans / pans
+            const lotRows = rows.map((r) => ({ ...r, grams: r.grams * part, items: r.items * part }))
+            const lotGrams = grams * part
+            const id = lots > 1 ? `pot-${n}-lot-${lot}` : `pot-${n}`
+            const claim: Claim = { item: 'largePan', n: lotPans, holds: pot.staple.word }
+            const eachPan = lotPans > 1 ? ` in each of ${lotPans} pans` : ''
+            jobs.push({
+                id,
+                kind: 'staple',
+                meals: names,
+                text: `${
+                    withAmounts(
+                        pot.staple.start,
+                        inWords(lotRows).map((r) => (lotPans > 1 ? { ...r, label: `${r.label}, ${amountLabel(lotGrams / lotPans)}${eachPan}` } : r))
+                    ).text
+                }.`,
+                amounts: [
+                    ...tally(lotRows).map(({ name, amount }) => ({ name, amount, ...(lotPans > 1 ? { split: `${amountLabel(lotGrams / lotPans)}${eachPan}` } : {}) })),
+                    ...(rice && lotGrams > 0
+                        ? [
+                              {
+                                  name: 'Boiling water',
+                                  amount: `about ${litres(lotGrams / lotPans)}${lotPans > 1 ? ' a pan' : ''}`,
+                                  split: 'It gets drained, so it doesn’t need to be exact. Leave room at the top.',
+                              },
+                          ]
+                        : []),
+                ],
+                notes: [
+                    ...(lots > 1 ? [`Lot ${lot + 1} of ${lots}. It won’t all fit in the pans you have.`] : pot.dishes.length > 1 ? [`This is all the ${pot.staple.word} for ${plural(pot.dishes.length, 'meal')}, cooked as one lot.`] : []),
+                    ...(white ? ['Once it’s boiling, about 10 to 12 minutes. If your packet says different, go with the packet.'] : []),
+                ],
+                hands: 3 + lotPans,
+                passive: { mins: pot.staple.mins, heat: 'hob', label: capital(pot.staple.word) },
+                needs: ['gather', ...(cut && rows.length ? [`pot-${n}-cut`] : []), ...drains.slice(-1)],
+                takes: claim,
+                rank: 40 + n,
+                watched: true,
+            })
+            jobs.push({
+                id: `${id}-drain`,
+                frees: [claim],
+                kind: 'staple',
+                meals: names,
+                text: `${capital(pot.staple.word)} ${/(?:oe|dle)s$/.test(pot.staple.word) ? 'are' : 'is'} done. ${pot.staple.finish}.`,
+                amounts: [],
+                notes: rice
                     ? [
-                          {
-                              name: 'Boiling water',
-                              amount: `about ${litres(grams / pans)}${pans > 1 ? ' a pan' : ''}`,
-                              split: 'It gets drained, so it doesn’t need to be exact. Leave room at the top.',
-                          },
+                          ...(lotGrams > 0 ? [`You’ll have about ${amountLabel(Math.round((lotGrams * COOKED_RICE) / 50) * 50)} cooked. The boxing steps say how much goes in each box.`] : []),
+                          lots > 1 && lot < lots - 1 ? 'Cool it quickly, then keep it in the fridge until you box up.' : 'Get it cooled and boxed within an hour.',
                       ]
-                    : []),
-            ],
-            notes: [
-                ...(pot.dishes.length > 1 ? [`This is all the ${pot.staple.word} for ${plural(pot.dishes.length, 'meal')}, cooked as one lot.`] : []),
-                ...(white ? ['Once it’s boiling, about 10 to 12 minutes. If your packet says different, go with the packet.'] : []),
-            ],
-            hands: 3 + pans,
-            passive: { mins: pot.staple.mins, heat: 'hob', label: capital(pot.staple.word) },
-            needs: ['gather', ...(cut && rows.length ? [`pot-${n}-cut`] : [])],
-            rank: 40 + n,
-            watched: true,
-        })
-        jobs.push({
-            id: `pot-${n}-drain`,
-            kind: 'staple',
-            meals: names,
-            text: `${capital(pot.staple.word)} ${/(?:oe|dle)s$/.test(pot.staple.word) ? 'are' : 'is'} done. ${pot.staple.finish}.`,
-            amounts: [],
-            notes: rice
-                ? [
-                      ...(grams > 0 ? [`You’ll have about ${amountLabel(Math.round((grams * COOKED_RICE) / 50) * 50)} cooked. The boxing steps say how much goes in each box.`] : []),
-                      'Get it cooled and boxed within an hour.',
-                  ]
-                : [],
-            hands: 3 + pans,
-            needs: [`pot-${n}`],
-            rank: 10 + n,
-        })
+                    : [],
+                hands: 3 + lotPans,
+                needs: [id],
+                rank: 10 + n,
+            })
+            drains.push(`${id}-drain`)
+            potLots.set(n, [...(potLots.get(n) ?? []), { start: id, drain: `${id}-drain` }])
+        }
         if (rice) for (const r of rows) cookedRice.set(r.dish, (r.grams / r.dish.portions) * COOKED_RICE)
-        for (const d of pot.dishes) potIds.set(d, [...(potIds.get(d) ?? []), `pot-${n}-drain`])
-        pansOut += pans
+        for (const d of pot.dishes) potIds.set(d, [...(potIds.get(d) ?? []), ...drains])
     })
 
     // ── Each dish, split into rounds when it won't fit the oven in one ──
     const lastCook = new Map<Dish, string[]>()
     const asides = new Map<Dish, string[]>()
     const firstOven: string[] = []
-    let large = 0
-    let smalls = 0
     dishes.forEach((d, dn) => {
         const usesOven = ovenMins(d) > 0
+        /** Everything it cooks in, empty once it's boxed. */
+        const claims: Claim[] = []
+        const claim = (item: KitItem, n: number, holds: string) => {
+            const c: Claim = { item, n, holds }
+            claims.push(c)
+            return c
+        }
         const perTrayful = d.recipe.perTray ?? PER_TRAY
-        const perRound = usesOven ? Math.max(1, Math.floor(shelves * perTrayful)) : Infinity
+        const perRound = usesOven ? Math.max(1, Math.round(together * perTrayful)) : Infinity
         const rounds = Math.ceil(d.portions / perRound) || 1
         const prepped = new Set(d.ingredients.filter((i) => d.recipe.prep.some((c) => refersTo(c.text, i.name))).map((i) => i.name))
         const base = basePortions(d.meal)
@@ -456,17 +644,16 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
         for (let r = 0; r < rounds; r++) {
             const portions = Math.floor(d.portions / rounds) + (r < d.portions % rounds ? 1 : 0)
             const share = portions / d.portions
-            const small = portions <= SMALL_TRAY
+            // Split up for want of large trays, it still goes in the large ones there are.
+            const small = portions <= SMALL_TRAY && own.smallTray > 0 && (together === shelves || d.portions <= SMALL_TRAY)
             const load: Load | undefined = usesOven
                 ? {
-                      units: small ? 1 : Math.min(shelves, Math.ceil(portions / perTrayful)) * 2,
-                      trays: small ? 1 : Math.min(shelves, Math.ceil(portions / perTrayful)),
+                      units: small ? 1 : Math.min(together, Math.ceil(portions / perTrayful)) * 2,
+                      trays: small ? 1 : Math.min(together, Math.ceil(portions / perTrayful)),
                       fan: d.recipe.oven?.fan ?? null,
                       lastOven: '',
                   }
                 : undefined
-            if (load && small) smalls++
-            else if (load) large += load.trays
             const roundLabel = rounds > 1 ? `${d.name} (${r + 1} of ${rounds})` : d.name
             const used = new Map<string, number>()
             const ready = [...(prepIds.get(d) ?? []), 'gather']
@@ -479,6 +666,11 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             // What the main dish has got to, kept while a sauce is written out.
             let main = before
             let trayIn: string | undefined
+            // What the main dish is in: its trays from when they're filled, or a pan.
+            let vessel: Claim | undefined
+            let sauce: Claim | undefined
+            const inPan = (s: RecipeStep) => s.passive?.heat === 'hob' || IN_A_PAN.test(s.text)
+            const filled = doing.findIndex((s) => s.aside === undefined && (s.passive?.heat === 'oven' || /\btrays?\b|\btoss\b/i.test(s.text)))
             const follows = (s: RecipeStep, n: number) => doing.slice(n + 1).find((x) => x.aside === s.aside)
             doing.forEach((s, n) => {
                 const id = `dish-${dn}-${r}-${n}`
@@ -510,6 +702,17 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                     ...(perTray && !aside ? { split: `${amountLabel(rows[i].grams / load.trays, rows[i].items / load.trays)} on each tray` } : {}),
                 }))
                 const written = (aside ? d.portions : portions) !== base && !told.swapped && /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|tbsp|tsp|eggs?)\b/i.test(s.text)
+                let takes: Claim | undefined
+                // A pan just for this, like wilting spinach before the tray's filled.
+                let passing: Claim | undefined
+                if (startsAside) {
+                    sauce = undefined
+                    if (doing.slice(n).some((x) => x.aside === s.aside && inPan(x))) takes = sauce = claim(smallPan, 1, `sauce for the ${d.name}`)
+                } else if (!aside && load && n === filled) takes = vessel = claim(small ? 'smallTray' : 'largeTray', load.trays, roundLabel)
+                else if (!aside && load && !inOven && !/\btrays?\b/i.test(s.text) && inPan(s))
+                    takes = passing = claim(/\blarge\b/i.test(s.text) ? 'largePan' : smallPan, 1, roundLabel)
+                else if (!aside && !load && !vessel && inPan(s)) takes = vessel = claim(d.portions > SMALL_TRAY ? 'largePan' : smallPan, 1, roundLabel)
+                const comesOff = !!s.passive && s.passive.heat !== 'rest' && !follows(s, n)?.passive
                 jobs.push({
                     id,
                     kind: 'cook',
@@ -530,12 +733,14 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                     rank: aside ? 30 + dn : n > 0 ? 20 + dn : 400 + dn * 10 + r,
                     ...(load && inOven ? { load } : {}),
                     watched: !!s.passive,
+                    ...(takes ? { takes } : {}),
+                    ...(passing && !comesOff ? { frees: [passing] } : {}),
                 })
                 if (load && inOven) load.lastOven = id
                 if (inOven && !aside) trayIn ??= id
                 before = [id]
                 // Coming off the heat for good is a job of its own, with the check that it's done.
-                if (s.passive && s.passive.heat !== 'rest' && !follows(s, n)?.passive) {
+                if (comesOff) {
                     const out = `${id}-out`
                     jobs.push({
                         id: out,
@@ -543,6 +748,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                         meals: [label],
                         text: inOven ? 'Take it out of the oven.' : 'Take it off the heat.',
                         amounts: [],
+                        ...(passing ? { frees: [passing] } : {}),
                         notes: s.until ? [`Check first: ${s.until}. If not, give it a few more minutes.`] : [],
                         hands: 1,
                         needs: [id],
@@ -551,6 +757,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                     before = [out]
                 }
                 if (aside && doing[n + 1]?.aside !== s.aside) {
+                    if (sauce) sauce.cookedBy = before[0]
                     asides.set(d, [...(asides.get(d) ?? []), ...before])
                     before = main
                 }
@@ -572,6 +779,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                         .map((i) => `${plainName(i.name)} ${amountLabel(i.grams * share * (1 - (used.get(i.name) ?? 0)), (i.items ?? 0) * share)}`)
                         .join(', ')}.`
                 )
+            if (vessel) vessel.cookedBy = before[0]
             lastCook.set(d, [...(lastCook.get(d) ?? []), ...before])
         }
 
@@ -606,11 +814,13 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             hands: 2 + Math.ceil(d.portions * 0.75),
             needs: [...(lastCook.get(d) ?? []), ...(asides.get(d) ?? []), ...(potIds.get(d) ?? [])],
             rank: 500 + dn,
+            frees: claims,
         })
     })
-    if (pansOut) kit.push(`${plural(pansOut, 'large pan')} (5 litres or more)`)
-    if (smalls) kit.unshift(plural(smalls, 'small roasting tray'))
-    if (large) kit.unshift(plural(large, 'large roasting tray'))
+    const needs: KitCount = { largeTray: 0, smallTray: 0, largePan: 0, smallPan: 0 }
+    for (const j of jobs) if (j.takes) needs[j.takes.item] += j.takes.n
+    for (const item of KIT_ITEMS)
+        if (needs[item]) kit.push(`${plural(Math.min(needs[item], own[item]), KIT_NAMES[item])}${item === 'largePan' ? ' (5 litres or more)' : ''}`)
     kit.push(plural(boxes, 'box', 'boxes'))
 
     const dial = dishes.find((d) => d.recipe.oven && ovenMins(d) > 0)?.recipe.oven
@@ -658,7 +868,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
     // The oven only needs to be hot for the first tray, and the rice should land
     // with the trays. Both depend on when those turn out to be, so go round a few times.
     const notBefore = new Map<string, number>()
-    let at = place(jobs, shelves, new Map())
+    let { at, washes } = place(jobs, shelves, new Map(), own)
     const ends = (d: Dish) => Math.max(...(lastCook.get(d) ?? []).map((id) => at.get(id)!.end))
     for (let n = 0; n < 4; n++) {
         if (dial) {
@@ -683,16 +893,24 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             const last = Math.max(...out)
             // Boxed with the first tray if the last isn't far behind, or it'd sit out too long.
             const want = last - first <= 35 ? first : last - 15
-            const start = jobs.find((j) => j.id === `pot-${i}`)!
-            const drain = jobs.find((j) => j.id === `pot-${i}-drain`)!
-            notBefore.set(start.id, Math.max(0, want - drain.hands - pot.staple.mins - start.hands))
+            // Working back from the last lot, with the pans washed in between.
+            let by = want
+            for (const lot of [...(potLots.get(i) ?? [])].reverse()) {
+                const start = jobs.find((j) => j.id === lot.start)!
+                const drain = jobs.find((j) => j.id === lot.drain)!
+                by -= drain.hands + pot.staple.mins + start.hands
+                notBefore.set(start.id, Math.max(0, by))
+                by -= washMins(start.takes!.n)
+            }
         })
-        at = place(jobs, shelves, new Map(notBefore))
+        ;({ at, washes } = place(jobs, shelves, new Map(notBefore), own))
     }
 
     // ── In order, with the gaps ──
     const passiveOf = new Map(jobs.filter((j) => j.passive).map((j) => [j.id, j]))
-    const ordered = [...jobs].sort((a, b) => at.get(a.id)!.start - at.get(b.id)!.start)
+    const ordered = [...jobs, ...washes].sort((a, b) => at.get(a.id)!.start - at.get(b.id)!.start)
+    // Getting everything out comes before step 1.
+    const numbered = ordered.filter((j) => j.kind !== 'gather')
     let busyUntil = 0
     const dialSet = { fan: dial?.fan ?? null }
     const steps: CookStep[] = ordered.map((j) => {
@@ -711,18 +929,18 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
         const after = j.needs.find((n) => n !== 'preheat' && passiveOf.has(n))
         let text = j.text
         // A tray made up in one step and roasted in the next: say plainly when it goes in.
-        const roast = j.kind === 'cook' && !j.load ? ordered.find((k) => firstOven.includes(k.id) && k.needs.includes(j.id)) : undefined
+        const roast = j.kind === 'cook' && !j.load ? ordered.find((k) => firstOven.includes(k.id) && !k.takes && k.needs.includes(j.id)) : undefined
         if (roast) {
             const wait = at.get(roast.id)!.start - handsEnd
-            const n = ordered.indexOf(roast) + 1
+            const n = numbered.indexOf(roast) + 1
             if (wait >= 5) {
                 text += ` Don’t put it in the oven yet: set it to one side until step ${n}.`
                 if (wait > 30 && RAW_MEAT.test(j.text)) notes.unshift('Cover it and keep it in the fridge until then.')
             } else text += ' It goes in the oven next.'
         }
-        if (j.load && firstOven.includes(j.id) && !/\b(?:in(?:to)? the oven|put|pop|place)\b/i.test(text)) {
+        if (j.load && firstOven.includes(j.id) && !j.takes && !/\b(?:in(?:to)? the oven|put|pop|place)\b/i.test(text)) {
             const made = ordered.find((k) => j.needs.includes(k.id) && k.kind === 'cook' && !k.load)
-            if (made) text = `Put the tray from step ${ordered.indexOf(made) + 1} in the oven. ${text}`
+            if (made) text = `Put the tray from step ${numbered.indexOf(made) + 1} in the oven. ${text}`
         }
         return {
             id: j.id,
@@ -738,7 +956,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             free,
         }
     })
-    return { steps, total: busyUntil, hands: steps.reduce((n, s) => n + s.hands, 0), boxes, kit }
+    return { steps, total: busyUntil, hands: steps.reduce((n, s) => n + s.hands, 0), boxes, kit, needs, washing: steps.reduce((n, s) => n + (s.kind === 'wash' ? s.hands : 0), 0) }
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

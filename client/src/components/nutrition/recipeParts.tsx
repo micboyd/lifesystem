@@ -11,23 +11,34 @@ export function recipeAmount(i: MealIngredient): string {
     return [i.items ? `×${itemsLabel(i.items)}` : '', grams].filter(Boolean).join(' · ')
 }
 
-/** − n + for how many portions the recipe makes. The number can be typed too. */
-export function PortionCounter({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+/** − n + for how many portions the recipe makes, or how many of something you have. The number can be typed too. */
+export function PortionCounter({
+    value,
+    onChange,
+    min = 1,
+    of = 'portion',
+}: {
+    value: number
+    onChange: (n: number) => void
+    min?: number
+    /** What's being counted, one of them. */
+    of?: string
+}) {
     const [draft, setDraft] = useState<string | null>(null)
     const commit = () => {
         const n = Math.round(Number(draft))
         setDraft(null)
-        if (draft && Number.isFinite(n) && n >= 1) onChange(Math.min(n, MAX_PORTIONS))
+        if (draft && Number.isFinite(n) && n >= min) onChange(Math.min(n, MAX_PORTIONS))
     }
     const btn =
         'grid h-11 w-11 place-items-center text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-40 disabled:hover:bg-transparent lg:h-10 lg:w-10'
     return (
         <div className="flex shrink-0 items-center rounded-xl bg-[#f4f4f4]">
-            <button type="button" aria-label="One portion fewer" disabled={value <= 1} onClick={() => onChange(value - 1)} className={`${btn} rounded-l-xl`}>
+            <button type="button" aria-label={`One ${of} fewer`} disabled={value <= min} onClick={() => onChange(value - 1)} className={`${btn} rounded-l-xl`}>
                 <i className="fa-solid fa-minus text-[11px]" aria-hidden="true" />
             </button>
             <input
-                aria-label="Portions"
+                aria-label={`${of[0].toUpperCase()}${of.slice(1)}s`}
                 inputMode="numeric"
                 value={draft ?? String(value)}
                 onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
@@ -43,7 +54,7 @@ export function PortionCounter({ value, onChange }: { value: number; onChange: (
             />
             <button
                 type="button"
-                aria-label="One portion more"
+                aria-label={`One ${of} more`}
                 disabled={value >= MAX_PORTIONS}
                 onClick={() => onChange(value + 1)}
                 className={`${btn} rounded-r-xl`}

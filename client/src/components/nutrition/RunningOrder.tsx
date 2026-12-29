@@ -9,7 +9,8 @@ import { StepText, stepTitle, Swatch } from './cookParts'
  */
 export default function RunningOrder({ plan, colour }: { plan: CookPlan; colour: (meals: string | string[]) => string }) {
     const { steps } = plan
-    const number = new Map(steps.map((s, n) => [s.id, n + 1]))
+    // Numbered as on the cooking screen, where getting everything out comes before step 1.
+    const number = new Map(steps.filter((s) => s.kind !== 'gather').map((s, n) => [s.id, n + 1]))
     const parts = phases(steps)
 
     return (
@@ -25,7 +26,7 @@ export default function RunningOrder({ plan, colour }: { plan: CookPlan; colour:
                                 {p + 1}. {part.name}
                             </h3>
                             <p className="text-[13px] tabular-nums text-neutral-600">
-                                Steps {number.get(first.id)}–{number.get(last.id)} · about {roughTime(end - first.start)}
+                                {number.has(last.id) && `Steps ${number.get(first.id) ?? 1}–${number.get(last.id)} · `}about {roughTime(end - first.start)}
                             </p>
                         </div>
                         <ol>
@@ -107,7 +108,7 @@ function Gap({ step, steps }: { step: CookStep; steps: CookStep[] }) {
         <p className="border-b border-hairline bg-[#fafafa] py-3 pl-[2.75rem] pr-3 text-[14px] text-neutral-700 sm:pl-[3.5rem]">
             <span className="font-medium text-neutral-900">Nothing to do for {step.free} min.</span>{' '}
             {cooking.length > 0 && `${[...new Set(cooking)].join(', ')} ${cooking.length === 1 ? 'is' : 'are'} cooking. `}
-            Wash up, or sit down.
+            Sit down for a bit.
         </p>
     )
 }

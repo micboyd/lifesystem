@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
  * Keeps the phone's screen on while `active` — for logging a session in the
@@ -7,8 +7,10 @@ import { useEffect } from 'react'
  * The browser drops the lock whenever the page is hidden, so it's asked for
  * again each time the page comes back. Where the Wake Lock API isn't there
  * (older iOS, insecure origins) this quietly does nothing.
+ * Returns whether the screen is being kept on right now.
  */
-export function useWakeLock(active: boolean) {
+export function useWakeLock(active: boolean): boolean {
+    const [held, setHeld] = useState(false)
     useEffect(() => {
         if (!active || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
         let lock: WakeLockSentinel | null = null
@@ -23,8 +25,11 @@ export function useWakeLock(active: boolean) {
                     return
                 }
                 lock = next
+                setHeld(true)
                 next.addEventListener('release', () => {
-                    if (lock === next) lock = null
+                    if (lock !== next) return
+                    lock = null
+                    setHeld(false)
                 })
             } catch {
                 // Refused (low battery, not allowed) — the screen just sleeps as usual.
@@ -38,6 +43,8 @@ export function useWakeLock(active: boolean) {
             document.removeEventListener('visibilitychange', request)
             void lock?.release()
             lock = null
+            setHeld(false)
         }
     }, [active])
+    return held
 }
