@@ -84,7 +84,7 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
         },
         async getFitnessPlanner(q) {
             calls.push({ tool, method: 'getFitnessPlanner', args: [q] })
-            return { start: q.start, end: q.end, weekNotes: [], days: [] }
+            return { start: q.start, end: q.end, locations: [], weekNotes: [], days: [] }
         },
         async saveFitnessLibrary(input, opts) {
             calls.push({ tool, method: 'saveFitnessLibrary', args: [input, opts] })

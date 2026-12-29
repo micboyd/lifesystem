@@ -10,6 +10,7 @@ import Button from '../components/Button'
 import Alert from '../components/Alert'
 import Switch from '../components/Switch'
 import SettingsCard from '../components/profile/SettingsCard'
+import FitnessSettingsCard from '../components/profile/FitnessSettingsCard'
 import GarminCard from '../components/profile/GarminCard'
 import AccessTokensCard from '../components/profile/AccessTokensCard'
 import { useMoneyHidden } from '../components/useMoneyHidden'
@@ -203,6 +204,8 @@ export default function Profile() {
                 {/* Right column: Settings + quick links */}
                 <div className="flex flex-col gap-6">
                     <SettingsCard />
+
+                    <FitnessSettingsCard />
 
                     <GarminCard />
 

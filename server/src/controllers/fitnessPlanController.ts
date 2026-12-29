@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { FilterQuery, Model, Types } from 'mongoose'
+import { readLocation, usualLocations } from '../lib/entryLocations'
 import { trackPlanEntries } from '../lib/planScheduleSync'
 import { AuthRequest } from '../middleware/auth'
 import FitnessPlanEntry, {
@@ -132,11 +133,16 @@ export async function createEntry(req: AuthRequest, res: Response) {
     })
     const order = last ? last.order + 1 : 0
 
+    // No location sent: the one this item is usually done at.
+    const sent = await readLocation(req.userId!, req.body.location)
+    const location = sent !== undefined ? sent : (await usualLocations(req.userId!, [itemId]))(date, itemId)
+
     const entry = await FitnessPlanEntry.create({
         user: req.userId,
         date,
         part,
         kind,
+        location,
         workout: kind === 'workout' ? itemId : null,
         session: kind === 'conditioning' ? itemId : null,
         order,
@@ -152,8 +158,10 @@ export async function createEntry(req: AuthRequest, res: Response) {
  * of the target slot; `ignoreClash` silences the calendar-clash warning for this
  * entry, `ignoreOverload` the doubled-up-slot one. `skipped` marks the session
  * as deliberately skipped, with an optional `skipReason`; unskipping clears it.
- * Body: { part?, ignoreClash?, ignoreOverload?, skipped?, skipReason? } — at
- * least one, any on its own.
+ * `location` is where it's done (null clears it); with `locationUpcoming` every
+ * later entry of the same workout or session takes it too.
+ * Body: { part?, ignoreClash?, ignoreOverload?, skipped?, skipReason?,
+ * location?, locationUpcoming? } — at least one, any on its own.
  */
 export async function updateEntry(req: AuthRequest, res: Response) {
     const { part, ignoreClash, ignoreOverload, skipped, skipReason } = req.body
@@ -162,9 +170,10 @@ export async function updateEntry(req: AuthRequest, res: Response) {
     const overloading = ignoreOverload !== undefined
     const skipping = skipped !== undefined
     const explaining = skipReason !== undefined
-    if (!moving && !overriding && !overloading && !skipping && !explaining) {
+    const locating = req.body.location !== undefined
+    if (!moving && !overriding && !overloading && !skipping && !explaining && !locating) {
         res.status(400).json({
-            message: 'part, ignoreClash, ignoreOverload, skipped or skipReason is required',
+            message: 'part, ignoreClash, ignoreOverload, skipped, skipReason or location is required',
         })
         return
     }
@@ -186,6 +195,11 @@ export async function updateEntry(req: AuthRequest, res: Response) {
     }
     if (explaining && typeof skipReason !== 'string') {
         res.status(400).json({ message: 'skipReason must be text' })
+        return
+    }
+    const location = locating ? await readLocation(req.userId!, req.body.location) : undefined
+    if (locating && location === undefined) {
+        res.status(400).json({ message: 'Location not found' })
         return
     }
 
@@ -210,11 +224,19 @@ export async function updateEntry(req: AuthRequest, res: Response) {
     // A reason only means something on a skipped session; unskipping drops it.
     if (explaining) entry.skipReason = skipReason.trim().slice(0, 280)
     if (skipping && !skipped) entry.skipReason = ''
+    if (location !== undefined) entry.location = location
 
     if (entry.isModified()) {
         const track = await trackPlanEntries(req.userId!, { _id: entry._id })
         await entry.save()
         await track.sync()
+    }
+    if (location !== undefined && req.body.locationUpcoming === true) {
+        const item = entry.kind === 'workout' ? { workout: entry.workout } : { session: entry.session }
+        await FitnessPlanEntry.updateMany(
+            { user: req.userId, date: { $gte: entry.date }, ...item },
+            { $set: { location } }
+        )
     }
 
     await entry.populate('workout')
@@ -340,6 +362,7 @@ export async function copyWeek(req: AuthRequest, res: Response) {
             kind: e.kind,
             workout: e.workout,
             session: e.session,
+            location: e.location,
             order: e.order,
         }))
 
@@ -475,6 +498,7 @@ export async function restoreWeek(req: AuthRequest, res: Response) {
         conditioning: sessions,
     }
 
+    const locate = await usualLocations(userId, wanted.map((e) => e.item))
     const docs = wanted
         .filter((e) => owned[e.kind].has(e.item))
         .map((e) => ({
@@ -484,6 +508,7 @@ export async function restoreWeek(req: AuthRequest, res: Response) {
             kind: e.kind,
             workout: e.kind === 'workout' ? e.item : null,
             session: e.kind === 'conditioning' ? e.item : null,
+            location: locate(e.date, e.item),
             // Keeping the stamp matters: it's what lets a plan be un-applied later
             // without disturbing anything placed by hand.
             plan: e.plan && plans.has(e.plan) ? e.plan : null,

@@ -197,6 +197,19 @@ export interface ConditioningGroup {
     order: number
 }
 
+/** Colours a training location's pill can take. */
+export const FITNESS_LOCATION_COLORS = ['blue', 'green', 'rust', 'purple', 'teal', 'red', 'gold', 'grey'] as const
+export type FitnessLocationColor = (typeof FITNESS_LOCATION_COLORS)[number]
+/** At most this many locations: one for each colour. */
+export const MAX_FITNESS_LOCATIONS = FITNESS_LOCATION_COLORS.length
+
+/** Somewhere the user trains, set in the main settings and given to each planner item. */
+export interface FitnessLocation {
+    _id: string
+    name: string
+    color: FitnessLocationColor
+}
+
 /** Where a planned conditioning session stands on Garmin. */
 export type GarminState = 'not_sent' | 'sent' | 'out_of_date' | 'moved'
 

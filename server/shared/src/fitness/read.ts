@@ -35,6 +35,8 @@ export interface FitnessPlannerEntryView {
     phase?: string
     /** With details, for a workout: that day's target for each exercise the plan has a load for. */
     loads?: { exercise: string; weight_kg?: number; sets?: number; reps?: number; notes?: string }[]
+    /** Where it's done: the location's name. */
+    location?: string
     /** Sent to the watch's calendar. */
     onGarmin?: boolean
 }
@@ -63,6 +65,8 @@ export interface FitnessPlannerDay {
 export interface FitnessPlannerView {
     start: string
     end: string
+    /** Every place the user trains, for edit_fitness_planner. */
+    locations: { id: string; name: string; color: string }[]
     weekNotes: { id: string; week: string; color: string; label: string }[]
     days: FitnessPlannerDay[]
 }

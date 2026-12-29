@@ -64,6 +64,8 @@ export interface IFitnessPlanEntry extends Document {
      */
     skipped: boolean
     skipReason: string
+    /** Where it's done (a FitnessLocation), or null when not chosen yet. */
+    location: Types.ObjectId | null
     /**
      * Where an entry was first placed: plan, item, slot and day. A move or a
      * swap keeps it, so sending the same placement again (a repeat, say) can
@@ -90,6 +92,7 @@ const fitnessPlanEntrySchema = new Schema<IFitnessPlanEntry>(
         ignoreOverload: { type: Boolean, default: false },
         skipped: { type: Boolean, default: false },
         skipReason: { type: String, default: '', trim: true, maxlength: 280 },
+        location: { type: Schema.Types.ObjectId, ref: 'FitnessLocation', default: null },
         originKey: { type: String },
         garmin: {
             type: new Schema<IPlanEntryGarmin>(

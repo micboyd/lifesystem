@@ -2,6 +2,7 @@ import { readDayRole, readLevel } from '../lib/workoutLevel'
 import { Response } from 'express'
 import { Model, FilterQuery, Types } from 'mongoose'
 import { AuthRequest } from '../middleware/auth'
+import { usualLocations } from '../lib/entryLocations'
 import { readBulkIds } from '../lib/bulkIds'
 import TrainingPlan, { IPlanItem, IPlanWarning, PlanRole } from '../models/TrainingPlan'
 import FitnessPlanEntry, {
@@ -1227,6 +1228,8 @@ export async function applyPlan(req: AuthRequest, res: Response) {
         kind: { $in: kinds },
         ...(replace ? {} : { plan: plan._id }),
     }
+    // Read first, so applying again keeps where each session was set to be.
+    const locate = await usualLocations(req.userId!, due.map((e) => e.item))
     const { deletedCount } = await FitnessPlanEntry.deleteMany(clearFilter)
 
     // Seed each day+slot's `order` from whatever survived the clear, so plan
@@ -1258,6 +1261,7 @@ export async function applyPlan(req: AuthRequest, res: Response) {
             part: e.part,
             kind: e.kind,
             ...refFields(e.kind, e.item),
+            location: locate(e.date, e.item),
             plan: plan._id,
             ...(e.originKey ? { originKey: e.originKey } : {}),
             order,

@@ -421,6 +421,8 @@ export interface FitnessPlanEntry {
     skipReason?: string
     createdAt: string
     updatedAt: string
+    /** Where it's done: a training location's id. */
+    location?: string | null
 }
 
 /** A named, immutable snapshot of the savings target planner. */

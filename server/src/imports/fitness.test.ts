@@ -7,6 +7,7 @@ import ConditioningSession from '../models/ConditioningSession'
 import ConditioningGroup from '../models/ConditioningGroup'
 import ConditioningLog from '../models/ConditioningLog'
 import WorkoutLog from '../models/WorkoutLog'
+import FitnessLocation from '../models/FitnessLocation'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import FitnessPlanNote from '../models/FitnessPlanNote'
 import AuditLog from '../models/AuditLog'
@@ -42,7 +43,7 @@ const ctx: AuditContext = {
     route: '/mcp',
 }
 const deps: FitnessDeps = { audit: recordAuditFor, newAuditId: () => new Types.ObjectId().toHexString(), today: () => '2026-12-22' }
-const MODELS = [Exercise, Workout, ConditioningSession, ConditioningGroup, ConditioningLog, WorkoutLog, FitnessPlanEntry, FitnessPlanNote, AuditLog]
+const MODELS = [Exercise, Workout, ConditioningSession, ConditioningGroup, ConditioningLog, WorkoutLog, FitnessLocation, FitnessPlanEntry, FitnessPlanNote, AuditLog]
 
 async function snapshot() {
     return JSON.stringify(await Promise.all(MODELS.map((m) => (m as typeof AuditLog).collection.find({}).toArray())))
@@ -141,6 +142,57 @@ describe('edit_fitness_planner', () => {
         const res = await applyEditFitnessPlanner(ctx, { add: [{ date: '2026-12-24', workout: 'Leg day' }, { date: '2026-12-24', workout: 'Yoga' }], remove: [theirs] }, { dryRun: false }, deps)
         expect(res.ok).toBe(false)
         expect(res.errors.map((e) => e.path)).toEqual(['add.1.workout', 'remove.0'])
+        expect(await snapshot()).toBe(before)
+    })
+})
+
+describe('locations over edit_fitness_planner', () => {
+    const edit = (input: unknown, dryRun = false) => applyEditFitnessPlanner(ctx, input, { dryRun }, deps)
+    const read = () => readFitnessPlanner(userId, { start: '2026-12-21', end: '2027-01-03', details: false })
+    const at = (p: Awaited<ReturnType<typeof read>>, date: string) => p.days.find((d) => d.date === date)?.entries[0]?.location
+
+    it('adds locations and uses them in the same call; the reads show both', async () => {
+        const input = {
+            locations: [{ location: 'Newhaven' }, { location: 'Corstorphine', color: 'red' }],
+            update: [{ id: entry, location: 'newhaven' }],
+            add: [{ date: '2026-12-24', session: 'Intervals', location: 'Corstorphine' }, { date: '2026-12-30', workout: 'Leg day' }],
+        }
+        const before = await snapshot()
+        const dry = await edit(input, true)
+        // The second leg day goes where the first is only once that is saved.
+        expect(dry).toMatchObject({ ok: true, summary: { created: 4, updated: 1 } })
+        expect(await snapshot()).toBe(before)
+        expect((await edit(input)).ok).toBe(true)
+        const p = await read()
+        expect(p.locations).toMatchObject([{ name: 'Newhaven', color: 'blue' }, { name: 'Corstorphine', color: 'red' }])
+        expect(at(p, '2026-12-23')).toBe('Newhaven')
+        expect(at(p, '2026-12-24')).toBe('Corstorphine')
+        const next = await edit({ add: [{ date: '2026-12-31', workout: 'Leg day' }] })
+        expect(next.changes[0].after).toMatchObject({ location: 'Newhaven' })
+    })
+
+    it('renames, recolours, clears and deletes, saying what a delete leaves without one', async () => {
+        await edit({ locations: [{ location: 'Newhaven' }], update: [{ id: entry, location: 'Newhaven' }] })
+        await edit({ locations: [{ location: 'newhaven', rename: 'Leith', color: 'teal' }] })
+        expect(at(await read(), '2026-12-23')).toBe('Leith')
+        const gone = await edit({ locations: [{ location: 'Leith', remove: true }] })
+        expect(gone.warnings.join()).toMatch(/1 planner entry at “Leith”/)
+        const p = await read()
+        expect(p.locations).toEqual([])
+        expect(at(p, '2026-12-23')).toBeUndefined()
+        expect((await FitnessPlanEntry.findById(entry).lean())?.location).toBeNull()
+    })
+
+    it('an unknown place, a taken name or another user’s location writes nothing', async () => {
+        await edit({ locations: [{ location: 'Newhaven' }, { location: 'Corstorphine' }] })
+        const theirs = String((await FitnessLocation.create({ user: other, name: 'Theirs' }))._id)
+        const before = await snapshot()
+        const res = await edit({
+            locations: [{ location: 'Newhaven', rename: 'corstorphine' }, { location: 'Leith', remove: true }, { location: theirs, color: 'red' }],
+            update: [{ id: entry, location: theirs }],
+            add: [{ date: '2026-12-24', workout: 'Leg day', location: 'Gym' }],
+        })
+        expect(res.errors.map((e) => e.path).sort()).toEqual(['add.0.location', 'locations.0.rename', 'locations.1.location', 'locations.2.location', 'update.0.location'])
         expect(await snapshot()).toBe(before)
     })
 })

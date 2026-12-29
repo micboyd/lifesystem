@@ -1,9 +1,12 @@
-import { Types } from 'mongoose'
+import { Types, type ClientSession } from 'mongoose'
 import {
     DeleteFitnessItemsInput,
     EditFitnessPlannerInput,
+    FITNESS_LOCATION_COLOURS,
+    MAX_FITNESS_LOCATIONS,
     SaveFitnessLibraryInput,
     type ApplyError,
+    type EditFitnessPlannerInputT,
     judging,
     type Change,
     type FitnessLibraryView,
@@ -19,6 +22,7 @@ import ConditioningGroup from '../models/ConditioningGroup'
 import ConditioningLog from '../models/ConditioningLog'
 import { unlinkSessionLogs } from '../lib/unlinkSessionLogs'
 import WorkoutLog from '../models/WorkoutLog'
+import FitnessLocation, { type FitnessLocationColor } from '../models/FitnessLocation'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import FitnessPlanNote from '../models/FitnessPlanNote'
 import TrainingPlan from '../models/TrainingPlan'
@@ -27,7 +31,7 @@ import { recordAuditFor, type AuditContext } from '../lib/audit'
 import { inAmbientTransaction } from '../lib/transaction'
 import { runWrite } from './apply'
 import { ukToday } from './nutrition'
-import { applyResult, plain, resolveRef, zodErrors } from './refs'
+import { applyResult, nameKey, plain, resolveRef, zodErrors } from './refs'
 import { originKey, trackPlanEntries } from '../lib/planScheduleSync'
 import { addDays, expandAdds, isRealDate, orderTaker, placeAdds, weekday, type Part } from './placements'
 
@@ -70,7 +74,7 @@ export async function readFitnessLibrary(userId: string, q: { scope: 'strength' 
 
 export async function readFitnessPlanner(userId: string, q: { start: string; end: string; details: boolean }): Promise<FitnessPlannerView> {
     const range = { $gte: q.start, $lte: q.end }
-    const [entries, notes, workoutLogs, sessionLogs] = await Promise.all([
+    const [entries, notes, workoutLogs, sessionLogs, locations] = await Promise.all([
         FitnessPlanEntry.find({ user: userId, date: range, kind: { $in: ['workout', 'conditioning'] } })
             .sort({ date: 1, order: 1, createdAt: 1 })
             .populate('workout', q.details ? 'name duration level warmUp.exercise main.exercise coolDown.exercise' : 'name duration level')
@@ -79,7 +83,9 @@ export async function readFitnessPlanner(userId: string, q: { start: string; end
         FitnessPlanNote.find({ user: userId, date: { $gte: mondayOf(q.start), $lte: q.end } }).sort({ date: 1 }).lean(),
         WorkoutLog.find({ user: userId, date: range }).sort({ date: 1, createdAt: 1 }).lean(),
         ConditioningLog.find({ user: userId, date: range }).sort({ date: 1, createdAt: 1 }).lean(),
+        FitnessLocation.find({ user: userId }).sort({ createdAt: 1 }).lean(),
     ])
+    const locationName = new Map(locations.map((l) => [sid(l._id), l.name]))
     const planIds = [...new Set(entries.map((e) => e.plan).filter(Boolean).map(sid))]
     type PlanLite = { _id: Types.ObjectId; name: string; planStart: string; planEnd: string; phases?: { name: string; start?: string; end?: string }[]; loads?: { exercise: Types.ObjectId; label: string; from: string; to?: string; weightKg?: number; sets?: number; reps?: number; notes?: string }[] }
     const planDocs = await TrainingPlan.find({ user: userId, $or: [{ _id: { $in: planIds } }, { planStart: { $lte: q.end }, planEnd: { $gte: q.start } }] })
@@ -111,6 +117,7 @@ export async function readFitnessPlanner(userId: string, q: { start: string; end
             ...(item.dayRole ? { dayRole: item.dayRole } : {}),
             ...(e.skipped ? { skipped: true, ...(e.skipReason ? { skipReason: e.skipReason } : {}) } : {}),
             ...(e.plan && plans.has(sid(e.plan)) ? { plan: plans.get(sid(e.plan)) } : {}),
+            ...(e.location && locationName.has(sid(e.location)) ? { location: locationName.get(sid(e.location)) } : {}),
             ...(e.garmin ? { onGarmin: true } : {}),
         }
         const plan = planFor(e.date, e.plan)
@@ -168,7 +175,7 @@ export async function readFitnessPlanner(userId: string, q: { start: string; end
             if (day) day.note = { id: sid(n._id), color: n.color, label: n.label }
         }
     }
-    return { start: q.start, end: q.end, weekNotes, days: [...days.values()] }
+    return { start: q.start, end: q.end, locations: locations.map((l) => ({ id: sid(l._id), name: l.name, color: l.color })), weekNotes, days: [...days.values()] }
 }
 
 // ---------------------------------------------------------------- save_fitness_library
@@ -245,6 +252,85 @@ export async function applySaveFitnessLibrary(ctx: AuditContext, payload: unknow
 
 // ---------------------------------------------------------------- edit_fitness_planner
 
+type LocationLean = { _id: Types.ObjectId; name: string; color: FitnessLocationColor }
+
+/**
+ * The places the user trains, as they'll be once these edits are made (so the
+ * same call's entries can name them), and the write that makes them.
+ */
+async function editLocations(
+    userId: string,
+    held: LocationLean[],
+    edits: NonNullable<EditFitnessPlannerInputT['locations']>,
+    out: { errors: ApplyError[]; warnings: string[]; changes: Change[] }
+) {
+    const { errors, warnings, changes } = out
+    let locations = held.map((l) => ({ ...l }))
+    const removed: Types.ObjectId[] = []
+    const seen = new Set<string>()
+    for (const [i, u] of edits.entries()) {
+        const path = `locations.${i}`
+        const found = resolveRef(locations, u.location, 'location')
+        const isNew = !found.item && !locations.some((l) => nameKey(l.name) === nameKey(u.location)) && !Types.ObjectId.isValid(u.location.trim())
+        if (!found.item && (!isNew || u.rename || u.remove)) {
+            errors.push({ path: `${path}.location`, message: found.error! })
+            continue
+        }
+        const id = sid(found.item?._id ?? nameKey(u.location))
+        if (seen.has(id)) {
+            errors.push({ path: `${path}.location`, message: `“${u.location}” is in the list twice.` })
+            continue
+        }
+        seen.add(id)
+        if (found.item && u.remove) {
+            const l = found.item
+            locations = locations.filter((x) => x !== l)
+            removed.push(l._id)
+            const n = await FitnessPlanEntry.countDocuments({ user: userId, location: l._id })
+            if (n) warnings.push(`${n} planner ${n === 1 ? 'entry' : 'entries'} at “${l.name}” will be left without a location.`)
+            changes.push({ op: 'delete', entity: 'FitnessLocation', id, key: l.name, before: { name: l.name, color: l.color } })
+            continue
+        }
+        const name = (u.rename ?? found.item?.name ?? u.location).trim()
+        if (name.length > 40) errors.push({ path: `${path}.location`, message: 'A location’s name is at most 40 characters.' })
+        if (locations.some((l) => l !== found.item && nameKey(l.name) === nameKey(name))) {
+            errors.push({ path: `${path}.rename`, message: `There is already a location called “${name}”.` })
+            continue
+        }
+        if (!found.item) {
+            const color = u.color ?? FITNESS_LOCATION_COLOURS.find((c) => !locations.some((l) => l.color === c)) ?? 'blue'
+            const added = { _id: new Types.ObjectId(), name, color }
+            locations.push(added)
+            changes.push({ op: 'create', entity: 'FitnessLocation', id: sid(added._id), key: name, after: { name, color } })
+            continue
+        }
+        const l = found.item
+        const before = { name: l.name, color: l.color }
+        const after = { name, color: u.color ?? l.color }
+        if (before.name === after.name && before.color === after.color) {
+            warnings.push(`“${l.name}” is already like that.`)
+            continue
+        }
+        Object.assign(l, after)
+        changes.push({ op: 'update', entity: 'FitnessLocation', id, key: before.name, before, after })
+    }
+    if (locations.length > MAX_FITNESS_LOCATIONS) errors.push({ path: 'locations', message: `That makes ${locations.length} locations; the most is ${MAX_FITNESS_LOCATIONS}.` })
+
+    const was = new Map(held.map((l) => [sid(l._id), l]))
+    const write = async (session: ClientSession) => {
+        if (removed.length) {
+            await FitnessLocation.deleteMany({ user: userId, _id: { $in: removed } }, { session })
+            await FitnessPlanEntry.updateMany({ user: userId, location: { $in: removed } }, { $set: { location: null } }, { session })
+        }
+        for (const { _id, name, color } of locations) {
+            const old = was.get(sid(_id))
+            if (!old) await FitnessLocation.create([{ _id, user: userId, name, color }], { session })
+            else if (old.name !== name || old.color !== color) await FitnessLocation.updateOne({ _id, user: userId }, { $set: { name, color } }, { session })
+        }
+    }
+    return { locations, write }
+}
+
 export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: FitnessDeps = defaultDeps) {
     const parsed = EditFitnessPlannerInput.safeParse(payload)
     if (!parsed.success) return applyResult({ errors: zodErrors(parsed.error), warnings: [], changes: [] }, opts)
@@ -253,8 +339,8 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
     const errors: ApplyError[] = []
     const warnings: string[] = []
     const changes: Change[] = []
-    if (!input.add?.length && !input.update?.length && !input.remove?.length && !input.notes?.length)
-        return applyResult({ errors: [{ path: '', message: 'Send at least one of add, update, remove or notes.' }], warnings, changes }, opts)
+    if (!input.add?.length && !input.update?.length && !input.remove?.length && !input.notes?.length && !input.locations?.length)
+        return applyResult({ errors: [{ path: '', message: 'Send at least one of add, update, remove, notes or locations.' }], warnings, changes }, opts)
 
     const validId = (s: string) => /^[a-f0-9]{24}$/i.test(s)
     const touchedIds = [...(input.update ?? []).map((u) => u.id), ...(input.remove ?? [])].filter(validId)
@@ -278,6 +364,10 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
     const entryName = (e: (typeof touched)[number]) => ((e.kind === 'workout' ? e.workout : e.session) as unknown as Lean | null)?.name ?? '(deleted item)'
     const planName = new Map(plans.map((p) => [sid(p._id), p.name]))
 
+    const heldLocations = await FitnessLocation.find({ user: userId }).sort({ createdAt: 1 }).lean<LocationLean[]>()
+    const { locations, write: writeLocations } = await editLocations(userId, heldLocations, input.locations ?? [], { errors, warnings, changes })
+    const locationName = new Map([...heldLocations, ...locations].map((l) => [sid(l._id), l.name]))
+
     type Op =
         | { kind: 'create'; doc: Record<string, unknown> }
         | { kind: 'update'; id: string; set: Record<string, unknown> }
@@ -286,7 +376,7 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
         | { kind: 'noteRemove'; ids: string[] }
     const ops: Op[] = []
 
-    const placed = await placeAdds({ userId, placements, path: 'add', workouts, sessions, plans, onDates, takeOrder, today: deps.today(), errors, warnings })
+    const placed = await placeAdds({ userId, placements, path: 'add', workouts, sessions, plans, locations, onDates, takeOrder, today: deps.today(), errors, warnings })
     for (const doc of placed.docs) ops.push({ kind: 'create', doc })
     changes.push(...placed.changes)
 
@@ -340,6 +430,18 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
                 }
             }
         }
+        if (u.location !== undefined) {
+            let location: Types.ObjectId | null = null
+            if (u.location !== null) {
+                const fl = resolveRef(locations, u.location, 'location')
+                if (!fl.item) return errors.push({ path: `${path}.location`, message: fl.error! })
+                location = fl.item._id
+            }
+            if (sid(location) !== sid(e.location ?? null)) {
+                set.location = location
+                before.location = e.location ? (locationName.get(sid(e.location)) ?? null) : null
+            }
+        }
         const flag = (field: 'skipped' | 'ignoreClash' | 'ignoreOverload', v: boolean | undefined) => {
             if (v === undefined || v === e[field]) return
             set[field] = v
@@ -365,6 +467,7 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
             delete after.workout
             delete after.session
         }
+        if (set.location) after.location = locationName.get(sid(set.location))
         if (typeof set.plan === 'string') after.plan = planName.get(set.plan)
         changes.push({ op: 'update', entity: 'FitnessPlanEntry', id: u.id, key: `${e.date} ${e.part}: ${entryName(e)}`, before, after })
     })
@@ -411,6 +514,7 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
         // Plan entries this touches carry their change into the plan's schedule.
         const track = await trackPlanEntries(userId, { _id: { $in: touchedIds } }, session)
         const created: Types.ObjectId[] = []
+        await writeLocations(session) // first, so entries can use a new one
         for (const op of ops) {
             switch (op.kind) {
                 case 'create':

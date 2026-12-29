@@ -1,4 +1,5 @@
 import { Types } from 'mongoose'
+import { usualLocations } from './entryLocations'
 import FitnessPlanEntry, {
     FitnessPlanKind,
     FITNESS_PLAN_PARTS,
@@ -84,6 +85,7 @@ export async function placeOnPlan(
     // Cache the next free `order` per day+slot, seeded from what's already there,
     // so multiple placements into one slot don't collide.
     const nextOrder = new Map<string, number>()
+    const locate = await usualLocations(userId, specs.map((s) => s.itemId))
     const docs: Record<string, unknown>[] = []
     for (const { itemId, date, part } of specs) {
         const key = `${date}|${part}`
@@ -92,7 +94,7 @@ export async function placeOnPlan(
             const last = await FitnessPlanEntry.findOne({ user: userId, date, part }).sort({ order: -1 })
             order = last ? last.order + 1 : 0
         }
-        docs.push({ user: userId, date, part, kind, ...refFields(kind, itemId), order })
+        docs.push({ user: userId, date, part, kind, ...refFields(kind, itemId), location: locate(date, itemId), order })
         nextOrder.set(key, order + 1)
     }
 

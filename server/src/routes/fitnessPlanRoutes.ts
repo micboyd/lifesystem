@@ -12,6 +12,12 @@ import {
     saveNote,
     deleteNote,
 } from '../controllers/fitnessPlanController'
+import {
+    listLocations,
+    createLocation,
+    updateLocation,
+    deleteLocation,
+} from '../controllers/fitnessLocationController'
 import { requireAuth } from '../middleware/auth'
 import { editFitnessPlannerHttp } from '../controllers/nutritionApplyController'
 
@@ -30,6 +36,12 @@ router.put('/week', restoreWeek)
 router.get('/notes', listNotes)
 router.put('/notes', saveNote)
 router.delete('/notes/:id', deleteNote)
+
+// Where the user trains, kept in the main settings.
+router.get('/locations', listLocations)
+router.post('/locations', createLocation)
+router.put('/locations/:id', updateLocation)
+router.delete('/locations/:id', deleteLocation)
 
 router.patch('/:id', updateEntry)
 router.delete('/:id', deleteEntry)

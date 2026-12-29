@@ -14,6 +14,7 @@ import {
 import TrainingPlan, { type IPlanLoad, type IPlanPhase } from '../models/TrainingPlan'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
 import Exercise from '../models/Exercise'
+import FitnessLocation from '../models/FitnessLocation'
 import Workout from '../models/Workout'
 import ConditioningSession from '../models/ConditioningSession'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
@@ -278,13 +279,14 @@ export async function applySaveTrainingPlan(ctx: AuditContext, payload: unknown,
     if (input.sessions?.length) {
         const placements = expandAdds(input.sessions.map((s) => ({ ...s, plan: sid(planId) })), 'sessions', errors, warnings)
         if (!placements) return applyResult({ errors, warnings, changes: [] }, opts)
-        const [workouts, sessions, onDates] = await Promise.all([
+        const [locations, workouts, sessions, onDates] = await Promise.all([
+            FitnessLocation.find({ user: userId }).select('name').lean<{ _id: Types.ObjectId; name: string }[]>(),
             Workout.find({ user: userId }).select('name').lean<{ _id: Types.ObjectId; name: string }[]>(),
             ConditioningSession.find({ user: userId }).select('name').lean<{ _id: Types.ObjectId; name: string }[]>(),
             FitnessPlanEntry.find({ user: userId, date: { $in: [...new Set(placements.map((p) => p.date))] } }).select('date part order kind workout session plan').lean(),
         ])
         const plan = { _id: planId, name, planStart: start, planEnd: end }
-        const placed = await placeAdds({ userId, placements, path: 'sessions', workouts, sessions, plans: [plan], onDates, takeOrder: orderTaker(onDates), today: deps.today(), errors, warnings })
+        const placed = await placeAdds({ userId, placements, path: 'sessions', workouts, sessions, plans: [plan], locations, onDates, takeOrder: orderTaker(onDates), today: deps.today(), errors, warnings })
         entries = placed.docs
         changes.push(...placed.changes)
     }

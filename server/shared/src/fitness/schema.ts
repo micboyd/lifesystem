@@ -9,6 +9,9 @@ import { DateString } from '../nutrition/schema'
 
 export const FITNESS_PARTS = ['morning', 'afternoon', 'evening'] as const
 export const FITNESS_FLAG_COLOURS = ['coral', 'amber', 'emerald', 'sky', 'violet', 'slate'] as const
+export const FITNESS_LOCATION_COLOURS = ['blue', 'green', 'rust', 'purple', 'teal', 'red', 'gold', 'grey'] as const
+/** At most this many training locations: one for each colour. */
+export const MAX_FITNESS_LOCATIONS = FITNESS_LOCATION_COLOURS.length
 export const FITNESS_LIBRARY_SCOPES = ['strength', 'conditioning', 'both'] as const
 
 /** An item named by its id (from a read tool) or its name, matched ignoring case. */
@@ -40,6 +43,7 @@ export const PlannerAdd = z.object({
     workout: ItemRef.optional().describe('A strength workout: its id or name.'),
     session: ItemRef.optional().describe('Instead of workout: a conditioning session, by id or name.'),
     plan: ItemRef.optional().describe('A training plan, by id or name: the entry joins its schedule, so re-applying the plan keeps it.'),
+    location: ItemRef.optional().describe('Where it’s done: a location’s id or name. Left out, it goes where that item is usually done, if known.'),
     repeat: PlannerRepeat.optional().describe('Place it again every so many weeks on the same weekday.'),
 })
 
@@ -59,6 +63,7 @@ export const PlannerUpdate = z.object({
     ignore_clash: z.boolean().optional().describe('Silence the calendar-clash warning for it.'),
     ignore_overload: z.boolean().optional().describe('Silence the doubled-up-slot warning for it.'),
     replace: ItemSwap.optional().describe('Swap in another workout or session on the same day and slot; it keeps its plan.'),
+    location: ItemRef.nullable().optional().describe('Where it’s done: a location’s id or name, or null for none.'),
     plan: ItemRef.nullable().optional().describe('Attach it to a training plan (id or name), or null to detach it from its plan.'),
 })
 
@@ -70,11 +75,19 @@ export const PlannerNote = z.object({
     remove: z.boolean().optional().describe('true: take this day’s or week’s note off.'),
 })
 
+export const PlannerLocation = z.object({
+    location: ItemRef.describe('A location’s id or name, ignoring case. A name not in use yet adds it.'),
+    rename: z.string().trim().min(1).max(40).optional().describe('Its new name.'),
+    color: z.enum(FITNESS_LOCATION_COLOURS).optional().describe('The colour of its pill on the planner. A new one takes the first unused colour.'),
+    remove: z.boolean().optional().describe('true: delete the location. Entries there are left without one, past ones included.'),
+})
+
 export const EditFitnessPlannerInput = z.object({
     add: z.array(PlannerAdd).max(MAX_PLANNER_ADDS).optional().describe(`At most ${MAX_PLANNER_ADDS} entries once repeats are expanded. Sending the same add again places nothing new, even where an entry has since been moved or swapped.`),
     update: z.array(PlannerUpdate).max(MAX_PLANNER_ADDS).optional(),
     remove: z.array(z.string().min(1)).max(300).optional().describe('Planner entry ids to take off the planner.'),
     notes: z.array(PlannerNote).max(60).optional(),
+    locations: z.array(PlannerLocation).max(20).optional().describe(`The places the user trains, at most ${MAX_FITNESS_LOCATIONS}. Applied first, so add and update can name one added or renamed here.`),
 })
 export type EditFitnessPlannerInputT = z.infer<typeof EditFitnessPlannerInput>
 

@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose'
 import { MAX_PLANNER_ADDS, type ApplyError, type Change, type PlannerAddT } from '@adminlife/shared'
 import FitnessPlanEntry from '../models/FitnessPlanEntry'
+import { usualLocations } from '../lib/entryLocations'
 import { originKey } from '../lib/planScheduleSync'
 import { resolveRef, type Named } from './refs'
 
@@ -34,6 +35,7 @@ export interface Placement {
     workout?: string
     session?: string
     plan?: string
+    location?: string
 }
 
 /**
@@ -44,7 +46,7 @@ export function expandAdds(adds: PlannerAddT[], path: string, errors: ApplyError
     const placements: Placement[] = []
     adds.forEach((a, i) => {
         const at = `${path}.${i}`
-        const on = (date: string) => placements.push({ i, date, part: a.part, workout: a.workout, session: a.session, plan: a.plan })
+        const on = (date: string) => placements.push({ i, date, part: a.part, workout: a.workout, session: a.session, plan: a.plan, location: a.location })
         if (!isRealDate(a.date)) return errors.push({ path: `${at}.date`, message: `${a.date} is not a real date.` })
         if (!a.repeat) return on(a.date)
         const r = a.repeat
@@ -87,6 +89,8 @@ export async function placeAdds(o: {
     workouts: Item[]
     sessions: Item[]
     plans: Plan[]
+    /** Where the user trains, for the places named and an item's usual one. */
+    locations: Item[]
     /** What is on the planner on the placements' days. */
     onDates: { date: string; part: string; kind: string; workout?: unknown; session?: unknown; plan?: unknown }[]
     takeOrder: ReturnType<typeof orderTaker>
@@ -95,7 +99,7 @@ export async function placeAdds(o: {
     warnings: string[]
 }): Promise<{ docs: Record<string, unknown>[]; changes: Change[] }> {
     const { userId, errors, warnings } = o
-    const resolved: { p: Placement; kind: 'workout' | 'conditioning'; item: Item; plan: Plan | null; key: string }[] = []
+    const resolved: { p: Placement; kind: 'workout' | 'conditioning'; item: Item; plan: Plan | null; location: Item | null; key: string }[] = []
     const failed = new Set<number>()
     const fail = (i: number, path: string, message: string) => {
         failed.add(i)
@@ -123,7 +127,16 @@ export async function placeAdds(o: {
             }
             plan = fp.item
         }
-        resolved.push({ p, kind, item: found.item, plan, key: originKey({ plan: plan && sid(plan._id), kind, item: sid(found.item._id), part: p.part, date: p.date }) })
+        let location: Item | null = null
+        if (p.location) {
+            const fl = resolveRef(o.locations, p.location, 'location')
+            if (!fl.item) {
+                fail(p.i, `${at}.location`, fl.error!)
+                continue
+            }
+            location = fl.item
+        }
+        resolved.push({ p, kind, item: found.item, plan, location, key: originKey({ plan: plan && sid(plan._id), kind, item: sid(found.item._id), part: p.part, date: p.date }) })
     }
 
     // A placement already made (by origin, so one since moved or swapped still
@@ -134,16 +147,19 @@ export async function placeAdds(o: {
         for (const e of await FitnessPlanEntry.find({ user: userId, originKey: { $in: resolved.map((r) => r.key) } }).select('originKey').lean()) seenKeys.add(e.originKey!)
         for (const e of o.onDates) held.add(`${e.date}|${e.part}|${e.kind}|${sid(e.kind === 'workout' ? e.workout : e.session)}|${e.plan ? sid(e.plan) : '-'}`)
     }
+    const usual = await usualLocations(userId, resolved.filter((r) => !r.location).map((r) => r.item._id))
     const docs: Record<string, unknown>[] = []
     const changes: Change[] = []
     let already = 0
     const outside = new Map<string, number>()
-    for (const { p, kind, item, plan, key } of resolved) {
+    for (const { p, kind, item, plan, key, ...r } of resolved) {
         if (seenKeys.has(key) || held.has(`${p.date}|${p.part}|${kind}|${sid(item._id)}|${plan ? sid(plan._id) : '-'}`)) {
             already++
             continue
         }
         seenKeys.add(key)
+        // Looked up in the list, so one being deleted in the same call isn't used.
+        const location = r.location ?? o.locations.find((l) => sid(l._id) === sid(usual(p.date, item._id)))
         docs.push({
             user: userId,
             date: p.date,
@@ -152,6 +168,7 @@ export async function placeAdds(o: {
             workout: kind === 'workout' ? item._id : null,
             session: kind === 'conditioning' ? item._id : null,
             plan: plan ? sid(plan._id) : null,
+            location: location?._id ?? null,
             originKey: key,
             order: o.takeOrder(p.date, p.part),
         })
@@ -159,7 +176,7 @@ export async function placeAdds(o: {
             op: 'place',
             entity: 'FitnessPlanEntry',
             key: `${weekday(p.date).slice(0, 3)} ${p.date} ${p.part}: ${item.name}${plan ? ` (${plan.name})` : ''}`,
-            after: { date: p.date, part: p.part, kind, name: item.name, ...(plan ? { plan: plan.name } : {}) },
+            after: { date: p.date, part: p.part, kind, name: item.name, ...(plan ? { plan: plan.name } : {}), ...(location ? { location: location.name } : {}) },
         })
         if (p.date < o.today) warnings.push(`${p.date} is in the past; “${item.name}” goes on as planned, not done.`)
         if (plan && (p.date < plan.planStart || p.date > plan.planEnd)) outside.set(plan.name, (outside.get(plan.name) ?? 0) + 1)

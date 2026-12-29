@@ -116,6 +116,8 @@ import {
     CopiedBanner,
     CopyWeekDrawer,
 } from './planner/PlannerParts'
+import { EntryLocation, LocationPicker } from './planner/LocationParts'
+import { findLocation, rememberLocation, startingLocation, useFitnessLocations } from '../lib/fitnessLocations'
 import { DropGap, placeAt, usePlanDrag } from './planner/usePlanDrag'
 import { estimateWorkoutMinutes } from '../lib/phases'
 import { loadsOn, type PlanLoad } from '@adminlife/shared/judging/trainingPlans'
@@ -894,10 +896,11 @@ export default function FitnessWeeklyPlanner({
         date: string,
         kind: FitnessPlanKind,
         itemId: string,
-        part: FitnessPlanPart
+        part: FitnessPlanPart,
+        location?: string | null
     ) {
         try {
-            const entry = await addPlanEntry(date, kind, itemId, part)
+            const entry = await addPlanEntry(date, kind, itemId, part, location)
             setEntries((prev) => [...prev, entry])
         } catch {
             toast.show('Could not add that — please try again.', 'danger')
@@ -941,7 +944,7 @@ export default function FitnessWeeklyPlanner({
             toast.show('That session has left your library, so it can’t be pasted.', 'danger')
             return
         }
-        await handleAdd(date, src.kind, item, part)
+        await handleAdd(date, src.kind, item, part, src.location ?? undefined)
     }
 
     // Right-click on a day's empty space. The parts aren't drawn until a drag,
@@ -1115,6 +1118,26 @@ export default function FitnessWeeklyPlanner({
             apply(before)
             toast.show('Could not save that — please try again.', 'danger')
             throw new Error('skip failed')
+        }
+    }
+
+    // Set where a planned session is done — on its own, or with every later one
+    // of the same workout or session. Optimistic, and put back if the save fails.
+    async function handleLocation(entry: FitnessPlanEntry, location: string, upcoming = false) {
+        const item = entryLibId(entry)
+        const before = new Map(
+            entries
+                .filter((e) => e._id === entry._id || (upcoming && e.kind === entry.kind && entryLibId(e) === item && e.date >= entry.date))
+                .map((e) => [e._id, e.location])
+        )
+        setEntries((prev) => prev.map((e) => (before.has(e._id) ? { ...e, location } : e)))
+        try {
+            await updatePlanEntry(entry._id, { location, ...(upcoming ? { locationUpcoming: true } : {}) })
+            rememberLocation(location)
+            if (upcoming) toast.show(`Every later “${planItemName(entry) ?? 'session'}” is there too.`, 'success')
+        } catch {
+            setEntries((prev) => prev.map((e) => (before.has(e._id) ? { ...e, location: before.get(e._id) } : e)))
+            toast.show('Could not save that location — please try again.', 'danger')
         }
     }
 
@@ -1543,6 +1566,7 @@ export default function FitnessWeeklyPlanner({
                 onMarkDone={markDone}
                 onUnlog={unmarkDone}
                 onSkip={handleSkip}
+                onLocation={handleLocation}
                 onGarminSent={noteGarminSent}
                 onRunLinked={(entry, logId) => {
                     if (entry.session) markDoneKey('conditioning', entry.session._id, entry.date, logId)
@@ -2446,13 +2470,17 @@ function AddDrawer({
     /** A session copied elsewhere, offered first so it can be pasted here. */
     copied: FitnessPlanEntry | null
     onClose: () => void
-    onAdd: (date: string, kind: FitnessPlanKind, itemId: string, part: FitnessPlanPart) => Promise<void>
+    onAdd: (date: string, kind: FitnessPlanKind, itemId: string, part: FitnessPlanPart, location: string | null) => Promise<void>
     onPaste: (date: string, part: FitnessPlanPart) => Promise<void>
 }) {
     // The last target stays on show while the drawer slides shut.
     const [view, setView] = useState(target)
     const [part, setPart] = useState<FitnessPlanPart>('morning')
     const [kind, setKind] = useState<FitnessPlanKind>('workout')
+    const locations = useFitnessLocations()
+    // Null until picked: a new item starts on the last location used.
+    const [pickedLocation, setPickedLocation] = useState<string | null>(null)
+    const location = findLocation(locations, pickedLocation)?._id ?? startingLocation(locations)
     const [query, setQuery] = useState('')
     /** Only show workouts and sessions of this level; null shows every level. */
     const [level, setLevel] = useState<WorkoutLevel | null>(null)
@@ -2464,6 +2492,7 @@ function AddDrawer({
         setView(target)
         setPart(target.part)
         setKind('workout')
+        setPickedLocation(null)
         setQuery('')
         setLevel(null)
         setPage(1)
@@ -2564,7 +2593,7 @@ function AddDrawer({
     const to = from + PICKER_PAGE_SIZE
 
     const date = view?.date ?? todayKey()
-    const add = (id: string) => run(() => onAdd(date, kind, id, part))
+    const add = (id: string) => run(() => onAdd(date, kind, id, part, location))
 
     const empty =
         kind === 'workout'
@@ -2615,6 +2644,13 @@ function AddDrawer({
                             </button>
                         ))}
                     </div>
+                    <LocationPicker
+                        value={location}
+                        onChange={(id) => {
+                            setPickedLocation(id)
+                            rememberLocation(id)
+                        }}
+                    />
                     <Input
                         type="search"
                         aria-label={`Search ${meta.noun}s`}
@@ -2678,7 +2714,7 @@ function AddDrawer({
                                 {g.label} · {g.rows.length}
                             </p>
                             <ul className="flex flex-col gap-1">
-                                {g.rows.map((r) => pickRow(r.id, r.title, r.detail, r.color, () => void run(() => onAdd(date, r.kind, r.id, part)), r.level))}
+                                {g.rows.map((r) => pickRow(r.id, r.title, r.detail, r.color, () => void run(() => onAdd(date, r.kind, r.id, part, location)), r.level))}
                             </ul>
                         </section>
                     ))}
@@ -2729,6 +2765,7 @@ function PlannedDetailDrawer({
     onMarkDone,
     onUnlog,
     onSkip,
+    onLocation,
     onCopy,
     onRemove,
     onLogWeights,
@@ -2754,6 +2791,8 @@ function PlannedDetailDrawer({
     onUnlog: (entry: FitnessPlanEntry) => Promise<void>
     /** Skip the item (with an optional reason), or put a skipped one back on. */
     onSkip: (entry: FitnessPlanEntry, skipped: boolean, reason?: string) => Promise<void>
+    /** Set where it's done — with `upcoming`, for every later one too. */
+    onLocation: (entry: FitnessPlanEntry, location: string, upcoming?: boolean) => Promise<void>
     /** Copy it, to paste into another slot or day. */
     onCopy: (entry: FitnessPlanEntry) => void
     /** Take it off the plan. Any log it wrote stays in the history. */
@@ -3049,6 +3088,7 @@ function PlannedDetailDrawer({
                 {e && (
                     <div className="flex flex-col gap-6">
                         <PlannedMeta entry={e} done={done} lastDone={lastLog?.date ?? null} />
+                        <PlannedLocation entry={e} onChange={onLocation} />
                         {skipping && (
                             <div className="flex flex-col gap-3 bg-[#f7f7f7] p-4">
                                 <Textarea
@@ -3180,6 +3220,32 @@ function PlannedMeta({ entry, done, lastDone }: { entry: FitnessPlanEntry; done:
     )
 }
 
+
+/** Where a planned item is done, and a way to use that for every later one. */
+function PlannedLocation({
+    entry,
+    onChange,
+}: {
+    entry: FitnessPlanEntry
+    onChange: (entry: FitnessPlanEntry, location: string, upcoming?: boolean) => Promise<void>
+}) {
+    const location = findLocation(useFitnessLocations(), entry.location)
+    return (
+        <section aria-label="Location" className="flex flex-col gap-2">
+            <p className="label-caps text-[10px] text-neutral-600">Location</p>
+            <LocationPicker value={entry.location} onChange={(id) => void onChange(entry, id)} />
+            {location && (
+                <button
+                    type="button"
+                    onClick={() => void onChange(entry, location._id, true)}
+                    className="self-start py-1 text-left text-[13px] text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
+                >
+                    Use {location.name} for every later “{planItemName(entry) ?? 'session'}” too
+                </button>
+            )}
+        </section>
+    )
+}
 
 /** "today", "tomorrow", "yesterday", or "Thu 10 Dec". */
 function relativeDay(date: string): string {
@@ -3526,6 +3592,7 @@ function NextSession({
     onMove: (e: FitnessPlanEntry) => void
 }) {
     const group = useEntryGroup(entry)
+    const location = findLocation(useFitnessLocations(), entry.location)
     const mins = entryMinutes(entry)
     const what =
         entry.kind === 'workout' && entry.workout
@@ -3536,7 +3603,7 @@ function NextSession({
     return (
         <NextBlock
             label={label ?? `Next · ${PART_META[partOf(entry)].label}`}
-            meta={[KIND_META[entry.kind].label, mins ? `${mins} min` : null].filter(Boolean).join(' · ')}
+            meta={[KIND_META[entry.kind].label, mins ? `${mins} min` : null, location?.name].filter(Boolean).join(' · ')}
             title={planItemName(entry) ?? KIND_META[entry.kind].noun}
             body={what || undefined}
             actions={
@@ -3600,11 +3667,11 @@ function SessionCard({
                 </span>
                 <span className={`mt-1 truncate pr-5 font-medium leading-[1.25] ${skipped || done ? 'line-through decoration-neutral-400' : ''}`}>{name}</span>
                 {skipped && <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.1em]">Skipped</span>}
-                {entryLevel(entry) && (
-                    <span className="mt-2 self-start">
-                        <LevelBadge level={entryLevel(entry)} muted={skipped || done} />
-                    </span>
-                )}
+                {/* Clear of the tick box, bottom right. */}
+                <span className="mt-2 flex max-w-full flex-wrap items-center gap-1.5 pr-6 empty:hidden">
+                    <LevelBadge level={entryLevel(entry)} muted={skipped || done} />
+                    <EntryLocation id={entry.location} muted={skipped || done} />
+                </span>
                 {flag && (
                     <span className="mt-2 self-start">
                         <Tag tone="clash">{flag === 'Clash' ? 'Clash' : flag}</Tag>
@@ -3925,6 +3992,9 @@ function DayFeed({
                         }
                         strike={skipped || done}
                     />
+                    <span className="mt-1.5 flex empty:hidden">
+                        <EntryLocation id={entry.location} muted={skipped || done} />
+                    </span>
                 </button>
                 <span className="flex items-center gap-2 text-[13px] text-neutral-600">
                     {clashed(entry) && <Tag tone="clash">Clash</Tag>}

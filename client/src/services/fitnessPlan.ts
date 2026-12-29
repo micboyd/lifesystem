@@ -59,18 +59,23 @@ export async function listPlanEntries(start: string, end: string): Promise<Fitne
     return res.data.data
 }
 
-/** Place a workout or conditioning session into a day's slot. */
+/**
+ * Place a workout or conditioning session into a day's slot. With no `location`
+ * it goes where that item is usually done.
+ */
 export async function addPlanEntry(
     date: string,
     kind: FitnessPlanKind,
     item: string,
-    part: FitnessPlanPart
+    part: FitnessPlanPart,
+    location?: string | null
 ): Promise<FitnessPlanEntry> {
     const res = await api.post<ApiResponse<FitnessPlanEntry>>('/fitness-plan', {
         date,
         kind,
         item,
         part,
+        location,
     })
     return res.data.data
 }
@@ -88,6 +93,9 @@ export async function updatePlanEntry(
         ignoreOverload?: boolean
         skipped?: boolean
         skipReason?: string
+        location?: string
+        /** Give every later entry of the same item this location too. */
+        locationUpcoming?: boolean
     }
 ): Promise<FitnessPlanEntry> {
     const res = await api.patch<ApiResponse<FitnessPlanEntry>>(`/fitness-plan/${id}`, patch)
