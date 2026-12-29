@@ -6,8 +6,8 @@ import EffortPicker from './EffortPicker'
 import { useToast } from '../../context/ToastContext'
 import { listLogs, updateLog } from '../../services/conditioningLogs'
 import { listSessions } from '../../services/conditioning'
-import { listGarminRuns } from '../../services/garmin'
-import { formatDateShort } from '../../lib/calendar'
+import { checkGarminRunsQuietly, listGarminRuns } from '../../services/garmin'
+import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
 import { GROUP_HEX, useConditioningGroups } from '../../lib/conditioningGroups'
 import {
     comparisons,
@@ -25,12 +25,14 @@ import {
 import type { ConditioningLog, ConditioningSession } from '../../types'
 
 const PLAIN = '#B5B5B5'
+/** How far back to look for runs the watch hadn't synced when they were logged: the most one check covers. */
+const LOOK_BACK_DAYS = 14
 /** Hardest sessions shown before "Show all". */
 const TOP = 5
 
-const VERDICT: Record<Verdict, { label: string; tone: 'good' | 'bad' | 'grey' }> = {
+const VERDICT: Record<Verdict, { label: string; tone: 'good' | 'grey' }> = {
     better: { label: 'Better', tone: 'good' },
-    worse: { label: 'Not as good', tone: 'bad' },
+    worse: { label: 'Tougher day', tone: 'grey' },
     same: { label: 'Same', tone: 'grey' },
     unclear: { label: 'Mixed', tone: 'grey' },
     unknown: { label: 'Can’t tell', tone: 'grey' },
@@ -76,6 +78,13 @@ export default function ConditioningRecords() {
                 setRuns(r ?? [])
                 setNoWatch(r === null)
                 setLogs(l)
+                // Attach any runs that reached Garmin after the session was logged, then load again.
+                const today = todayKey()
+                const from = addDays(today, 1 - LOOK_BACK_DAYS)
+                if (l.some((x) => x.date >= from && x.category !== 'Recovery' && !x.garminActivity))
+                    void checkGarminRunsQuietly(from, today).then((found) => {
+                        if (live && found?.linked.length) setAttempt((n) => n + 1)
+                    })
             })
             .catch(() => live && setFailed(true))
         return () => {

@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import {
     AreaRow,
-    BackLink,
     Bar,
     BarButton,
     FigureStrip,
     NextAction,
     NextBlock,
-    PageHero,
     SectionTitle,
     Tag,
     CAPS,
@@ -24,6 +23,7 @@ import CoachGoalsDrawer from './CoachGoalsDrawer'
 import { useCoachReport } from '../coach/useCoachReport'
 import { readCoachGoal } from '../../lib/coachGoals'
 import { TIER_STYLE } from '../coach/tierStyle'
+import { FITNESS_GOALS, fitnessGoalLink } from '../../lib/goalLinks'
 import { addDays, formatDateShort, todayKey } from '../../lib/calendar'
 import { findGroup, useConditioningGroups } from '../../lib/conditioningGroups'
 import {
@@ -59,7 +59,7 @@ export const STATUS_COLOR: Record<GoalStatus, string> = {
 /** A goal hit within this many days gets the black block at the top. */
 const JUST_HIT_DAYS = 14
 /** Goals shown in Coach's short section. */
-const SHORT_LIST = 4
+const SHORT_LIST = 3
 
 export interface GoalView {
     goal: FitnessGoal
@@ -108,26 +108,39 @@ function useGoalData(goals: FitnessGoal[] | null) {
 }
 
 /**
- * Fitness → Coach → Goals, in full or as Coach's short section. Set a measurable target — a lift, a rep count, a run, a
- * habit of sessions, a running total, a resting heart rate — and the page
+ * The Fitness tab of the Goals page, or Coach's short read-only look at it. Set
+ * a measurable target — a lift, a rep count, a run, a habit of sessions, a running total, a resting heart rate — and the page
  * reads your logs to say how close you are. The first time the logs show a
  * goal met, it's stamped hit with the day and what did it.
  */
 export default function FitnessGoals({
     compact = false,
-    onOpenAll,
-    onBack,
+    openId = null,
+    onDrawerClosed,
 }: {
-    /** A short section for Coach: the goals nearest to done, and a way to the rest. */
+    /** A short section for Coach: the goals nearest to done, each a link to the Goals page. */
     compact?: boolean
-    onOpenAll?: () => void
-    onBack?: () => void
+    /** A goal to open straight away, from a link. */
+    openId?: string | null
+    onDrawerClosed?: () => void
 }) {
     const [goals, setGoals] = useState<FitnessGoal[] | null>(null)
     const loaded = useGoalData(goals)
     const groups = useConditioningGroups()
     const today = todayKey()
-    const [drawer, setDrawer] = useState<{ id: string | null; editing: boolean } | null>(null)
+    const [drawer, setDrawer] = useState<{ id: string | null; editing: boolean } | null>(
+        openId ? { id: openId, editing: false } : null
+    )
+    // A link followed while already here (or Back to one) opens its goal too.
+    const [lastOpenId, setLastOpenId] = useState(openId)
+    if (openId !== lastOpenId) {
+        setLastOpenId(openId)
+        if (openId) setDrawer({ id: openId, editing: false })
+    }
+    const closeDrawer = () => {
+        setDrawer(null)
+        onDrawerClosed?.()
+    }
     const [fromCoach, setFromCoach] = useState(false)
     // The Coach is only read when a goal needs it or the Coach drawer has been opened.
     const [askedCoach, setAskedCoach] = useState(false)
@@ -207,14 +220,14 @@ export default function FitnessGoals({
 
     function removed(id: string) {
         setGoals((prev) => prev?.filter((g) => g._id !== id) ?? prev)
-        setDrawer(null)
+        closeDrawer()
     }
 
     async function removedMany(ids: string[]) {
         await bulkDeleteFitnessGoals(ids)
         const gone = new Set(ids)
         setGoals((prev) => prev?.filter((g) => !gone.has(g._id)) ?? prev)
-        if (drawer?.id && gone.has(drawer.id)) setDrawer(null)
+        if (drawer?.id && gone.has(drawer.id)) closeDrawer()
     }
 
     async function startedMany(ids: string[], startDate: string) {
@@ -273,16 +286,17 @@ export default function FitnessGoals({
     const drawers = (
         <>
             <GoalDrawer
-                open={!!drawer}
+                // A linked goal waits for its figures; one that's been deleted never opens.
+                open={!!drawer && (drawer.id === null || !!selected)}
                 editing={drawer?.editing ?? false}
                 view={selected}
                 workouts={data?.workouts ?? []}
                 groups={groups}
                 onEdit={() => setDrawer((d) => (d ? { ...d, editing: true } : d))}
                 onCancelEdit={() =>
-                    drawer?.id ? setDrawer({ id: drawer.id, editing: false }) : setDrawer(null)
+                    drawer?.id ? setDrawer({ id: drawer.id, editing: false }) : closeDrawer()
                 }
-                onClose={() => setDrawer(null)}
+                onClose={closeDrawer}
                 onSaved={saved}
                 onDeleted={removed}
             />
@@ -301,27 +315,23 @@ export default function FitnessGoals({
         return (
             <section aria-labelledby="goals-short">
                 <div className="flex flex-wrap items-end justify-between gap-4">
-                    <SectionTitle id="goals-short">Goals</SectionTitle>
-                    <div className="flex flex-wrap gap-2">
-                        {!!goals?.length && (
-                            <BarButton onClick={onOpenAll}>
-                                {goals.length === 1 ? 'See goal' : `See all ${goals.length}`}
-                            </BarButton>
-                        )}
-                        {newGoal}
-                    </div>
+                    <SectionTitle id="goals-short">What you’re aiming for</SectionTitle>
+                    <Link
+                        to={FITNESS_GOALS}
+                        className="inline-flex min-h-11 items-center gap-2 text-[14px] font-medium underline-offset-4 hover:underline"
+                    >
+                        {goals?.length ? 'All fitness goals' : 'Set a goal'}
+                        <i className="fa-solid fa-arrow-right text-[11px]" aria-hidden="true" />
+                    </Link>
                 </div>
                 {!goals || (goals.length > 0 && !data) ? (
                     <div className="grid place-items-center py-10">
                         <Spinner />
                     </div>
                 ) : goals.length === 0 ? (
-                    <div className="mt-5 flex flex-col items-start gap-4 bg-[#f4f4f4] p-5">
-                        <p className="text-neutral-700">
-                            No goals yet. Set one, or let Coach suggest some from your watch.
-                        </p>
-                        {fromCoachButton}
-                    </div>
+                    <p className="mt-5 bg-[#f4f4f4] p-5 text-neutral-700">
+                        No fitness goals yet. Set one, or let Coach suggest some from your watch.
+                    </p>
                 ) : (
                     <ul className="mt-5 flex flex-col gap-1.5">
                         {/* A goal just hit first, then the ones nearest to done. */}
@@ -329,7 +339,7 @@ export default function FitnessGoals({
                             <li key={v.goal._id}>
                                 <AreaRow
                                     color={STATUS_COLOR[v.progress.status]}
-                                    onClick={() => setDrawer({ id: v.goal._id, editing: false })}
+                                    to={fitnessGoalLink(v.goal._id)}
                                     className="w-full py-3"
                                 >
                                     <span className="min-w-0">
@@ -351,20 +361,11 @@ export default function FitnessGoals({
                         )}
                     </ul>
                 )}
-                {drawers}
             </section>
         )
 
     return (
         <div className="flex flex-col gap-8">
-            {onBack && (
-                <BackLink onClick={onBack} className="-mb-4 min-h-11">
-                    Coach
-                </BackLink>
-            )}
-            <PageHero eyebrow="Fitness" title="Goals" actions={fromCoachButton} />
-            <div className="-mt-5 flex flex-wrap gap-2 sm:hidden">{fromCoachButton}</div>
-
             {!goals || (goals.length > 0 && !data) ? (
                 <div className="grid place-items-center py-16">
                     <Spinner />
@@ -456,9 +457,12 @@ export default function FitnessGoals({
                     )}
 
                     <section aria-labelledby="goals-list" className="flex flex-col gap-3.5">
-                        <SectionTitle id="goals-list" size="md">
-                            Your goals
-                        </SectionTitle>
+                        <div className="flex flex-wrap items-end justify-between gap-4">
+                            <SectionTitle id="goals-list" size="md">
+                                Your goals
+                            </SectionTitle>
+                            {fromCoachButton}
+                        </div>
                         <GoalLibrary
                             views={[...open, ...hit]}
                             action={newGoal}

@@ -1,0 +1,254 @@
+import { useMemo, useState } from 'react'
+import { BarButton, NextAction, NextBlock, PageHero, SectionTitle, Segmented } from '../Blok'
+import EmptyState from '../EmptyState'
+import Spinner from '../Spinner'
+import CookSession from './CookSession'
+import RunningOrder from './RunningOrder'
+import WeekPicker from './WeekPicker'
+import { mealColours } from './cookColours'
+import { clearSession, loadSession, saveSession, type SavedSession } from './savedCook'
+import { useWeekEntries } from './useWeekEntries'
+import { addDays, formatWeekRange, todayKey } from '../../lib/calendar'
+import { buildCookPlan, daysLabel, defaultCookDay, roughTime, shortName, sortMeals, type PlannedMeal } from '../../lib/cookPlan'
+import { daysAhead, weekFood } from '../../lib/weekFood'
+import type { Meal } from '../../types'
+
+const SHELVES_KEY = 'nutrition.cookShelves'
+const MOVED_KEY = 'nutrition.cookMoved'
+
+type Moved = Record<string, 'cook' | 'day'>
+function loadMoved(): Moved {
+    try {
+        return (JSON.parse(localStorage.getItem(MOVED_KEY) ?? '{}') as Moved | null) ?? {}
+    } catch {
+        return {}
+    }
+}
+
+/**
+ * Cook the week on show: the same meals its shopping list buys for, as one
+ * cooking session. How long it takes, what's being made, then every step;
+ * Start cooking opens it a step at a time (CookSession).
+ */
+export default function CookTab({
+    meals,
+    week,
+    onWeek,
+    onPlanner,
+    onOpenMeal,
+}: {
+    meals: Meal[]
+    /** The week's Monday. */
+    week: string
+    onWeek: (monday: string) => void
+    onPlanner: () => void
+    onOpenMeal: (id: string) => void
+}) {
+    const today = todayKey()
+    const { entries, failed, retry } = useWeekEntries(week)
+    const [shelves, setShelves] = useState(() => (localStorage.getItem(SHELVES_KEY) === '1' ? 1 : 2))
+    // Which meals you'd rather make ahead or fresh, kept for next time.
+    const [moved, setMoved] = useState<Moved>(loadMoved)
+    // A session under way opens straight back up, so a reload mid-cook costs nothing.
+    const [session, setSession] = useState<SavedSession | null>(loadSession)
+    const [cooking, setCooking] = useState(() => session?.from === week)
+
+    const food = useMemo(() => weekFood(entries ?? [], meals, week, today), [entries, meals, week, today])
+    const sorted = useMemo(() => sortMeals(food.meals, moved), [food, moved])
+    const plan = useMemo(() => buildCookPlan(sorted, { cookDay: defaultCookDay(week, today), shelves }), [sorted, week, today, shelves])
+    const colour = useMemo(() => mealColours(plan?.steps ?? []), [plan])
+
+    const change = (next: SavedSession) => {
+        saveSession(next)
+        setSession(next)
+    }
+    const start = () => {
+        // Fridge or freezer goes by the day it's really cooked, which is now.
+        const now = buildCookPlan(sorted, { cookDay: today, shelves })
+        if (!now) return
+        change({ from: week, plan: now, done: {}, startedAt: Date.now() })
+        setCooking(true)
+    }
+    const finish = () => {
+        clearSession()
+        setSession(null)
+        setCooking(false)
+    }
+    const move = (id: string, to: 'cook' | 'day') => {
+        const next = { ...moved, [id]: to }
+        setMoved(next)
+        try {
+            localStorage.setItem(MOVED_KEY, JSON.stringify(next))
+        } catch {
+            // It still moves, it just won't be remembered.
+        }
+    }
+
+    const inBucket = (b: PlannedMeal['bucket']) => sorted.filter((p) => p.bucket === b)
+    const cook = inBucket('cook')
+    const day = inBucket('day')
+    const none = inBucket('none')
+    const noRecipe = inBucket('noRecipe')
+    const doneCount = session ? session.plan.steps.filter((s) => session.done[s.id] !== undefined).length : 0
+    const over = daysAhead(week, today) === null
+
+    return (
+        <div className="max-w-5xl">
+            <PageHero title="Cook the week" />
+            <div className="mt-6 sm:mt-8">
+                <WeekPicker week={week} onWeek={onWeek} />
+            </div>
+
+            {session && (
+                <NextBlock
+                    className="mt-6"
+                    label="Still cooking"
+                    meta={session.from === week ? undefined : formatWeekRange(session.from, addDays(session.from, 6))}
+                    title={`${doneCount} of ${session.plan.steps.length} steps done`}
+                    actions={
+                        <>
+                            <NextAction primary onClick={() => setCooking(true)}>
+                                Carry on
+                            </NextAction>
+                            <NextAction onClick={finish}>Stop</NextAction>
+                        </>
+                    }
+                />
+            )}
+
+            {failed ? (
+                <EmptyState
+                    className="mt-6"
+                    title="Couldn’t load your meals"
+                    description="Check your signal and try again."
+                    action={
+                        <BarButton solid onClick={retry}>
+                            Try again
+                        </BarButton>
+                    }
+                />
+            ) : !entries ? (
+                <div className="grid place-items-center py-16">
+                    <Spinner />
+                </div>
+            ) : sorted.length === 0 ? (
+                <EmptyState
+                    className="mt-6"
+                    title={over ? 'This week is over' : 'No meals planned'}
+                    description={over ? 'There’s nothing left to cook for it.' : 'Plan some meals for this week and how to cook them shows up here.'}
+                    action={over ? undefined : <BarButton solid onClick={onPlanner}>Open the planner</BarButton>}
+                />
+            ) : (
+                <>
+                    {plan && !session && (
+                        <NextBlock
+                            className="mt-6"
+                            label={`${cook.length} ${cook.length === 1 ? 'meal' : 'meals'}, ${plan.boxes} ${plan.boxes === 1 ? 'box' : 'boxes'}`}
+                            title={`About ${roughTime(plan.total)}`}
+                            body={`Start to finish, with about ${roughTime(plan.hands)} of it hands-on.`}
+                            actions={
+                                <NextAction primary onClick={start}>
+                                    Start cooking
+                                </NextAction>
+                            }
+                        />
+                    )}
+
+                    {cook.length > 0 && <MealRows title="Cook now" rows={cook} colour={colour} action="Make on the day" onMove={(id) => move(id, 'day')} />}
+                    {day.length > 0 && <MealRows title="Make on the day" rows={day} action="Cook now" onMove={(id) => move(id, 'cook')} />}
+                    {none.length > 0 && (
+                        <p className="mt-5 text-[14px] text-neutral-600">Nothing to make: {none.map((p) => `${p.meal.name} ×${p.dates.length}`).join(', ')}.</p>
+                    )}
+                    {food.unknown.length > 0 && (
+                        <p className="mt-2 text-[14px] text-neutral-600">Not included, as they’re not in your meals: {food.unknown.join(', ')}.</p>
+                    )}
+                    {noRecipe.length > 0 && (
+                        <div className="mt-5 bg-[#f4e9da] px-4 py-3 text-[14px] text-[#7a4e14]">
+                            <p>These have no recipe steps, so they’re not in the plan. Open one to add them.</p>
+                            <ul className="mt-1">
+                                {noRecipe.map((p) => (
+                                    <li key={p.meal._id}>
+                                        <button type="button" onClick={() => onOpenMeal(p.meal._id)} className="min-h-10 text-left font-medium underline underline-offset-4">
+                                            {p.meal.name}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
+                    {plan && (
+                        <section className="mt-12">
+                            <SectionTitle>Every step</SectionTitle>
+                            <p className="mt-2 text-[14px] text-neutral-600">You’ll need {plan.kit.join(', ')}.</p>
+                            <RunningOrder plan={plan} colour={colour} />
+                            <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+                                <p className="text-[14px] text-neutral-600">Large trays your oven fits at once</p>
+                                <Segmented
+                                    label="Large trays your oven fits at once"
+                                    options={[
+                                        { value: '1', label: 'One' },
+                                        { value: '2', label: 'Two' },
+                                    ]}
+                                    value={String(shelves)}
+                                    onChange={(v) => {
+                                        localStorage.setItem(SHELVES_KEY, v)
+                                        setShelves(Number(v))
+                                    }}
+                                />
+                            </div>
+                            <p className="pt-3 text-[13px] text-neutral-500">Oven times come from your recipes. Chopping, rice and boxing times are estimates.</p>
+                        </section>
+                    )}
+                </>
+            )}
+
+            {cooking && session && <CookSession session={session} onChange={change} onClose={() => setCooking(false)} onFinish={finish} />}
+        </div>
+    )
+}
+
+/** Meals with their days, and a way to move each to the other list. */
+function MealRows({
+    title,
+    rows,
+    action,
+    onMove,
+    colour,
+}: {
+    title: string
+    rows: PlannedMeal[]
+    action: string
+    onMove: (id: string) => void
+    colour?: (meal: string) => string
+}) {
+    return (
+        <section className="mt-8">
+            <SectionTitle size="md">{title}</SectionTitle>
+            <ul className="mt-3 flex flex-col gap-1.5">
+                {rows.map((p) => (
+                    <li key={p.meal._id} className="flex min-h-[64px] items-stretch gap-4 bg-[#f4f4f4] pr-2">
+                        <span
+                            className="grid w-14 shrink-0 place-items-center bg-[#e6e6e6] text-[17px] tabular-nums text-neutral-900"
+                            style={colour && { background: colour(shortName(p.meal.name)) }}
+                        >
+                            ×{p.dates.length}
+                        </span>
+                        <div className="min-w-0 flex-1 self-center py-2.5">
+                            <p className="text-[15px] font-medium leading-snug">{shortName(p.meal.name)}</p>
+                            <p className="text-[13px] text-neutral-600">{new Set(p.dates).size === 7 ? 'Every day' : daysLabel(p.dates)}</p>
+                        </div>
+                        <button
+                            type="button"
+                            aria-label={`${action}: ${shortName(p.meal.name)}`}
+                            onClick={() => onMove(p.meal._id)}
+                            className="min-h-11 shrink-0 px-3 text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
+                        >
+                            {action}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    )
+}

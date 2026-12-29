@@ -4,7 +4,19 @@
  * Pure, so it's tested without the page.
  */
 import type { GarminRun, GarminRunLap, PlannedStep } from '../services/garmin'
+import type { ConditioningLog, FitnessPlanEntry } from '../types'
 import { formatPace } from './garminSteps'
+
+/**
+ * Whether a planned session could still have a run to pull in. Ticked-off
+ * sessions count until a run is attached: they're often logged before the watch
+ * has synced. Recovery (a sauna) never has one.
+ */
+export function awaitsRun(entry: FitnessPlanEntry, logs: ConditioningLog[]): boolean {
+    const session = entry.session
+    if (entry.kind !== 'conditioning' || !session || entry.skipped || session.category === 'Recovery') return false
+    return !logs.some((l) => l.session === session._id && l.date === entry.date && l.garminActivity)
+}
 
 /** 5012 → "5.01 km"; 850 → "850 m". */
 export function runDistance(m: number | null | undefined): string {

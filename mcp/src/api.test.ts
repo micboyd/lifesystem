@@ -54,6 +54,23 @@ describe('httpApi', () => {
     })
 })
 
+describe('httpApi blocks', () => {
+    it('reads the range asked for and writes as a dry run unless told otherwise', async () => {
+        const { f, calls } = fakeFetch(200, { data: [], result })
+        const api = httpApi({ baseUrl: 'https://x.test', token: 'alpat_t', version: '1', fetch: f })('edit_blocks')
+        await api.getBlocks({})
+        await api.getBlocks({ start: '2027-01-01', end: '2027-12-31' })
+        await api.editBlocks({ remove: [] }, { dryRun: true })
+        await api.editBlocks({ remove: [] }, { dryRun: false })
+        expect(calls.map((c) => c.url)).toEqual([
+            'https://x.test/api/blocks',
+            'https://x.test/api/blocks?start=2027-01-01&end=2027-12-31',
+            'https://x.test/api/blocks/apply?dryRun=1',
+            'https://x.test/api/blocks/apply',
+        ])
+    })
+})
+
 describe('httpApi nutrition', () => {
     const make = (status: number, body: unknown, tool: string) => {
         const { f, calls } = fakeFetch(status, body)

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
     addDaysIso,
-    adjoins,
     bucketAverages,
     bucketFor,
     metricDays,
@@ -61,27 +60,20 @@ describe('bucketAverages', () => {
         expect(bucketAverages(run('2026-11-09', 2, () => 5000), 'week')).toEqual([])
     })
 
-    it('groups by calendar month', () => {
-        const points = bucketAverages(run('2026-09-01', 61, (i) => (i < 30 ? 100 : 200)), 'month')
+    it('keeps each day as its own point', () => {
+        const points = bucketAverages(run('2026-11-01', 2, (i) => 100 + i), 'day')
         expect(points.map((p) => [p.date, p.value])).toEqual([
-            ['2026-09-01', 100],
-            ['2026-10-01', 200],
+            ['2026-11-01', 100],
+            ['2026-11-02', 101],
         ])
     })
 })
 
-describe('bucketFor / adjoins', () => {
-    it('uses weeks up to three years and months beyond', () => {
-        expect(bucketFor('2024-11-15', TODAY)).toBe('week')
-        expect(bucketFor('2019-01-01', TODAY)).toBe('month')
-    })
-
-    it('spots a gap between points', () => {
-        const p = (date: string) => ({ date, value: 1, days: 7 })
-        expect(adjoins(p('2026-11-02'), p('2026-11-09'), 'week')).toBe(true)
-        expect(adjoins(p('2026-10-19'), p('2026-11-09'), 'week')).toBe(false)
-        expect(adjoins(p('2026-09-01'), p('2026-10-01'), 'month')).toBe(true)
-        expect(adjoins(p('2026-07-01'), p('2026-10-01'), 'month')).toBe(false)
+describe('bucketFor', () => {
+    it('goes day by day over four weeks and by week beyond', () => {
+        expect(bucketFor(addDaysIso(TODAY, -27), TODAY)).toBe('day')
+        expect(bucketFor(addDaysIso(TODAY, -181), TODAY)).toBe('week')
+        expect(bucketFor(addDaysIso(TODAY, -364), TODAY)).toBe('week')
     })
 })
 

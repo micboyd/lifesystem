@@ -78,7 +78,7 @@ describe('yourDay', () => {
                 meals: [meal('dinner'), meal('breakfast'), meal('lunch')],
                 goals: { calories: 2100, protein: 180 },
                 habits: [habit('h1'), habit('h2', 'morning'), habit('h3', 'evening')],
-                weightLogs: [weigh('2026-10-20')],
+                weightLogs: [weigh('2026-10-19')],
             })
         )
         expect(ids(d)).toEqual([
@@ -161,7 +161,7 @@ describe('yourDay', () => {
     it('only adds a weigh-in for someone who weighs in', () => {
         expect(ids(yourDay(inputs()))).not.toContain('weigh')
         expect(ids(yourDay(inputs({ weightLogs: [weigh('2026-09-01')] })))).not.toContain('weigh')
-        expect(step(yourDay(inputs({ weightLogs: [weigh('2026-10-24')] })), 'weigh').state).toBe('todo')
+        expect(step(yourDay(inputs({ weightLogs: [weigh('2026-10-19')] })), 'weigh').state).toBe('todo')
         expect(step(yourDay(inputs({ weightLogs: [weigh(TODAY, 91.95)] })), 'weigh')).toMatchObject({
             state: 'done',
             detail: '92.0 kg',
@@ -169,6 +169,13 @@ describe('yourDay', () => {
         expect(step(yourDay(inputs({ weightLogs: [weigh(TODAY, 104.2)], weightRate: -0.684 })), 'weigh').detail).toBe(
             '104.2 kg · −0.68 kg/wk'
         )
+    })
+
+    it('asks for a weigh-in once a week', () => {
+        const last = (date: string) => ids(yourDay(inputs({ weightLogs: [weigh('2026-10-05'), weigh(date)] })))
+        expect(last('2026-10-25')).not.toContain('weigh')
+        expect(last('2026-10-20')).not.toContain('weigh')
+        expect(last('2026-10-19')).toContain('weigh')
     })
 
     it('judges protein from 5% under and calories within 5% either side', () => {
@@ -242,72 +249,6 @@ describe('yourDay', () => {
     })
 })
 
-describe('yourDay with a perfect-day selection', () => {
-    // TODAY, 2026-10-26, is a Monday.
-    const MON = 1
-    // Leaves out the rest-day note, which shows whenever no training is planned.
-    const tasks = (d: ReturnType<typeof yourDay>) => ids(d).filter((id) => id !== 'rest')
-
-    it('shows everything when nothing has been chosen', () => {
-        const d = yourDay(inputs({ meals: [meal('breakfast')], habits: [habit('h1')] }))
-        expect(tasks(d)).toEqual(['meal-breakfast', 'habit-h1'])
-    })
-
-    it('drops a thing switched off, and one not due on the weekday', () => {
-        const d = yourDay(
-            inputs({
-                meals: [meal('breakfast'), meal('lunch')],
-                habits: [habit('h1'), habit('h2')],
-                goals: { calories: 2100, protein: 180 },
-                selection: {
-                    items: [
-                        { key: 'meal:lunch', days: [] },
-                        { key: 'habit:h1', days: [2, 4] },
-                        { key: 'calories', days: [MON] },
-                    ],
-                    skipFoods: [],
-                },
-            })
-        )
-        expect(tasks(d)).toEqual(['meal-breakfast', 'habit-h2', 'protein', 'calories'])
-    })
-
-    it('leaves a skipped food off without asking to plan meals', () => {
-        const d = yourDay(
-            inputs({
-                meals: [meal('breakfast', { name: 'Flat white' }), meal('breakfast', { name: 'Oats' })],
-                selection: { items: [], skipFoods: ['flat white'] },
-            })
-        )
-        expect(tasks(d)).toEqual(['meal-breakfast-Oats'])
-
-        const only = yourDay(
-            inputs({ meals: [meal('breakfast', { name: 'Flat White' })], selection: { items: [], skipFoods: ['flat white'] } })
-        )
-        expect(tasks(only)).toEqual([])
-    })
-
-    it('makes the weigh-in a must on its chosen days, even without recent weigh-ins', () => {
-        const sel = (days: number[]) => ({ items: [{ key: 'weigh', days }], skipFoods: [] })
-        expect(ids(yourDay(inputs({ selection: sel([MON]) })))).toContain('weigh')
-        expect(ids(yourDay(inputs({ weightLogs: [weigh('2026-10-20')], selection: sel([3]) })))).not.toContain('weigh')
-    })
-
-    it('can hide the rest-day note', () => {
-        const d = yourDay(
-            inputs({
-                selection: {
-                    items: [
-                        { key: 'rest', days: [] },
-                    ],
-                    skipFoods: [],
-                },
-            })
-        )
-        expect(d.steps).toEqual([])
-    })
-})
-
 describe('walks in Your day', () => {
     const walkItem = (time: string, done = false) => ({ id: time, time, title: 'Walk', detail: `${time} · 45 min`, done })
 
@@ -322,10 +263,5 @@ describe('walks in Your day', () => {
         const day = yourDay(inputs({ walks: [walkItem('08:00', true)] }))
         expect(day.total).toBe(without.total + 1)
         expect(day.done).toBe(without.done + 1)
-    })
-
-    it('leaves walks out on days they’re switched off', () => {
-        const selection = { items: [{ key: 'walk', days: [] }], skipFoods: [] }
-        expect(ids(yourDay(inputs({ walks: [walkItem('08:00')], selection })))).not.toContain('walk-08:00')
     })
 })

@@ -1,64 +1,51 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Input from '../Input'
-import ConfirmModal from '../ConfirmModal'
-import { ArrowButton, Bar, BarButton, DoneTick, Eyebrow, PageHero } from '../Blok'
-import { CategoryIcon } from './mealUi'
-import { CountStepper, ICON_BTN, MealPicker } from './ShopParts'
+import EmptyState from '../EmptyState'
+import Spinner from '../Spinner'
+import { Bar, BarButton, DoneTick, PageHero } from '../Blok'
 import PackSizes from './PackSizes'
+import WeekPicker from './WeekPicker'
+import { useShopping } from './useShopping'
+import { useWeekEntries } from './useWeekEntries'
 import { deletePackSize, listPackSizes, savePackSize } from '../../services/packSizes'
-import { plannedMeals, plural } from './ShoppingList'
-import {
-    addShoppingItem,
-    addToShopping,
-    clearShopping,
-    deleteShoppingGroup,
-    setShoppingCount,
-    setShoppingPrep,
-    markShoppingLine,
-    type LineState,
-} from '../../services/shopping'
-import { lineAmount, mergeLines, packAmount, tickedKeys, trayOf, type PackSize } from '../../lib/shopping'
-import { addDays, formatWeekLong, formatWeekRange, todayKey } from '../../lib/calendar'
-import { mondayOf } from './NutritionPlanner'
+import { byAisle, lineAmount, packAmount, shoppingLines, type PackSize, type ShoppingLine } from '../../lib/shopping'
+import { daysAhead, weekFood } from '../../lib/weekFood'
+import { todayKey } from '../../lib/calendar'
 import { useToast } from '../../context/ToastContext'
-import type { Meal, ShoppingList } from '../../types'
+import type { Meal } from '../../types'
 
-/** A line's quiet text action: "Have it", "Need it". */
-const GHOST_BTN =
-    'shrink-0 px-4 text-[13px] text-neutral-600 underline-offset-4 transition-colors hover:bg-[#ededed] hover:text-neutral-900 hover:underline'
+const LINK = 'min-h-11 text-[14px] text-neutral-600 underline underline-offset-4 hover:text-neutral-900'
 
 /**
- * The shopping list for the week on show (shared with the Planner): pick the meals you're making and how many of each, and
- * everything they need lands below, merged into one line per thing. Counts are
- * portions — a tray meal's whole-tray ingredients are scaled per box.
+ * The shopping list for the week on show: whatever its planner still needs, in
+ * the order you walk round the shop. There's nothing to build or refresh.
+ * Change the planner and this changes; tap a line once it's sorted.
  */
 export default function ShoppingTab({
     meals,
     week,
     onWeek,
-    list,
-    ready,
-    onChange,
+    onPlanner,
+    onCook,
     onOpenMeal,
 }: {
     meals: Meal[]
-    /** The week this list is for: its Monday. */
+    /** The week's Monday. */
     week: string
     onWeek: (monday: string) => void
-    list: ShoppingList
-    /** `list` has been read for `week` (not the blank shown while it loads). */
-    ready: boolean
-    onChange: (list: ShoppingList) => void
-    /** Open a meal in the Meals tab, its drawer showing. */
-    onOpenMeal?: (id: string, portions: number) => void
+    onPlanner: () => void
+    onCook: () => void
+    /** Open a meal in the Meals tab, at this many portions. */
+    onOpenMeal: (id: string, portions: number) => void
 }) {
     const toast = useToast()
-    const [picking, setPicking] = useState(false)
+    const today = todayKey()
+    const plan = useWeekEntries(week)
+    const shop = useShopping(week)
     const [text, setText] = useState('')
-    const [clearing, setClearing] = useState(false)
-    const [quick, setQuick] = useState<'confirm' | 'busy' | null>(null)
     const [sizes, setSizes] = useState<PackSize[]>([])
     const [sizing, setSizing] = useState(false)
+    const [showMeals, setShowMeals] = useState(false)
 
     useEffect(() => {
         listPackSizes()
@@ -85,333 +72,236 @@ export default function ShoppingTab({
         }
     }
 
-    const thisMonday = mondayOf(todayKey())
-    const thisWeek = week === thisMonday
-
-    const byId = useMemo(() => new Map(meals.map((m) => [m._id, m])), [meals])
-    const making = list.groups.filter((g) => g.kind === 'meal' || g.kind === 'box')
-    const onList = new Set(making.map((g) => g.ref ?? ''))
-
-    const ticked = tickedKeys(list.ticked)
-    const have = tickedKeys(list.have ?? [])
-    const lines = mergeLines(list.groups, 'servings')
-    const toGet = lines.filter((l) => !ticked.has(l.key) && !have.has(l.key))
-    const inBasket = lines.filter((l) => ticked.has(l.key))
-    const alreadyHave = lines.filter((l) => have.has(l.key) && !ticked.has(l.key))
-    const toBuy = lines.length - alreadyHave.length
-    const noIngredients = making.filter((g) => g.ingredients.length === 0)
-
-    function run(fn: () => Promise<ShoppingList>) {
-        fn()
-            .then(onChange)
-            .catch(() => toast.show('Could not update the shopping list.', 'danger'))
-    }
-
-    /**
-     * Quick shopping list: the list's meals become the week's planner (Mon–Sun),
-     * one portion per planned slot — skipped ones and away notes left out.
-     * Typed-in things stay.
-     */
-    async function quickList() {
-        setQuick('busy')
-        try {
-            const planned = await plannedMeals(week)
-            if (planned.length === 0) {
-                toast.show(`Nothing’s planned ${thisWeek ? 'this week' : 'that week'} yet.`, 'info')
-                return
-            }
-            onChange(await setShoppingPrep(week, week, addDays(week, 6), planned))
-            toast.show(`Shopping list made from ${thisWeek ? 'this' : 'that'} week’s ${plural(planned.length, 'meal')}.`, 'success')
-        } catch {
-            toast.show('Could not make the shopping list.', 'danger')
-        } finally {
-            setQuick(null)
-        }
-    }
-
-    // A week's list nobody has touched yet starts as that week's planner — once,
-    // and only if it's still empty. Change it in any way (even "Start again") and
-    // it's left as you leave it.
-    const filled = useRef(new Set<string>())
-    useEffect(() => {
-        if (!ready || list.touched || list.groups.length > 0 || filled.current.has(week)) return
-        filled.current.add(week)
-        plannedMeals(week)
-            .then((planned) => (planned.length > 0 ? setShoppingPrep(week, week, addDays(week, 6), planned).then(onChange) : undefined))
-            .catch(() => {})
-    }, [ready, list, week, onChange])
-
-    /**
-     * One line: tap it to put it in the basket (or take it out); "Have it" for
-     * what's already in the cupboard. What you already have taps back onto the list.
-     */
-    const line = (l: (typeof lines)[number]) => {
-        const state: LineState = ticked.has(l.key) ? 'basket' : have.has(l.key) ? 'have' : 'none'
-        const item = l.item
-        const mark = (next: LineState) => run(() => markShoppingLine(week, l.name, next))
-        const amount = [lineAmount(l), packAmount(l, sizes)].filter(Boolean).join(' · ')
-        const detail = [amount, l.from.join(', ')].filter(Boolean).join(' · ')
-        const muted = state !== 'none'
-        return (
-            <li key={l.key} className="flex min-h-[60px] items-stretch bg-[#f4f4f4]">
-                <button
-                    type="button"
-                    role={state === 'have' ? undefined : 'checkbox'}
-                    aria-checked={state === 'have' ? undefined : state === 'basket'}
-                    aria-label={state === 'have' ? `Put ${l.name} back on the list` : `${l.name}${amount ? `, ${amount}` : ''}: in the basket`}
-                    onClick={() => mark(state === 'none' ? 'basket' : 'none')}
-                    className="flex min-w-0 flex-1 items-center gap-3.5 py-3 pl-4 pr-2 text-left transition-colors hover:bg-[#ededed]"
-                >
-                    {state === 'basket' ? (
-                        <DoneTick size={20} label="In the basket" />
-                    ) : state === 'have' ? (
-                        <span className="grid h-5 w-5 shrink-0 place-items-center bg-neutral-300 text-[10px] text-white" aria-hidden="true">
-                            <i className="fa-solid fa-house" />
-                        </span>
-                    ) : (
-                        <span className="h-5 w-5 shrink-0 border-[1.5px] border-neutral-400 bg-white" aria-hidden="true" />
-                    )}
-                    <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-[15px] leading-snug ${muted ? 'text-neutral-500' : 'text-neutral-900'} ${state === 'basket' ? 'line-through' : ''}`}>
-                            {l.name}
-                        </span>
-                        {detail && <span className="mt-0.5 block truncate text-[12px] tabular-nums text-neutral-500">{detail}</span>}
-                    </span>
-                </button>
-                {state === 'none' && (
-                    <button type="button" onClick={() => mark('have')} aria-label={`Already have ${l.name}`} className={GHOST_BTN}>
-                        Have it
-                    </button>
-                )}
-                {state === 'have' && (
-                    <button type="button" onClick={() => mark('none')} aria-label={`Need ${l.name} after all`} className={GHOST_BTN}>
-                        Need it
-                    </button>
-                )}
-                {item && state === 'none' && (
-                    <button type="button" aria-label={`Remove ${l.name}`} onClick={() => run(() => deleteShoppingGroup(week, item.id))} className={`${ICON_BTN} self-center`}>
-                        <i className="fa-solid fa-xmark text-[13px]" aria-hidden="true" />
-                    </button>
-                )}
-            </li>
-        )
-    }
+    const food = useMemo(() => weekFood(plan.entries ?? [], meals, week, today), [plan.entries, meals, week, today])
+    const lines = useMemo(() => (shop.list ? shoppingLines(food.meals, shop.list.items, shop.list.got) : []), [food, shop.list])
+    const aisles = useMemo(() => byAisle(lines), [lines])
+    const left = lines.filter((l) => !l.done).length
+    const over = daysAhead(week, today) === null
+    const failed = plan.failed || shop.failed
+    const ready = !!plan.entries && !!shop.list
 
     return (
-        <>
-            <PageHero
-                eyebrow={lines.length ? `${toGet.length} to buy` : 'Nothing to buy yet'}
-                title="Shopping list"
-                phone
-                actions={
-                    <>
-                        {list.groups.length > 0 && <BarButton onClick={() => setClearing(true)}>Start again</BarButton>}
-                        <BarButton disabled={quick === 'busy'} onClick={() => (making.length > 0 ? setQuick('confirm') : void quickList())}>
-                            Quick shopping list
-                        </BarButton>
-                        <BarButton solid onClick={() => setPicking(true)}>
-                            Add a meal
-                        </BarButton>
-                    </>
-                }
-            />
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:mt-8">
-                <p className="text-[17px] text-neutral-900 sm:text-[20px]">
-                    <span className="sm:hidden">{formatWeekRange(week, addDays(week, 6))}</span>
-                    <span className="hidden sm:inline">{formatWeekLong(week, addDays(week, 6))}</span>
-                </p>
-                <div className="flex items-center gap-2">
-                    {!thisWeek && <BarButton onClick={() => onWeek(thisMonday)}>This week</BarButton>}
-                    <ArrowButton dir="prev" label="Previous week" onClick={() => onWeek(addDays(week, -7))} />
-                    <ArrowButton dir="next" label="Next week" onClick={() => onWeek(addDays(week, 7))} />
-                </div>
+        <div className="max-w-3xl">
+            <PageHero title="Shopping list" />
+            <div className="mt-6 sm:mt-8">
+                <WeekPicker week={week} onWeek={onWeek} />
             </div>
 
-            <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-10 sm:mt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
-                <section>
-                    <Eyebrow className="pb-3">What you’re making</Eyebrow>
-                    {making.length === 0 ? (
-                        <div className="flex flex-col items-start gap-4 bg-[#f4f4f4] px-5 py-8">
-                            <p className="text-[15px] text-neutral-600">Pick a meal and say how many portions you’re making.</p>
-                            <BarButton solid onClick={() => setPicking(true)}>
-                                Add a meal
-                            </BarButton>
-                        </div>
-                    ) : (
-                        <ul className="flex flex-col gap-1">
-                            {making.map((g) => {
-                                const meal = g.ref ? byId.get(g.ref) : undefined
-                                const tray = trayOf(g)
-                                const open = meal && onOpenMeal ? () => onOpenMeal(meal._id, g.count) : undefined
-                                const label = (
-                                    <>
-                                        {meal?.types[0] && <CategoryIcon type={meal.types[0]} size="sm" />}
-                                        <span className="min-w-0 flex-1">
-                                            <span className={`line-clamp-2 text-[15px] leading-snug text-neutral-900 ${open ? 'underline-offset-4 group-hover:underline' : ''}`}>
-                                                {g.name}
-                                            </span>
-                                            <span className="block truncate text-[12px] text-neutral-500">
-                                                {plural(g.count, 'portion')}
-                                                {tray ? ` · tray makes ${tray}` : ''}
-                                                {g.ingredients.length === 0 ? ' · no ingredients' : ''}
-                                            </span>
-                                        </span>
-                                    </>
-                                )
-                                return (
-                                    <li key={g.id} className="flex min-h-14 items-center gap-3 bg-[#f4f4f4] py-2 pl-3.5 pr-2">
-                                        {open ? (
-                                            <button
-                                                type="button"
-                                                onClick={open}
-                                                aria-label={`Open ${g.name} in Meals`}
-                                                className="group flex min-w-0 flex-1 items-center gap-3 text-left"
-                                            >
-                                                {label}
-                                            </button>
-                                        ) : (
-                                            <span className="flex min-w-0 flex-1 items-center gap-3">{label}</span>
-                                        )}
-                                        <CountStepper
-                                            name={g.name}
-                                            value={g.count}
-                                            max={99}
-                                            onChange={(n) => run(() => setShoppingCount(week, g.id, n))}
-                                            onRemove={() => run(() => deleteShoppingGroup(week, g.id))}
-                                        />
-                                    </li>
-                                )
-                            })}
-                        </ul>
+            {failed ? (
+                <EmptyState
+                    className="mt-6"
+                    title="Couldn’t load your list"
+                    description="Check your signal and try again."
+                    action={
+                        <BarButton
+                            solid
+                            onClick={() => {
+                                plan.retry()
+                                shop.retry()
+                            }}
+                        >
+                            Try again
+                        </BarButton>
+                    }
+                />
+            ) : !ready ? (
+                <div className="grid place-items-center py-16">
+                    <Spinner />
+                </div>
+            ) : (
+                <>
+                    {food.meals.length === 0 && (
+                        <EmptyState
+                            className="mt-6"
+                            title={over ? 'This week is over' : 'No meals planned'}
+                            description={over ? 'There’s nothing left to buy for it.' : 'Plan some meals for this week and what they need shows up here.'}
+                            action={over ? undefined : <BarButton solid onClick={onPlanner}>Open the planner</BarButton>}
+                        />
                     )}
-                    {noIngredients.length > 0 && (
-                        <p className="mt-3 text-[13px] leading-normal text-neutral-500">
-                            {noIngredients.map((g) => g.name).join(', ')} {noIngredients.length === 1 ? 'has' : 'have'} no ingredients, so{' '}
-                            {noIngredients.length === 1 ? 'it goes' : 'they go'} on the list as one line. Add ingredients to the meal to break it down.
-                        </p>
-                    )}
-                </section>
-
-                <section>
-                    <div className="flex items-center justify-between gap-4 pb-3">
-                        <Eyebrow>To buy</Eyebrow>
-                        <div className="flex items-center gap-4">
-                            <button
-                                type="button"
-                                onClick={() => setSizing(true)}
-                                className="text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
-                            >
-                                Pack sizes
-                            </button>
-                            {inBasket.length + alreadyHave.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => run(() => clearShopping(week, true))}
-                                    className="text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
-                                >
-                                    Clear done
-                                </button>
-                            )}
-                        </div>
-                    </div>
 
                     {lines.length > 0 && (
-                        <div className="flex items-center gap-4 pb-4">
-                            <Bar pct={toBuy ? (inBasket.length / toBuy) * 100 : 100} color="#111111" className="flex-1" />
-                            <span className="shrink-0 text-[13px] text-neutral-600">
-                                <span className="tabular-nums text-neutral-900">{inBasket.length}</span> of <span className="tabular-nums">{toBuy}</span> bought
-                                {alreadyHave.length > 0 && <> · {alreadyHave.length} already had</>}
-                            </span>
+                        <div className="sticky top-14 z-10 lg:top-18 -mx-1 bg-canvas px-1 pb-3 pt-5">
+                            <p className="flex items-baseline justify-between gap-4 text-[15px] text-neutral-900" aria-live="polite">
+                                <span>{left === 0 ? 'All done' : `${left} left to get`}</span>
+                                <span className="text-[13px] tabular-nums text-neutral-600">
+                                    {lines.length - left} of {lines.length}
+                                </span>
+                            </p>
+                            <Bar pct={((lines.length - left) / lines.length) * 100} color="#111111" className="mt-2" />
                         </div>
                     )}
 
-                    <form
-                        className="flex items-center gap-2 pb-3"
-                        onSubmit={(e) => {
-                            e.preventDefault()
-                            const name = text.trim()
-                            if (!name) return
-                            setText('')
-                            run(() => addShoppingItem(week, name))
-                        }}
-                    >
-                        <div className="min-w-0 flex-1">
-                            <Input
-                                aria-label="Add something else"
-                                placeholder="Add something else… (milk, foil)"
-                                enterKeyHint="done"
-                                value={text}
-                                onChange={(e) => setText(e.target.value)}
-                            />
+                    {left === 0 && food.meals.length > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-4 bg-[#f4f4f4] px-5 py-4">
+                            <p className="flex items-center gap-2.5 text-[15px]">
+                                <DoneTick size={18} /> You’ve got everything.
+                            </p>
+                            <BarButton solid onClick={onCook}>
+                                Cook the week
+                            </BarButton>
                         </div>
-                        <BarButton type="submit" solid disabled={!text.trim()}>
-                            Add
-                        </BarButton>
-                    </form>
-
-                    {lines.length === 0 ? (
-                        <p className="py-10 text-[14px] text-neutral-500">Add a meal and what it needs shows up here, one line each.</p>
-                    ) : (
-                        <>
-                            {toGet.length > 0 ? (
-                                <ul className="flex flex-col gap-1">{toGet.map(line)}</ul>
-                            ) : (
-                                <p className="flex items-center gap-2.5 bg-[#f4f4f4] px-5 py-6 text-[15px] text-neutral-700">
-                                    <DoneTick size={16} />
-                                    {inBasket.length > 0 ? 'Everything’s in the basket.' : 'You already have everything.'}
-                                </p>
-                            )}
-                            {alreadyHave.length > 0 && (
-                                <div className="mt-8">
-                                    <Eyebrow className="pb-3">Already have · {alreadyHave.length}</Eyebrow>
-                                    <ul className="flex flex-col gap-1">{alreadyHave.map(line)}</ul>
-                                </div>
-                            )}
-                            {inBasket.length > 0 && (
-                                <div className="mt-8">
-                                    <Eyebrow className="pb-3">In the basket · {inBasket.length}</Eyebrow>
-                                    <ul className="flex flex-col gap-1">{inBasket.map(line)}</ul>
-                                </div>
-                            )}
-                        </>
                     )}
-                </section>
-            </div>
 
-            <MealPicker
-                open={picking}
-                onClose={() => setPicking(false)}
-                meals={meals}
-                onList={onList}
-                onPick={(meal) => {
-                    setPicking(false)
-                    run(() => addToShopping(week, 'meal', meal._id, 1))
-                }}
-            />
+                    {aisles.map((a) => (
+                        // Keyed by week too, so an aisle opened in one week isn't open in the next.
+                        <AisleSection key={`${week}${a.aisle}`} title={a.aisle} lines={a.lines} sizes={sizes} onTick={shop.tick} onRemove={shop.remove} />
+                    ))}
+
+                    {!over && (
+                        <form
+                            className="mt-8 flex items-center gap-2"
+                            onSubmit={(e) => {
+                                e.preventDefault()
+                                const name = text.trim()
+                                if (!name) return
+                                setText('')
+                                shop.add(name)
+                            }}
+                        >
+                            <div className="min-w-0 flex-1">
+                                <Input
+                                    aria-label="Add something else"
+                                    placeholder="Add milk, foil…"
+                                    enterKeyHint="done"
+                                    value={text}
+                                    onChange={(e) => setText(e.target.value)}
+                                />
+                            </div>
+                            <BarButton type="submit" solid disabled={!text.trim()}>
+                                Add
+                            </BarButton>
+                        </form>
+                    )}
+
+                    {food.unknown.length > 0 && (
+                        <p className="mt-6 text-[14px] text-neutral-600">Not on the list, as they’re not in your meals: {food.unknown.join(', ')}.</p>
+                    )}
+
+                    {lines.length > 0 && (
+                        <div className="mt-6 flex flex-wrap gap-x-6">
+                            {food.meals.length > 0 && (
+                                <button type="button" aria-expanded={showMeals} onClick={() => setShowMeals((s) => !s)} className={LINK}>
+                                    {showMeals ? 'Hide the meals' : `What it’s for (${food.meals.length} ${food.meals.length === 1 ? 'meal' : 'meals'})`}
+                                </button>
+                            )}
+                            <button type="button" onClick={() => setSizing(true)} className={LINK}>
+                                Pack sizes
+                            </button>
+                        </div>
+                    )}
+                    {showMeals && (
+                        <ul className="mt-2 divide-y divide-[#ededed] border-y border-[#ededed]">
+                            {food.meals.map(({ meal, dates }) => (
+                                <li key={meal._id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => onOpenMeal(meal._id, dates.length)}
+                                        className="flex min-h-12 w-full items-center justify-between gap-4 py-2.5 text-left text-[15px] hover:underline hover:underline-offset-4"
+                                    >
+                                        <span>
+                                            {meal.name}
+                                            {meal.ingredients.length === 0 && <span className="block text-[13px] text-neutral-600">No ingredients saved, so it’s on the list as itself</span>}
+                                        </span>
+                                        <span className="shrink-0 tabular-nums text-neutral-600">×{dates.length}</span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </>
+            )}
 
             <PackSizes open={sizing} onClose={() => setSizing(false)} lines={lines} sizes={sizes} onSave={saveSize} onRemove={removeSize} />
+        </div>
+    )
+}
 
-            <ConfirmModal
-                open={quick === 'confirm'}
-                title={thisWeek ? 'Make it from this week?' : 'Make it from that week?'}
-                message={`Swaps the meals on the list for everything on the planner for ${formatWeekRange(week, addDays(week, 6))}. Things you typed in stay.`}
-                confirmLabel="Make list"
-                onClose={() => setQuick(null)}
-                onConfirm={() => void quickList()}
-            />
+/** One part of the shop. Once it's all ticked it folds to a line, out of the way; tap to open it again. */
+function AisleSection({
+    title,
+    lines,
+    sizes,
+    onTick,
+    onRemove,
+}: {
+    title: string
+    lines: ShoppingLine[]
+    sizes: PackSize[]
+    onTick: (line: ShoppingLine, done: boolean) => void
+    onRemove: (id: string) => void
+}) {
+    const done = lines.every((l) => l.done)
+    const [open, setOpen] = useState(false)
+    const left = lines.filter((l) => !l.done).length
+    return (
+        <section className={done ? 'mt-2' : 'mt-6'} aria-label={title}>
+            {done ? (
+                <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-11 w-full items-center gap-2.5 text-left text-[15px] text-neutral-600">
+                    <DoneTick size={16} />
+                    <span className="flex-1">{title}</span>
+                    <span className="text-[13px]">{open ? 'Hide' : 'Show'}</span>
+                </button>
+            ) : (
+                <h2 className="flex items-baseline justify-between pb-2 text-[17px] font-medium text-neutral-900">
+                    {title}
+                    <span className="text-[13px] font-normal tabular-nums text-neutral-600">{left}</span>
+                </h2>
+            )}
+            {(!done || open) && (
+                <ul className="flex flex-col gap-1">
+                    {lines.map((l) => (
+                        <Line
+                            key={l.key}
+                            line={l}
+                            pack={packAmount(l, sizes)}
+                            onTick={() => {
+                                // The last tick folds the aisle, even one that's been opened before.
+                                setOpen(false)
+                                onTick(l, !l.done)
+                            }}
+                            onRemove={onRemove}
+                        />
+                    ))}
+                </ul>
+            )}
+        </section>
+    )
+}
 
-            <ConfirmModal
-                open={clearing}
-                title="Start a new list?"
-                message={`Takes every meal and item off the list for ${formatWeekRange(week, addDays(week, 6))}. Other weeks’ lists and your meals stay as they are.`}
-                confirmLabel="Start again"
-                onClose={() => setClearing(false)}
-                onConfirm={() => {
-                    setClearing(false)
-                    run(() => clearShopping(week, false))
-                }}
-            />
-        </>
+/** Tap anywhere on it once it's in the trolley, or already in the cupboard. It stays put, so the next one's where you left it. */
+function Line({ line: l, pack, onTick, onRemove }: { line: ShoppingLine; pack: string; onTick: () => void; onRemove: (id: string) => void }) {
+    const weight = lineAmount(l)
+    // How many to pick up matters more than the weight, when it's known.
+    const [main, sub] = pack ? [pack, weight] : [weight, '']
+    const more = l.more && 'more'
+    const item = l.item
+    return (
+        <li className="flex min-h-[60px] items-stretch bg-[#f4f4f4]">
+            <button
+                type="button"
+                role="checkbox"
+                aria-checked={l.done}
+                aria-label={[l.name, [main, more].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
+                onClick={onTick}
+                className="flex min-w-0 flex-1 items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-[#ededed]"
+            >
+                {l.done ? <DoneTick size={24} /> : <span className="h-6 w-6 shrink-0 border-[1.5px] border-neutral-400 bg-white" aria-hidden="true" />}
+                <span className="min-w-0 flex-1">
+                    <span className={`block text-[16px] leading-snug ${l.done ? 'text-neutral-500 line-through' : 'text-neutral-900'}`}>{l.name}</span>
+                    {!l.done && l.from.length > 0 && <span className="mt-0.5 block truncate text-[13px] text-neutral-600">{l.from.join(', ')}</span>}
+                </span>
+                {main && (
+                    <span className={`shrink-0 text-right tabular-nums ${l.done ? 'text-neutral-500' : 'text-neutral-900'}`}>
+                        <span className="block text-[16px] leading-snug">{[main, !l.done && more].filter(Boolean).join(' ')}</span>
+                        {sub && !l.done && <span className="mt-0.5 block text-[13px] text-neutral-600">{sub}</span>}
+                    </span>
+                )}
+            </button>
+            {item && !l.done && (
+                <button type="button" aria-label={`Remove ${item.name}`} onClick={() => onRemove(item.id)} className="grid w-11 shrink-0 place-items-center text-neutral-600 hover:bg-[#ededed] hover:text-neutral-900">
+                    <i className="fa-solid fa-xmark text-[13px]" aria-hidden="true" />
+                </button>
+            )}
+        </li>
     )
 }

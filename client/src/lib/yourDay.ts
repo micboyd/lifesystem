@@ -5,12 +5,10 @@ import type {
     Macros,
     MealPlanEntry,
     MealType,
-    PerfectDaySelection,
     WeightLog,
 } from '../types'
 import { daysBetween } from './weightTrend'
 import { estimateWorkoutMinutes } from './phases'
-import { countsOn, habitKey, isChosen, isSkippedMeal, mealKey } from './perfectDay'
 
 /**
  * Your day: everything that makes today a perfect one, in the order it
@@ -18,8 +16,7 @@ import { countsOn, habitKey, isChosen, isSkippedMeal, mealKey } from './perfectD
  * done or still to do — and the one thing to do next.
  *
  * Built from the records, never stored: a session is done when it's logged,
- * a meal when it's ticked eaten, a habit when it's ticked. What counts, and on
- * which weekdays, is the user's choice (lib/perfectDay.ts).
+ * a meal when it's ticked eaten, a habit when it's ticked.
  */
 
 export type DayPart = 'morning' | 'afternoon' | 'evening'
@@ -104,8 +101,6 @@ export interface YourDayInputs {
     weightLogs: WeightLog[]
     /** The weigh-in trend's weekly rate, kg — shown beside the weigh-in. */
     weightRate?: number | null
-    /** What counts towards a perfect day; absent, everything does. */
-    selection?: PerfectDaySelection
 }
 
 /**
@@ -122,7 +117,7 @@ const SLOTS: { slot: MealType; label: string; part: DayPart | null }[] = [
     { slot: 'dinner', label: 'Dinner', part: 'evening' },
 ]
 
-import { TARGET_BAND, WEIGH_IN_HABIT_DAYS } from '@adminlife/shared/judging/consistency'
+import { TARGET_BAND, WEIGH_IN_EVERY_DAYS, WEIGH_IN_HABIT_DAYS } from '@adminlife/shared/judging/consistency'
 export { TARGET_BAND, WEIGH_IN_HABIT_DAYS }
 
 /** Within a part of the day: the weigh-in first, then training, meals, habits. */
@@ -153,12 +148,9 @@ function kcal(n: number): string {
     return Math.round(n).toLocaleString('en-GB')
 }
 
-function trainingSteps(entries: FitnessPlanEntry[], logged: Set<string>, counts: (key: string) => boolean): DayStep[] {
+function trainingSteps(entries: FitnessPlanEntry[], logged: Set<string>): DayStep[] {
     if (entries.length === 0)
-        return counts('rest')
-            ? [{ id: 'rest', kind: 'rest', part: null, title: 'Rest day', detail: 'Recover well.', state: 'info' }]
-            : []
-    if (!counts('training')) return []
+        return [{ id: 'rest', kind: 'rest', part: null, title: 'Rest day', detail: 'Recover well.', state: 'info' }]
     return [...entries]
         .sort((a, b) => DAY_PARTS.indexOf(a.part) - DAY_PARTS.indexOf(b.part) || a.order - b.order)
         .map((e) => {
@@ -190,8 +182,7 @@ function trainingSteps(entries: FitnessPlanEntry[], logged: Set<string>, counts:
         })
 }
 
-function walkSteps(walks: YourDayWalk[], date: string, counts: (key: string) => boolean): DayStep[] {
-    if (!counts('walk')) return []
+function walkSteps(walks: YourDayWalk[], date: string): DayStep[] {
     return walks.map((w) => {
         const [h, m] = w.time.split(':').map(Number)
         return {
@@ -212,16 +203,10 @@ function walkSteps(walks: YourDayWalk[], date: string, counts: (key: string) => 
  * A step per meal, not per slot — each one ticks off on its own in the
  * planner, so it does here too. Two things at lunch are two lunch steps.
  */
-function mealSteps(
-    meals: MealPlanEntry[],
-    counts: (key: string) => boolean,
-    selection: PerfectDaySelection | undefined
-): DayStep[] {
+function mealSteps(meals: MealPlanEntry[]): DayStep[] {
     const steps: DayStep[] = []
     for (const { slot, label, part } of SLOTS) {
-        if (!counts(mealKey(slot))) continue
-        // A flat white with breakfast is food, not a task.
-        for (const m of meals.filter((e) => e.slot === slot && !isSkippedMeal(selection, e))) {
+        for (const m of meals.filter((e) => e.slot === slot)) {
             const amount = m.macros.calories > 0 ? `${kcal(m.macros.calories)} kcal` : null
             steps.push({
                 id: `meal-${m._id}`,
@@ -251,18 +236,14 @@ function rateText(rate: number): string {
     return `${rate < 0 ? '−' : '+'}${Math.abs(rate).toFixed(2)} kg/wk`
 }
 
-function weighStep(
-    logs: WeightLog[],
-    date: string,
-    rate: number | null | undefined,
-    counts: (key: string) => boolean,
-    chosen: boolean
-): DayStep[] {
-    if (!counts('weigh')) return []
+/** Due once a week, as Consistency scores it: gone for the days after a weigh-in, back when the next is due. */
+function weighStep(logs: WeightLog[], date: string, rate: number | null | undefined): DayStep[] {
     const on = logs.find((l) => l.date === date)
-    // Chosen days are a commitment; left alone, it only shows for someone who weighs in.
-    const weighs = chosen || logs.some((l) => l.date < date && daysBetween(l.date, date) <= WEIGH_IN_HABIT_DAYS)
-    if (!on && !weighs) return []
+    const since = logs.filter((l) => l.date < date).map((l) => daysBetween(l.date, date))
+    const last = since.length ? Math.min(...since) : null
+    // Only for someone who weighs in.
+    const due = last !== null && last >= WEIGH_IN_EVERY_DAYS && last <= WEIGH_IN_HABIT_DAYS
+    if (!on && !due) return []
     return [
         {
             id: 'weigh',
@@ -277,10 +258,10 @@ function weighStep(
     ]
 }
 
-function targetSteps(goals: MacroGoals | null, eaten: Macros, counts: (key: string) => boolean): DayStep[] {
+function targetSteps(goals: MacroGoals | null, eaten: Macros): DayStep[] {
     const steps: DayStep[] = []
     const protein = goals?.protein ?? 0
-    if (protein > 0 && counts('protein')) {
+    if (protein > 0) {
         const left = Math.max(0, Math.round(protein - eaten.protein))
         steps.push({
             id: 'protein',
@@ -292,7 +273,7 @@ function targetSteps(goals: MacroGoals | null, eaten: Macros, counts: (key: stri
         })
     }
     const calories = goals?.calories ?? 0
-    if (calories > 0 && counts('calories')) {
+    if (calories > 0) {
         const over = eaten.calories > calories * (1 + TARGET_BAND)
         const onTarget = !over && eaten.calories >= calories * (1 - TARGET_BAND)
         steps.push({
@@ -325,12 +306,9 @@ function pickNext(steps: DayStep[], now: DayPart): DayStep | null {
 }
 
 export function yourDay(inputs: YourDayInputs): YourDay {
-    const { date, today, selection } = inputs
-    const [y, mo, dd] = date.split('-').map(Number)
-    const weekday = new Date(y, mo - 1, dd).getDay()
-    const counts = (key: string) => countsOn(selection, key, weekday)
+    const { date, today } = inputs
 
-    const habits: DayStep[] = inputs.habits.filter((h) => counts(habitKey(h._id))).map((h) => ({
+    const habits: DayStep[] = inputs.habits.map((h) => ({
         id: `habit-${h._id}`,
         kind: 'habit',
         part: h.part ?? null,
@@ -341,11 +319,11 @@ export function yourDay(inputs: YourDayInputs): YourDay {
     }))
 
     const steps = [
-        ...weighStep(inputs.weightLogs, date, inputs.weightRate, counts, isChosen(selection, 'weigh')),
-        ...trainingSteps(inputs.training, inputs.logged, counts),
-        ...walkSteps(inputs.walks ?? [], date, counts),
-        ...mealSteps(inputs.meals, counts, selection),
-        ...targetSteps(inputs.goals, inputs.eaten, counts),
+        ...weighStep(inputs.weightLogs, date, inputs.weightRate),
+        ...trainingSteps(inputs.training, inputs.logged),
+        ...walkSteps(inputs.walks ?? [], date),
+        ...mealSteps(inputs.meals),
+        ...targetSteps(inputs.goals, inputs.eaten),
         ...habits,
     ]
         .map((s, i) => ({ s, i }))

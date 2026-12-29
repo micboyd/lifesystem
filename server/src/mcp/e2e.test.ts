@@ -108,7 +108,7 @@ describe('remote MCP over OAuth', () => {
         await client.close()
     })
 
-    it('nutrition: save a meal, put it on the planner, read it back; all audited as mcp', async () => {
+    it('nutrition and blocks: preview, apply, read back; all audited as mcp', async () => {
         const tokens = await connect({ allowWrite: true })
         const client = await mcpClient(tokens.access_token)
         const meals = [{ name: 'Turkey chilli', types: ['dinner'], macros: { calories: 550, protein: 50, carbs: 45, fat: 15 } }]
@@ -131,6 +131,16 @@ describe('remote MCP over OAuth', () => {
         expect(week.days).toHaveLength(7)
         expect(week.days[0]).toMatchObject({ weekday: 'Monday', slots: { dinner: [{ name: 'Turkey chilli', status: 'planned' }] }, total: { calories: 550 } })
         expect(textOf(await client.callTool({ name: 'get_nutrition_plans', arguments: {} }))).toEqual([])
+
+        // Blocks, on the same connection (each sign-in counts against the consent page's limiter).
+        const add = [{ name: 'Rugby and running base', start_date: '2027-01-04', end_date: '2027-04-30' }]
+        expect(textOf(await client.callTool({ name: 'edit_blocks', arguments: { add } }))).toMatchObject({ dryRun: true, ok: true, summary: { created: 1 } })
+        expect(textOf(await client.callTool({ name: 'get_blocks', arguments: {} }))).toEqual([])
+        const applied = textOf(await client.callTool({ name: 'edit_blocks', arguments: { add, dry_run: false } }))
+        expect(await AuditLog.findById(applied.auditId).lean()).toMatchObject({ source: 'mcp', tool: 'edit_blocks', action: 'calendar.edit_blocks' })
+        expect(textOf(await client.callTool({ name: 'get_blocks', arguments: { start: '2027-04-30', end: '2027-05-31' } }))).toMatchObject([{ name: 'Rugby and running base', color: 'neutral' }])
+        const clash = await client.callTool({ name: 'edit_blocks', arguments: { add, dry_run: false } })
+        expect(clash.isError).toBe(true)
         await client.close()
     })
 

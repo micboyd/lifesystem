@@ -1,12 +1,13 @@
 import { addDays, parseDateKey, WEEKDAYS_LONG } from './calendar'
 import { amountLabel, handy, spoons } from './cookMeasures'
-import { ingredientsIn, mentions, parseMethod, plainName, withAmounts, type Heat, type ParsedRecipe } from './cookRecipe'
+import { ingredientsIn, mentions, refersTo, parseMethod, plainName, withAmounts, withTrays, type Heat, type ParsedRecipe, type RecipeStep } from './cookRecipe'
 import { basePortions } from './recipe'
 import { lineKey } from './shopping'
-import type { Meal, MealIngredient, MealPlanEntry } from '../types'
+import type { WeekMeal } from './weekFood'
+import type { Meal, MealIngredient } from '../types'
 
 /**
- * "Cook the plan": the planner's meals for a stretch of days, turned into one
+ * "Cook the week": what's left of a week on the planner, turned into one
  * cooking session. Same meals become one batch, the same chopping is done once
  * for every recipe, the rice is one pot, and the trays are fitted into the oven
  * around it all. One person cooks, so only one hands-on job happens at a time;
@@ -41,35 +42,12 @@ export function bucketOf(meal: Meal): Bucket {
     return meal.batchCook || basePortions(meal) > 1 || boxed ? 'cook' : 'day'
 }
 
-export function plannedMeals(
-    entries: MealPlanEntry[],
-    meals: Meal[],
-    from: string,
-    to: string,
-    moved: Record<string, 'cook' | 'day'> = {}
-): { meals: PlannedMeal[]; unknown: string[] } {
-    const byId = new Map(meals.map((m) => [m._id, m]))
-    const out = new Map<string, PlannedMeal>()
-    const unknown = new Set<string>()
-    const due = entries
-        .filter((e) => e.status === 'planned' && !e.away && e.date >= from && e.date <= to)
-        .sort((a, b) => a.date.localeCompare(b.date))
-    for (const e of due) {
-        const meal = e.meal ? byId.get(e.meal) : undefined
-        if (!meal) {
-            unknown.add(e.name)
-            continue
-        }
-        const row = out.get(meal._id)
-        if (row) {
-            row.dates.push(e.date)
-            continue
-        }
+/** Which of the week's meals are cooked now, made fresh, or need nothing. `moved`: the ones you've put elsewhere. */
+export function sortMeals(meals: Pick<WeekMeal, 'meal' | 'dates'>[], moved: Record<string, 'cook' | 'day'> = {}): PlannedMeal[] {
+    return meals.map(({ meal, dates }) => {
         const own = bucketOf(meal)
-        const bucket = own === 'cook' || own === 'day' ? (moved[meal._id] ?? own) : own
-        out.set(meal._id, { meal, dates: [e.date], bucket })
-    }
-    return { meals: [...out.values()], unknown: [...unknown] }
+        return { meal, dates, bucket: own === 'cook' || own === 'day' ? (moved[meal._id] ?? own) : own }
+    })
 }
 
 // ─── The plan ───────────────────────────────────────────────────────────────────
@@ -127,8 +105,9 @@ const PER_TRAY = 7
 /** Up to this many fit a small tray, two to a shelf. */
 const SMALL_TRAY = 3
 const PREHEAT = 15
-/** Dry grams per large pan. */
+/** Grams per large pan: dry, or raw for potatoes. */
 const PER_PAN = 750
+const POTATOES_PER_PAN = 2000
 /** Litres of water per kg of dry rice, boiled and drained. */
 const WATER = 4
 /** Cooked weight from raw or dry. */
@@ -197,6 +176,8 @@ interface Load {
 interface Job extends Omit<CookStep, 'start' | 'free' | 'after'> {
     /** Finished, including any oven or hob time, before this can start. */
     needs: string[]
+    /** Only their hands-on part has to be over: a sauce, once the tray's in. */
+    once?: string[]
     /** Lower goes first when several could. */
     rank: number
     load?: Load
@@ -223,6 +204,7 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>): Ma
             .filter((j) => {
                 if ((notBefore.get(j.id) ?? 0) > t) return false
                 if (!j.needs.every((n) => (done.get(n)?.end ?? Infinity) <= t)) return false
+                if (!(j.once ?? []).every((n) => (done.get(n)?.handsEnd ?? Infinity) <= t)) return false
                 if (!j.load || holding.has(j.load)) return true
                 const at = t + j.hands
                 const inOven = [...holding].filter((l) => freeAt(l) > at)
@@ -250,6 +232,7 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>): Ma
             // Nothing left to wait for: take the next in order rather than stall.
             const stuck = [...left].sort((a, b) => a.rank - b.rank)[0]
             for (const n of stuck.needs) if (!done.has(n)) stuck.needs = stuck.needs.filter((x) => x !== n)
+            stuck.once = undefined
             notBefore.delete(stuck.id)
             if (stuck.load) holding.clear()
             continue
@@ -332,7 +315,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             if (!p) prep.set(c.key, (p = { text: c.text, rows: [], dishes: [], meat: RAW_MEAT.test(c.text) }))
             if (p.dishes.includes(d)) continue
             p.dishes.push(d)
-            p.rows.push(...d.ingredients.filter((i) => mentions(c.text, i.name)).map((i) => row(d, i)))
+            p.rows.push(...d.ingredients.filter((i) => refersTo(c.text, i.name)).map((i) => row(d, i)))
         }
     const prepIds = new Map<Dish, string[]>()
     const chopping = [...prep.values()].sort((a, b) => Number(a.meat) - Number(b.meat))
@@ -371,6 +354,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
         }
     const potIds = new Map<Dish, string[]>()
     const kit: string[] = []
+    let pansOut = 0
     const cookedRice = new Map<Dish, number>()
     ;[...pots.values()].forEach((pot, n) => {
         const rows = pot.dishes.flatMap((d) => {
@@ -378,12 +362,28 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             return i ? [{ ...row(d, i), dish: d }] : []
         })
         const grams = rows.reduce((g, r) => g + r.grams, 0)
-        const pans = Math.max(1, Math.ceil(grams / PER_PAN - 0.05))
+        const pans = Math.max(1, Math.ceil(grams / (pot.staple.word === 'potatoes' ? POTATOES_PER_PAN : PER_PAN) - 0.05))
         const names = pot.dishes.map((d) => d.name)
         const rice = pot.staple.word === 'rice'
         // White rice only: brown takes over twice as long, so that's left to the packet.
         const white = rice && !!pot.item && !/\b(?:brown|wild|red|black)\b/i.test(pot.item.name)
         const litres = (g: number) => `${Math.max(0.5, Math.ceil((g / 1000) * WATER * 2 - 0.1) / 2)} litres`
+        // "Boil the halved potatoes": someone has to halve them first, along with the other chopping.
+        const cut = pot.staple.start.match(/\b(halved|cubed|diced|sliced|quartered)\b/i)?.[1].toLowerCase()
+        if (cut && rows.length) {
+            const verb = capital(cut.replace(/^halved$/, 'halve').replace(/^(cube|dice|slice)d$/, '$1').replace(/ed$/, ''))
+            jobs.push({
+                id: `pot-${n}-cut`,
+                kind: 'prep',
+                meals: names,
+                text: `${withAmounts(`${verb} the ${pot.staple.word}`, inWords(rows)).text}.`,
+                amounts: tally(rows),
+                notes: [],
+                hands: prepMins(grams / 2, false),
+                needs: ['gather'],
+                rank: 190 + n,
+            })
+        }
         const eachPan = pans > 1 ? ` in each of ${pans} pans` : ''
         jobs.push({
             id: `pot-${n}`,
@@ -413,7 +413,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             ],
             hands: 3 + pans,
             passive: { mins: pot.staple.mins, heat: 'hob', label: capital(pot.staple.word) },
-            needs: ['gather'],
+            needs: ['gather', ...(cut && rows.length ? [`pot-${n}-cut`] : [])],
             rank: 40 + n,
             watched: true,
         })
@@ -421,7 +421,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             id: `pot-${n}-drain`,
             kind: 'staple',
             meals: names,
-            text: `${capital(pot.staple.word)} is done. ${pot.staple.finish}.`,
+            text: `${capital(pot.staple.word)} ${/(?:oe|dle)s$/.test(pot.staple.word) ? 'are' : 'is'} done. ${pot.staple.finish}.`,
             amounts: [],
             notes: rice
                 ? [
@@ -435,52 +435,71 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
         })
         if (rice) for (const r of rows) cookedRice.set(r.dish, (r.grams / r.dish.portions) * COOKED_RICE)
         for (const d of pot.dishes) potIds.set(d, [...(potIds.get(d) ?? []), `pot-${n}-drain`])
-        kit.push(`${plural(pans, 'large pan')} (5 litres or more)`)
+        pansOut += pans
     })
 
     // ── Each dish, split into rounds when it won't fit the oven in one ──
     const lastCook = new Map<Dish, string[]>()
+    const asides = new Map<Dish, string[]>()
     const firstOven: string[] = []
     let large = 0
     let smalls = 0
     dishes.forEach((d, dn) => {
         const usesOven = ovenMins(d) > 0
-        const perRound = usesOven ? shelves * PER_TRAY : Infinity
+        const perTrayful = d.recipe.perTray ?? PER_TRAY
+        const perRound = usesOven ? Math.max(1, Math.floor(shelves * perTrayful)) : Infinity
         const rounds = Math.ceil(d.portions / perRound) || 1
-        const prepped = new Set(d.ingredients.filter((i) => d.recipe.prep.some((c) => mentions(c.text, i.name))).map((i) => i.name))
+        const prepped = new Set(d.ingredients.filter((i) => d.recipe.prep.some((c) => refersTo(c.text, i.name))).map((i) => i.name))
         const base = basePortions(d.meal)
+        // Boiled in a pot of its own, so "a splash of the potato water" isn't more potatoes.
+        const here = d.ingredients.filter((i) => !d.recipe.staples.some((x) => mentions(x.word, i.name)))
         for (let r = 0; r < rounds; r++) {
             const portions = Math.floor(d.portions / rounds) + (r < d.portions % rounds ? 1 : 0)
             const share = portions / d.portions
             const small = portions <= SMALL_TRAY
             const load: Load | undefined = usesOven
                 ? {
-                      units: small ? 1 : Math.ceil(portions / PER_TRAY) * 2,
-                      trays: small ? 1 : Math.ceil(portions / PER_TRAY),
+                      units: small ? 1 : Math.min(shelves, Math.ceil(portions / perTrayful)) * 2,
+                      trays: small ? 1 : Math.min(shelves, Math.ceil(portions / perTrayful)),
                       fan: d.recipe.oven?.fan ?? null,
                       lastOven: '',
                   }
                 : undefined
             if (load && small) smalls++
             else if (load) large += load.trays
-            const label = rounds > 1 ? `${d.name} (${r + 1} of ${rounds})` : d.name
+            const roundLabel = rounds > 1 ? `${d.name} (${r + 1} of ${rounds})` : d.name
             const used = new Map<string, number>()
-            let before = [...(prepIds.get(d) ?? []), 'gather']
-            const cook = d.recipe.steps.filter((s) => s.kind === 'do')
+            const ready = [...(prepIds.get(d) ?? []), 'gather']
+            let before = ready
+            // In the recipe's order, so "the rest of the paste" is worked out right. A
+            // sauce is made once, for every round, so it waits for the last one.
+            const doing = d.recipe.steps.filter((s) => s.kind === 'do' && (s.aside === undefined || r === rounds - 1))
             const boxing = d.recipe.steps.find((s) => s.kind === 'box')?.text ?? ''
             const firstJob = jobs.length
-            cook.forEach((s, n) => {
+            // What the main dish has got to, kept while a sauce is written out.
+            let main = before
+            let trayIn: string | undefined
+            const follows = (s: RecipeStep, n: number) => doing.slice(n + 1).find((x) => x.aside === s.aside)
+            doing.forEach((s, n) => {
                 const id = `dish-${dn}-${r}-${n}`
+                const aside = s.aside !== undefined
+                const startsAside = aside && doing[n - 1]?.aside !== s.aside
+                if (startsAside) {
+                    main = before
+                    before = ready
+                }
+                const label = aside ? d.name : roundLabel
+                const makes = aside ? 1 : share
                 const inOven = s.passive?.heat === 'oven'
                 const isFirstOven = inOven && !!load && !load.lastOven
                 if (isFirstOven) firstOven.push(id)
                 // Wilted, soaked or browned in an earlier step and now going back in.
-                const already = d.ingredients.filter((i) => (used.get(i.name) ?? 0) >= 1)
-                const rows = ingredientsIn(s.text, d.ingredients, used, prepped).map((x) => row(d, x.ingredient, x.share * share))
+                const already = here.filter((i) => (used.get(i.name) ?? 0) >= 1)
+                const rows = ingredientsIn(s.text, here, used, prepped).map((x) => row(d, x.ingredient, x.share * makes))
                 const again = already.filter((i) => mentions(s.text.replace(/\b(?:until|squash[a-z]*)\b[^.]*/gi, ''), i.name))
                 const perTray = load && load.trays > 1
                 const tray = small ? 'a small roasting tray' : perTray ? `${load.trays} large roasting trays` : 'a large roasting tray'
-                const told = withAmounts(s.text.replace(/\ba (?:large |big )?roasting tray\b/i, tray), [
+                const told = withAmounts(withTrays(s.text, tray), [
                     ...inWords(rows),
                     ...again.map((i) => ({ name: i.name, label: 'from earlier' })),
                 ])
@@ -488,9 +507,9 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                     ...a,
                     // It's chopped by now, so "about 3 peppers" is no help; spoons still are.
                     handy: spoons(a.name, rows[i].grams) ?? undefined,
-                    ...(perTray ? { split: `${amountLabel(rows[i].grams / load.trays, rows[i].items / load.trays)} on each tray` } : {}),
+                    ...(perTray && !aside ? { split: `${amountLabel(rows[i].grams / load.trays, rows[i].items / load.trays)} on each tray` } : {}),
                 }))
-                const written = portions !== base && !told.swapped && /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|tbsp|tsp|eggs?)\b/i.test(s.text)
+                const written = (aside ? d.portions : portions) !== base && !told.swapped && /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|tbsp|tsp|eggs?)\b/i.test(s.text)
                 jobs.push({
                     id,
                     kind: 'cook',
@@ -503,18 +522,20 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                         ...(s.passive?.guess ? ['The recipe gives no time here, so this one is a guess.'] : []),
                         ...(written ? [`Amounts in the wording are for ${plural(base, 'portion')}. Go by the list.`] : []),
                     ],
-                    hands: Math.ceil(s.hands * (1 + Math.max(0, portions - PER_TRAY) / (PER_TRAY * 2))),
+                    hands: Math.ceil(s.hands * (1 + Math.max(0, (aside ? d.portions : portions) - PER_TRAY) / (PER_TRAY * 2))),
                     ...(s.passive ? { passive: { mins: s.passive.mins, heat: s.passive.heat, label } } : {}),
                     needs: isFirstOven && d.recipe.oven ? [...before, 'preheat'] : before,
                     // Something already on the go comes before starting anything new.
-                    rank: n > 0 ? 20 + dn : 400 + dn * 10 + r,
+                    ...(startsAside && trayIn ? { once: [trayIn] } : {}),
+                    rank: aside ? 30 + dn : n > 0 ? 20 + dn : 400 + dn * 10 + r,
                     ...(load && inOven ? { load } : {}),
                     watched: !!s.passive,
                 })
                 if (load && inOven) load.lastOven = id
+                if (inOven && !aside) trayIn ??= id
                 before = [id]
                 // Coming off the heat for good is a job of its own, with the check that it's done.
-                if (s.passive && s.passive.heat !== 'rest' && !cook[n + 1]?.passive) {
+                if (s.passive && s.passive.heat !== 'rest' && !follows(s, n)?.passive) {
                     const out = `${id}-out`
                     jobs.push({
                         id: out,
@@ -529,12 +550,19 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
                     })
                     before = [out]
                 }
+                if (aside && doing[n + 1]?.aside !== s.aside) {
+                    asides.set(d, [...(asides.get(d) ?? []), ...before])
+                    before = main
+                }
             })
             // Never leave something weighed out with nowhere to go.
             const forgotten = d.ingredients.filter(
                 (i) =>
                     (used.get(i.name) ?? 0) < 1 &&
+                    // Going in the sauce, which is made with the last round.
+                    !(r < rounds - 1 && d.recipe.steps.some((x) => x.aside !== undefined && mentions(x.text, i.name))) &&
                     !mentions(boxing, i.name) &&
+                    !d.recipe.toEat.some((x) => mentions(x, i.name)) &&
                     !d.recipe.staples.some((x) => mentions(x.word, i.name)) &&
                     !(prepped.has(i.name) && used.size === 0)
             )
@@ -576,10 +604,11 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves }: Cook
             amounts: each,
             notes: d.portions > 1 && !saved.length ? [`To get them spot on, weigh what’s in the tray and divide by ${d.portions}. That much goes in each box${rice ? ', plus the rice' : ''}.`] : [],
             hands: 2 + Math.ceil(d.portions * 0.75),
-            needs: [...(lastCook.get(d) ?? []), ...(potIds.get(d) ?? [])],
+            needs: [...(lastCook.get(d) ?? []), ...(asides.get(d) ?? []), ...(potIds.get(d) ?? [])],
             rank: 500 + dn,
         })
     })
+    if (pansOut) kit.push(`${plural(pansOut, 'large pan')} (5 litres or more)`)
     if (smalls) kit.unshift(plural(smalls, 'small roasting tray'))
     if (large) kit.unshift(plural(large, 'large roasting tray'))
     kit.push(plural(boxes, 'box', 'boxes'))

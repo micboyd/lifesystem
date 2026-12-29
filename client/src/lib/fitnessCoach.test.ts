@@ -142,7 +142,7 @@ describe('buildCoachReport', () => {
         const s = byKey.sleep
         expect(s.tier).toBe('Poor')
         expect(s.value).toBe('6h 30m')
-        expect(s.headline).toBe('You sleep 1h 30m less than you need.')
+        expect(s.headline).toBe('1h 30m more a night would give you all the sleep you need.')
         expect(s.actions[0]).toMatch(/^Be in bed by \d\d:\d\d to be asleep by \d\d:\d\d\. Right now you usually fall asleep at/)
         expect(s.actions).toContain('Go to bed at the same time every night, weekends too.')
     })
@@ -155,7 +155,7 @@ describe('buildCoachReport', () => {
     it('VO2 max: poor for a 32-year-old man, with the weight lever and the outdoor-run note', () => {
         const v = byKey.vo2max
         expect(v.tier).toBe('Poor')
-        expect(v.headline).toBe('Poor for a man your age.')
+        expect(v.headline).toBe('Room to grow for a man your age. Training moves this one.')
         expect(v.actions.join(' ')).toContain('heart rate 167+')
         expect(v.actions.some((a) => a.startsWith('Losing 5 kg'))).toBe(true)
         expect(v.actions.some((a) => a.includes('Treadmill'))).toBe(true)
@@ -164,13 +164,13 @@ describe('buildCoachReport', () => {
     it('runs mostly too hard', () => {
         const e = byKey.easyPace
         expect(e.tier).toBe('Poor')
-        expect(e.headline).toBe('Most of your runs are too hard.')
+        expect(e.headline).toBe('You work hard on most runs. Slowing some down will help you more.')
         expect(e.actions).toContain('Take shorter, quicker steps.')
     })
 
     it('workout mix: very hard work counts as missing even though its range starts at zero', () => {
         const b = byKey.balance
-        expect(b.headline).toBe('Not enough very hard work.')
+        expect(b.headline).toBe('Add some very hard work to round it out.')
         expect(b.actions.some((a) => a.startsWith('Plenty of easy work'))).toBe(true)
     })
 
@@ -314,7 +314,7 @@ describe('buildOverallReport', () => {
         expect(overall.projection.full[0].label).toBe('Now')
         expect(overall.projection.full[0].moves).toEqual([])
         for (const cp of overall.projection.full) expect(cp.gains).toEqual(cp.moves.map((m) => `${m.title} → ${m.to}`))
-        expect(overall.headline).toMatch(/^You’re at (Poor|Fair|Good|Excellent) overall\./)
+        expect(overall.headline).toMatch(/^\d+ of \d+ areas are going well, and \d+ ha(s|ve) room to grow\.$/)
     })
 
     it('nothing rated, no report', () => {

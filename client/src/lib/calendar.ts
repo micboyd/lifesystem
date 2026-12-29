@@ -178,3 +178,6 @@ export function isEventStartSlot(event: Event, date: string, part: Part): boolea
 export function isEventStartDay(event: Event, date: string): boolean {
     return event.startDate === date
 }
+
+/** Weekday numbers (0 = Sunday), Monday first, as the app's weeks run. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]

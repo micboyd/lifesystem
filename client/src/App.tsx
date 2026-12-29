@@ -8,7 +8,6 @@ import Home from './pages/Home'
 import Calendar from './pages/Calendar'
 import Fitness from './pages/Fitness'
 import Nutrition from './pages/Nutrition'
-import CookPlan from './pages/CookPlan'
 import FinanceLayout from './pages/FinanceLayout'
 import Finances from './pages/Finances'
 import FinanceImportPanel from './components/finance/FinanceImportPanel'
@@ -19,16 +18,13 @@ import SavingsForecast from './pages/SavingsForecast'
 import Spaces from './pages/Spaces'
 import FinanceBreakdown from './pages/FinanceBreakdown'
 import Birthdays from './pages/Birthdays'
-import DaysSince from './pages/DaysSince'
-import DaysUntil from './pages/DaysUntil'
+import DayCounters from './pages/DayCounters'
 import Goals from './pages/Goals'
 import GoalPage from './pages/GoalPage'
 import Timeline from './pages/Timeline'
-import Consistency from './pages/Consistency'
 import WeeklyReview from './pages/WeeklyReview'
 import Walking from './pages/Walking'
 import WalkPlanner from './pages/WalkPlanner'
-import PerfectDay from './pages/PerfectDay'
 import Notes from './pages/Notes'
 import Todos from './pages/Todos'
 import Weather from './pages/Weather'
@@ -100,7 +96,7 @@ export default function App() {
                 <Route path="/habits" element={<Navigate to="/goals" replace />} />
                 <Route path="/fitness" element={<Fitness />} />
                 <Route path="/nutrition" element={<Nutrition />} />
-                <Route path="/nutrition/cook" element={<CookPlan />} />
+                <Route path="/nutrition/cook" element={<CookRedirect />} />
                 <Route path="/finances/breakdown/:rowId" element={<FinanceBreakdown />} />
                 <Route path="/finances" element={<FinanceLayout />}>
                     <Route index element={<Finances />} />
@@ -112,17 +108,17 @@ export default function App() {
                     <Route path="import" element={<FinanceImportPanel />} />
                 </Route>
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/perfect-day" element={<PerfectDay />} />
                 <Route path="/birthdays" element={<Birthdays />} />
-                <Route path="/days-since" element={<DaysSince />} />
-                <Route path="/days-until" element={<DaysUntil />} />
+                <Route path="/days" element={<DayCounters />} />
+                <Route path="/days-since" element={<Navigate to="/days?tab=since" replace />} />
+                <Route path="/days-until" element={<Navigate to="/days" replace />} />
                 <Route path="/weather" element={<Weather />} />
                 <Route path="/goals" element={<Goals />} />
                 <Route path="/goals/:id" element={<GoalPage />} />
                 <Route path="/timeline" element={<Timeline />} />
                 <Route path="/timebox" element={<Navigate to="/calendar?view=day" replace />} />
                 <Route path="/review" element={<WeeklyReview />} />
-                <Route path="/consistency" element={<Consistency />} />
+                <Route path="/consistency" element={<Navigate to="/review" replace />} />
                 <Route path="/walking" element={<Walking />} />
                 <Route path="/notes" element={<Notes />} />
                 <Route path="/todos" element={<Todos />} />
@@ -132,6 +128,12 @@ export default function App() {
             </Route>
         </Routes>
     )
+}
+
+/** Cooking is a tab of Nutrition now; old links keep their week. */
+function CookRedirect() {
+    const from = new URLSearchParams(useLocation().search).get('from')
+    return <Navigate to={`/nutrition?tab=cook${from ? `&week=${encodeURIComponent(from)}` : ''}`} replace />
 }
 
 /** The old per-day page is gone; its links land on that day's week in the calendar. */

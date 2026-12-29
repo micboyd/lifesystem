@@ -229,28 +229,12 @@ export default function Profile() {
                         </CardBody>
                     </Card>
 
-                    {/* Settings pages */}
+                    {/* Pages that aren’t in the menu, and the day counters */}
                     <Card>
                         <CardHeader>
-                            <CardTitle>More settings</CardTitle>
+                            <CardTitle>More pages</CardTitle>
                         </CardHeader>
                         <CardBody>
-                            <Link
-                                to="/perfect-day"
-                                className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-neutral-50"
-                            >
-                                <span className="grid h-9 w-9 place-items-center rounded-xl bg-coral-50 text-lg">
-                                    <i className="fa-solid fa-list-check text-coral-600" aria-hidden="true" />
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold text-neutral-900">Perfect day</p>
-                                    <p className="text-xs text-neutral-500">
-                                        Choose what counts on Your day, and on which days
-                                    </p>
-                                </div>
-                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
-                            </Link>
-
                             <Link
                                 to="/birthdays"
                                 className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-neutral-50"
@@ -268,32 +252,32 @@ export default function Profile() {
                             </Link>
 
                             <Link
-                                to="/days-since"
-                                className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-neutral-50"
-                            >
-                                <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-100 text-lg">
-                                    <i className="fa-solid fa-hourglass-half text-emerald-600" aria-hidden="true" />
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold text-neutral-900">Days Since</p>
-                                    <p className="text-xs text-neutral-500">
-                                        Count the days since a milestone, habit or fresh start
-                                    </p>
-                                </div>
-                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
-                            </Link>
-
-                            <Link
-                                to="/days-until"
+                                to="/days"
                                 className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-neutral-50"
                             >
                                 <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-100 text-lg">
                                     <i className="fa-solid fa-hourglass-end text-sky-600" aria-hidden="true" />
                                 </span>
                                 <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold text-neutral-900">Days Until</p>
+                                    <p className="text-sm font-semibold text-neutral-900">Day counters</p>
                                     <p className="text-xs text-neutral-500">
-                                        Count down to a trip, deadline or milestone
+                                        Count the days until something, or since it
+                                    </p>
+                                </div>
+                                <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />
+                            </Link>
+
+                            <Link
+                                to="/weather"
+                                className="flex items-center gap-3 rounded-xl p-3 transition-colors hover:bg-neutral-50"
+                            >
+                                <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-100 text-lg">
+                                    <i className="fa-solid fa-cloud-sun text-sky-600" aria-hidden="true" />
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold text-neutral-900">Weather</p>
+                                    <p className="text-xs text-neutral-500">
+                                        The forecast for your saved location
                                     </p>
                                 </div>
                                 <i className="fa-solid fa-chevron-right shrink-0 text-[11px] text-neutral-400" aria-hidden="true" />

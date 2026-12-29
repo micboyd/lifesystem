@@ -4,44 +4,44 @@ export const SHOPPING_KINDS = ['box', 'meal', 'food', 'item'] as const
 export type ShoppingKind = (typeof SHOPPING_KINDS)[number]
 
 /**
- * One thing added to the nutrition shopping list. A box carries its raw
- * ingredients for one batch (refreshed from the recipe whenever the list is
- * read), bought for `count` batches; a meal, a food or a typed-in `item` is
- * itself, `count` of them. The list the user shops from is all of these
- * merged into one line per ingredient name.
+ * One thing kept on a list. Only typed-in `item`s are used now: what the meals
+ * need is worked out from the planner each time, never stored. Lists from
+ * before may still hold the other kinds; they're left alone and not read.
  */
 export interface IShoppingGroup {
     id: string
     kind: ShoppingKind
-    /** The meal or food it came from — none for a typed-in item. */
     ref?: Types.ObjectId
     name: string
     count: number
-    /** A box's ingredients for one batch, or a meal's for one serving (a tray's: the whole tray), as last seen. */
     ingredients: { name: string; grams: number; items?: number }[]
-    /** A tray meal: how many boxes its ingredients make. `count` is always in boxes. */
     batchOf?: number | null
 }
 
-/** One week's shopping list: one per user per week, the week by its Monday. */
+/**
+ * A line that's sorted, and how much of it the week needed when it was ticked.
+ * If the planner comes to need more, the client asks for the difference. No
+ * amounts (ticks from before they were kept): sorted, whatever it needs.
+ */
+export interface IShoppingGot {
+    key: string
+    grams: number | null
+    qty: number | null
+}
+
+/** What you've done to one week's shopping: one per user per week, the week by its Monday. */
 export interface IShoppingList extends Document {
     user: Types.ObjectId
     groups: IShoppingGroup[]
-    /** Lines in the basket, by lower-cased name. */
+    got: IShoppingGot[]
+    /** From before `got`: line names in the basket, and already in the cupboard. Moved into `got` when read. */
     ticked: string[]
-    /** Lines already in the cupboard — not to buy — by the same key. */
     have: string[]
-    /**
-     * What Prep is cooking for: planner days, plus meals added by hand on top.
-     * The meal groups are those days' meals (and the extras), counted.
-     */
+    /** From when Prep filled the list. Only read to date lists from before they were weekly. */
     prep?: { from: string; to: string; extras: { meal: Types.ObjectId; count: number }[] } | null
     /** The week it's for: its Monday, YYYY-MM-DD. */
     week: string
-    /**
-     * Changed by hand (or filled from the planner) at least once. An untouched
-     * week's list is filled from that week's planner when it's opened.
-     */
+    /** From when lists were filled from the planner once. No longer read. */
     touched: boolean
     createdAt: Date
     updatedAt: Date
@@ -67,6 +67,10 @@ const shoppingListSchema = new Schema<IShoppingList>(
     {
         user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
         groups: { type: [groupSchema], default: [] },
+        got: {
+            type: [new Schema<IShoppingGot>({ key: { type: String, required: true }, grams: { type: Number, default: null }, qty: { type: Number, default: null } }, { _id: false })],
+            default: [],
+        },
         ticked: { type: [String], default: [] },
         have: { type: [String], default: [] },
         prep: {

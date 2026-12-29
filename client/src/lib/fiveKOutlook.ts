@@ -90,8 +90,8 @@ export function pep(t: FiveKTrend, change: number): string {
         const then =
             after > 0
                 ? `${pct}% more training would turn it round`
-                : `${pct}% more slows the slide to about ${gap(after / 4)} a week`
-        return `Your 5K is drifting about ${gap(week)} slower a week. Getting back to regular training is what turns it round; ${then}.`
+                : `${pct}% more eases that to about ${gap(after / 4)} a week`
+        return `Your 5K time is getting about ${gap(week)} slower a week at the moment. Getting back to regular training is what turns it round; ${then}.`
     }
     return `Your 5K has held steady for 4 weeks. You’re keeping what you’ve built; ${pct}% more training is the nudge that gets it moving again.`
 }

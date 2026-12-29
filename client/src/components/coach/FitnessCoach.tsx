@@ -11,6 +11,7 @@ import { useCoachData } from './useCoachData'
 import { TIER_STYLE } from './tierStyle'
 import GarminTrendsPanel from '../stats/GarminTrendsPanel'
 import TrendChart from '../stats/TrendChart'
+import { latestSession, type SessionWins } from '../../lib/latestSession'
 import { progressTrend, type ProgressTrend } from '../../lib/progressTrend'
 import { dailyBenefits } from '../../lib/dailyBenefits'
 import FiveKDrawer from './FiveKDrawer'
@@ -30,9 +31,6 @@ import {
 } from '../../lib/fitnessCoach'
 
 const styleOf = (a: Area) => TIER_STYLE[a.tier ?? 'none']
-
-/** Worst first, so the list reads as a to-do. */
-const ORDER: (Tier | 'none')[] = ['Poor', 'Fair', 'Good', 'Excellent', 'none']
 
 /** Ticks on today's to-do list, kept on this device for the day. */
 function useTicks(today: string) {
@@ -63,21 +61,18 @@ const VIEW_LABEL: Record<CoachView, string> = { today: 'Today', progress: 'Progr
 
 /**
  * Coach: what your Garmin watch knows, in plain words. Today is the call and
- * its to-do list; Progress is the last 4 weeks, your goals and every area rated
- * Poor to Excellent; Trends is the watch's long history. Advice only: nothing
+ * its to-do list; Progress is your latest session, the last 4 weeks, every area,
+ * wins first, and the goals you're nearest to; Trends is the watch's long history. Advice only: nothing
  * here changes the planner. All the judging is in lib/fitnessCoach.
  */
 export default function FitnessCoach({
     view,
     onView,
-    onOpenGoals,
     onOpenIdeas,
     onOpenPlanner,
 }: {
     view: CoachView
     onView: (v: CoachView) => void
-    /** The full goals list. */
-    onOpenGoals: () => void
     /** The drawer of ideas for the next 7 days. */
     onOpenIdeas: () => void
     onOpenPlanner: () => void
@@ -94,6 +89,10 @@ export default function FitnessCoach({
         () => (history.days ? progressTrend(history.days, today) : null),
         [history.days, today]
     )
+    const session = useMemo(
+        () => latestSession(snap.stored?.snapshot.activities ?? [], today),
+        [snap.stored, today]
+    )
     const benefits = useMemo(
         () => (history.days ? dailyBenefits(history.days, today) : []),
         [history.days, today]
@@ -101,7 +100,7 @@ export default function FitnessCoach({
 
     const notConnected = history.status !== null && history.status !== 'connected'
     const updated = snap.stored ? updatedText(snap.stored.fetchedAt) : null
-    const goals = <FitnessGoals compact onOpenAll={onOpenGoals} />
+    const goals = <FitnessGoals compact />
 
     const hero = (
         <PageHero
@@ -155,6 +154,9 @@ export default function FitnessCoach({
         )
 
     const ready = report && snap.loaded
+    const isPriority = (a: Area) => !!report?.priorities.some((p) => p.key === a.key)
+    const goingWell = (report?.areas ?? []).filter((a) => a.verdict === 'good')
+    const others = (report?.areas ?? []).filter((a) => a.verdict !== 'good' && !isPriority(a))
 
     return (
         <div>
@@ -189,43 +191,44 @@ export default function FitnessCoach({
                 )}
                 {view === 'progress' && (
                     <>
+                        {ready && session && <SessionBlock session={session} />}
                         {ready && trend && <TrendBlock trend={trend} onMore={() => setMoreOpen(true)} />}
-                        {goals}
                         {ready && (
                             <section aria-labelledby="coach-areas">
                                 <div className="flex flex-wrap items-end justify-between gap-4">
                                     <div>
                                         <SectionTitle id="coach-areas">Your fitness, area by area</SectionTitle>
                                         <p className="mt-2 text-[14px] text-neutral-600">
-                                            {overall ? `${overall.level} overall, ${overall.score} out of 100. ` : ''}
-                                            Tap an area to see how to improve it.
+                                            {overall ? `${overall.headline} ` : ''}
+                                            Tap one to see what helps.
                                         </p>
                                     </div>
                                     <BarButton onClick={() => setReportOpen(true)} disabled={!overall}>
                                         Full report
                                     </BarButton>
                                 </div>
-                                {report.priorities.length > 0 && (
-                                    <AreaGroup
-                                        label="Start here"
-                                        areas={report.priorities}
-                                        onOpen={setOpen}
-                                        note={(a) => a.actions[0] ?? a.headline}
-                                    />
+                                <AreaGroup label="Going well" areas={goingWell} onOpen={setOpen} note={(a) => a.headline} />
+                                <AreaGroup
+                                    label="Work on these next"
+                                    areas={report.priorities}
+                                    onOpen={setOpen}
+                                    note={(a) => a.actions[0] ?? a.headline}
+                                />
+                                {others.length > 0 && (
+                                    <details className="group mt-7">
+                                        <summary className="cursor-pointer list-none text-[14px] font-medium">
+                                            <i
+                                                className="fa-solid fa-chevron-right mr-2 text-[10px] transition-transform group-open:rotate-90"
+                                                aria-hidden="true"
+                                            />
+                                            {others.length} more {others.length === 1 ? 'area' : 'areas'}
+                                        </summary>
+                                        <AreaGroup label="For later" areas={others} onOpen={setOpen} note={(a) => a.headline} />
+                                    </details>
                                 )}
-                                {ORDER.map((t) => (
-                                    <AreaGroup
-                                        key={t}
-                                        label={TIER_STYLE[t].label}
-                                        areas={report.areas.filter(
-                                            (a) => (a.tier ?? 'none') === t && !report.priorities.some((p) => p.key === a.key)
-                                        )}
-                                        onOpen={setOpen}
-                                        note={(a) => a.headline}
-                                    />
-                                ))}
                             </section>
                         )}
+                        {goals}
                     </>
                 )}
                 {ready && view === 'trends' && (
@@ -347,11 +350,31 @@ function StatusLine({
 const TREND_BAR: Record<ProgressTrend['tone'], string> = {
     good: '#2f5a44',
     warn: '#b07a2a',
-    bad: '#8e3b46',
     grey: '#bdbdbd',
 }
 
-/** First thing on Coach: am I improving, judged on the last 4 weeks only. */
+/** The latest session's wins: what one good day did, which the 4-week trend can't show yet. */
+function SessionBlock({ session: s }: { session: SessionWins }) {
+    return (
+        <section aria-labelledby="coach-session" className="bg-[#e3ebe6] p-5 sm:p-7">
+            <p className={`${CAPS} text-[#2f5a44]`}>{s.eyebrow}</p>
+            <h2 id="coach-session" className="mt-2 text-[22px] leading-tight tracking-[-0.02em] sm:text-[26px]">
+                {s.headline}
+            </h2>
+            <ul className="mt-4 flex flex-col gap-2.5">
+                {s.wins.map((w) => (
+                    <li key={w} className="grid grid-cols-[20px_1fr] gap-2 text-[15px] leading-snug">
+                        <i className="fa-solid fa-check mt-1 text-[13px] text-[#2f5a44]" aria-hidden="true" />
+                        <span>{w}</span>
+                    </li>
+                ))}
+            </ul>
+            {s.note && <p className="mt-4 text-[13px] leading-snug text-neutral-700">{s.note}</p>}
+        </section>
+    )
+}
+
+/** Am I improving, judged on the last 4 weeks only. */
 function TrendBlock({ trend: t, onMore }: { trend: ProgressTrend; onMore: () => void }) {
     const colour = TREND_BAR[t.tone]
     const o = t.outlooks[0]
@@ -379,7 +402,7 @@ function TrendBlock({ trend: t, onMore }: { trend: ProgressTrend; onMore: () => 
                   label: `By ${o.when}`,
                   value: o.could,
                   note: o.dir === 0 ? 'If nothing changes' : 'If it holds',
-                  tint: o.dir > 0 ? TREND_BAR.good : o.dir < 0 ? TREND_BAR.bad : undefined,
+                  tint: o.dir > 0 ? TREND_BAR.good : o.dir < 0 ? TREND_BAR.warn : undefined,
               },
           ]
         : []
@@ -505,7 +528,7 @@ function TodayCard({
 function LevelStrip({ tier }: { tier: Tier }) {
     const at = TIERS.indexOf(tier)
     return (
-        <span className="grid grid-cols-4 gap-1" aria-label={`Level: ${tier}`}>
+        <span className="grid grid-cols-4 gap-1" aria-label={`Level: ${TIER_STYLE[tier].label}`}>
             {TIERS.map((t, i) => (
                 <span key={t} className="flex flex-col gap-1">
                     <span
@@ -515,7 +538,7 @@ function LevelStrip({ tier }: { tier: Tier }) {
                     <span
                         className={`text-[11px] ${i === at ? 'font-medium text-neutral-900' : 'text-neutral-500'}`}
                     >
-                        {t}
+                        {TIER_STYLE[t].label}
                     </span>
                 </span>
             ))}
@@ -703,7 +726,7 @@ function LevelsTable({ area: a }: { area: Area }) {
                     {a.ladder.map((r) => (
                         <tr key={r.tier}>
                             <td className="py-2.5 pr-2">
-                                <Tag tone={TIER_STYLE[r.tier].tone}>{r.tier}</Tag>
+                                <Tag tone={TIER_STYLE[r.tier].tone}>{TIER_STYLE[r.tier].label}</Tag>
                             </td>
                             <td className="py-2.5 pr-2">{r.target}</td>
                             <td className="py-2.5 text-right">

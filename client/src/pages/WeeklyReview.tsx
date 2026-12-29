@@ -3,9 +3,11 @@ import Alert from '../components/Alert'
 import { AreaRow, NextAction, NextBlock, PageHero, RowText, SectionTitle, Tag } from '../components/Blok'
 import Container from '../components/Container'
 import Spinner from '../components/Spinner'
+import ConsistencySection from '../components/consistency/ConsistencySection'
 import { useConsistency, type ConsistencyData } from '../components/consistency/useConsistency'
 import { loadAhead, loadGoals, loadPastEvents, loadSpend, loadWatchDays } from '../components/review/reviewData'
 import { VERDICT } from '../components/goals/verdict'
+import { goalLink } from '../lib/goalLinks'
 import type { GoalView } from '@adminlife/shared/goals/read'
 import { useLoaded, type Loaded } from '../components/review/useLoaded'
 import { useMoneyHidden } from '../components/useMoneyHidden'
@@ -156,6 +158,10 @@ function Review({ data }: { data: ConsistencyData }) {
                     />
                     <SpendRow spend={spend} />
                 </div>
+            </Section>
+
+            <Section id="consistency" title="Consistency">
+                <ConsistencySection data={data} />
             </Section>
 
             <Section id="goals" title="Goals">
@@ -496,7 +502,6 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
     if (goals.status === 'failed')
         return <Alert variant="danger">Couldn’t load your goals. Please try again shortly.</Alert>
 
-    const linkOf = (g: GoalView) => (g.model === 'life' ? `/goals/${g.id}` : '/fitness?tab=goals')
     const atRisk = goals.data.filter((g) => g.verdict === 'at_risk' || g.verdict === 'missed')
     const until = addDays(today, DUE_DAYS - 1)
     const due = goals.data
@@ -518,7 +523,7 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
                     <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">Nothing at risk. Every goal is on track or waiting on data.</p>
                 ) : (
                     atRisk.map((g) => (
-                        <AreaRow key={g.id} color={COLOR.plain} to={linkOf(g)} cols="grid-cols-[5px_minmax(0,1fr)_auto]">
+                        <AreaRow key={g.id} color={COLOR.plain} to={goalLink(g)} cols="grid-cols-[5px_minmax(0,1fr)_auto]">
                             <span className="py-3">
                                 <span className="block font-medium leading-snug">{g.name}</span>
                                 <span className="block text-[13px] leading-snug text-neutral-600">{g.reason}</span>
@@ -534,7 +539,7 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
                     <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">No goal dates or checkpoints in the next two weeks.</p>
                 ) : (
                     due.map((d) => (
-                        <AreaRow key={d.id} color={COLOR.plain} to={linkOf(d.goal)}>
+                        <AreaRow key={d.id} color={COLOR.plain} to={goalLink(d.goal)}>
                             <RowText title={d.title} meta={`${d.goal.name} · ${dayLabel(d.date, today)}`} />
                             <Chevron />
                         </AreaRow>

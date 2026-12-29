@@ -1,7 +1,7 @@
 /**
- * Long-term trends from the watch's daily history: each measure averaged by
- * week or by month so years of days read as one line, and a few plain figures
- * (the average, the last four weeks, the change across the range) to go with it.
+ * Trends from the watch's daily history, up to a year back: each measure drawn
+ * day by day over a few weeks or averaged by week over months, and a few plain
+ * figures (the average, the latest stretch, the change across the range) to go with it.
  * Pure — no dates from the clock, no formatting.
  */
 
@@ -58,10 +58,10 @@ export type TrendMetric = 'kcal' | 'activeKcal' | 'steps' | 'sleepMin' | 'sleepS
  */
 const RUNNING_TOTALS: ReadonlySet<TrendMetric> = new Set(['kcal', 'activeKcal', 'steps'])
 
-export type Bucket = 'week' | 'month'
+export type Bucket = 'day' | 'week'
 
 export interface TrendPoint {
-    /** The first day of the week (a Monday) or month. */
+    /** The day itself, or the first day of the week (a Monday). */
     date: string
     /** The average per day, over the days that had a figure. */
     value: number
@@ -85,11 +85,11 @@ export function weekStart(date: string): string {
 }
 
 export function bucketStart(date: string, bucket: Bucket): string {
-    return bucket === 'week' ? weekStart(date) : `${date.slice(0, 7)}-01`
+    return bucket === 'week' ? weekStart(date) : date
 }
 
 /** A week with only a day or two of readings isn't a week's average. */
-const MIN_DAYS: Record<Bucket, number> = { week: 3, month: 8 }
+const MIN_DAYS: Record<Bucket, number> = { day: 1, week: 3 }
 
 /** The days in from–to (inclusive) that have a usable figure for the metric. */
 export function metricDays(
@@ -109,7 +109,7 @@ export function metricDays(
     return out.sort((a, b) => (a.date < b.date ? -1 : 1))
 }
 
-/** Average per day for each week or month that has enough days to mean something. */
+/** Average per day for each day or week that has enough days to mean something. */
 export function bucketAverages(values: { date: string; value: number }[], bucket: Bucket): TrendPoint[] {
     const sums = new Map<string, { total: number; days: number }>()
     for (const v of values) {
@@ -125,31 +125,27 @@ export function bucketAverages(values: { date: string; value: number }[], bucket
         .map(([date, s]) => ({ date, value: s.total / s.days, days: s.days }))
 }
 
-/** Weeks while the line can still show them; months once it covers several years. */
+/** Day by day over a few weeks, where weekly averages would leave only a handful of points; weeks beyond. */
 export function bucketFor(from: string, to: string): Bucket {
-    return (toMs(to) - toMs(from)) / DAY_MS > 365 * 3 ? 'month' : 'week'
-}
-
-/** Whether two neighbouring points are next to each other in time, or there's a gap between. */
-export function adjoins(a: TrendPoint, b: TrendPoint, bucket: Bucket): boolean {
-    const gapDays = (toMs(b.date) - toMs(a.date)) / DAY_MS
-    return bucket === 'week' ? gapDays <= 7 : gapDays <= 31
+    return (toMs(to) - toMs(from)) / DAY_MS <= 31 ? 'day' : 'week'
 }
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 
-/** How many days the "then" and "now" ends of a range are averaged over. */
-export const EDGE_DAYS = 28
-/** Fewer readings than this at either end and there's no fair comparison. */
-const MIN_EDGE_READINGS = 10
+/** How many days the "then" and "now" ends of a range are averaged over: a week each for a few weeks, else four weeks. */
+export function edgeDaysFor(from: string, to: string): number {
+    return bucketFor(from, to) === 'day' ? 7 : 28
+}
+/** Fewer than about a third of an end's days with a reading and there's no fair comparison. */
+const minEdgeReadings = (edgeDays: number) => Math.ceil(edgeDays * 0.35)
 
 export interface TrendSummary {
     /** Days with a figure in the range. */
     days: number
     average: number | null
-    /** The last four weeks of the range. */
+    /** The last `edgeDays` of the range. */
     recent: number | null
-    /** The first four weeks of data in the range. */
+    /** The first `edgeDays` of data in the range. */
     start: number | null
     /** recent − start, when both ends have enough readings and don't overlap. */
     change: number | null
@@ -157,16 +153,17 @@ export interface TrendSummary {
     lastDate: string | null
 }
 
-export function summarise(values: { date: string; value: number }[], to: string): TrendSummary {
+export function summarise(values: { date: string; value: number }[], to: string, edgeDays = 28): TrendSummary {
     if (!values.length)
         return { days: 0, average: null, recent: null, start: null, change: null, firstDate: null, lastDate: null }
     const firstDate = values[0].date
-    const recentFrom = addDaysIso(to, -(EDGE_DAYS - 1))
-    const startTo = addDaysIso(firstDate, EDGE_DAYS - 1)
+    const recentFrom = addDaysIso(to, -(edgeDays - 1))
+    const startTo = addDaysIso(firstDate, edgeDays - 1)
     const recentVals = values.filter((v) => v.date >= recentFrom).map((v) => v.value)
     const startVals = values.filter((v) => v.date <= startTo).map((v) => v.value)
-    const recent = recentVals.length >= MIN_EDGE_READINGS ? mean(recentVals) : null
-    const start = startVals.length >= MIN_EDGE_READINGS && startTo < recentFrom ? mean(startVals) : null
+    const enough = minEdgeReadings(edgeDays)
+    const recent = recentVals.length >= enough ? mean(recentVals) : null
+    const start = startVals.length >= enough && startTo < recentFrom ? mean(startVals) : null
     return {
         days: values.length,
         average: mean(values.map((v) => v.value)),

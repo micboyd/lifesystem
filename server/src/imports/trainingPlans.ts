@@ -2,6 +2,7 @@ import { Types } from 'mongoose'
 import {
     ApiError,
     GetTrainingPlansInput,
+    DeleteTrainingPlanInput,
     SaveTrainingPlanInput,
     judging,
     type ApplyError,
@@ -19,11 +20,17 @@ import { recordAuditFor, type AuditContext } from '../lib/audit'
 import { newAuditId, runWrite, type WriteDeps } from './apply'
 import { ukToday } from './nutrition'
 import { applyResult, nameKey, plain, resolveRef, sameValue, zodErrors } from './refs'
+import FitnessGoal from '../models/FitnessGoal'
+import Goal from '../models/Goal'
+import { completedEntryIds } from '../controllers/trainingPlanController'
+import { trackPlanEntries } from '../lib/planScheduleSync'
+import { expandAdds, orderTaker, placeAdds } from './placements'
 
 /**
  * get_training_plans and save_training_plan. A plan's own fields (dates,
- * goal, phases, loads, rules) are edited here; its sessions go on through
- * edit_fitness_planner, and a whole plan document is imported in the app.
+ * goal, phases, loads, rules) are edited here, and sessions can be placed in the
+ * same call; edit_fitness_planner moves or removes them. delete_training_plan
+ * does what the app's delete does, leaving the library alone.
  */
 
 const defaultDeps: WriteDeps = { audit: recordAuditFor, newAuditId, today: () => ukToday() }
@@ -253,7 +260,7 @@ export async function applySaveTrainingPlan(ctx: AuditContext, payload: unknown,
             after[k] = v ?? null
         }
         if (Object.keys(after).length) changes.push({ op: 'update', entity: 'TrainingPlan', id: sid(held._id), key: held.name, before: plain(before), after: plain(after) })
-        else warnings.push(`“${held.name}” is already like that.`)
+        else if (!input.sessions?.length) warnings.push(`“${held.name}” is already like that.`)
         // Sessions already scheduled outside new dates stay; say so.
         if (input.start || input.end) {
             const outside = await TrainingPlan.aggregate<{ n: number }>([
@@ -265,6 +272,23 @@ export async function applySaveTrainingPlan(ctx: AuditContext, payload: unknown,
             if (outside[0]?.n) warnings.push(`${outside[0].n} scheduled session(s) fall outside the new dates; they stay until moved or removed.`)
         }
     }
+    // Sessions: placed on the planner, and through it on the plan's schedule.
+    const planId = held?._id ?? new Types.ObjectId()
+    let entries: Record<string, unknown>[] = []
+    if (input.sessions?.length) {
+        const placements = expandAdds(input.sessions.map((s) => ({ ...s, plan: sid(planId) })), 'sessions', errors, warnings)
+        if (!placements) return applyResult({ errors, warnings, changes: [] }, opts)
+        const [workouts, sessions, onDates] = await Promise.all([
+            Workout.find({ user: userId }).select('name').lean<{ _id: Types.ObjectId; name: string }[]>(),
+            ConditioningSession.find({ user: userId }).select('name').lean<{ _id: Types.ObjectId; name: string }[]>(),
+            FitnessPlanEntry.find({ user: userId, date: { $in: [...new Set(placements.map((p) => p.date))] } }).select('date part order kind workout session plan').lean(),
+        ])
+        const plan = { _id: planId, name, planStart: start, planEnd: end }
+        const placed = await placeAdds({ userId, placements, path: 'sessions', workouts, sessions, plans: [plan], onDates, takeOrder: orderTaker(onDates), today: deps.today(), errors, warnings })
+        entries = placed.docs
+        changes.push(...placed.changes)
+    }
+
     const toDoc = () => ({
         name,
         planStart: start,
@@ -278,11 +302,61 @@ export async function applySaveTrainingPlan(ctx: AuditContext, payload: unknown,
     return runWrite(ctx, 'fitness.save_training_plan', { errors, warnings, changes }, opts, deps, async (session) => {
         if (!held) {
             const last = await TrainingPlan.findOne({ user: userId }).sort({ order: -1 }).select('order').session(session).lean()
-            await TrainingPlan.create([{ user: userId, ...toDoc(), order: last ? (last.order ?? 0) + 1 : 0 }], { session })
+            await TrainingPlan.create([{ _id: planId, user: userId, ...toDoc(), order: last ? (last.order ?? 0) + 1 : 0 }], { session })
         } else {
             const doc = toDoc()
             await TrainingPlan.updateOne({ _id: held._id, user: userId }, { $set: doc, ...(goal === undefined ? { $unset: { goal: 1 } } : {}) }, { session })
         }
+        if (entries.length) {
+            const track = await trackPlanEntries(userId, { _id: { $in: [] } }, session)
+            const created = await FitnessPlanEntry.insertMany(entries, { session })
+            await track.sync({ _id: { $in: created.map((d) => d._id) } })
+        }
         return new Map()
+    })
+}
+
+// ---------------------------------------------------------------- delete_training_plan
+
+/** Delete a plan and the planner entries it placed, keeping the done ones unless told otherwise. */
+export async function applyDeleteTrainingPlan(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: WriteDeps = defaultDeps): Promise<ApplyResult<Record<string, unknown>>> {
+    const parsed = DeleteTrainingPlanInput.safeParse(payload)
+    if (!parsed.success) return applyResult({ errors: zodErrors(parsed.error), warnings: [], changes: [] }, opts)
+    const input = parsed.data
+    const userId = ctx.userId
+    const hit = resolveRef(await TrainingPlan.find({ user: userId }).lean<PlanDoc[]>(), input.plan, 'training plan')
+    if (!hit.item) return applyResult({ errors: [{ path: 'plan', message: hit.error! }], warnings: [], changes: [] }, opts)
+    const plan = hit.item
+
+    const placed = await FitnessPlanEntry.find({ user: userId, plan: plan._id }).populate('workout', 'name').populate('session', 'name').sort({ date: 1, order: 1 }).lean()
+    // Matched to logs by item id, so the populated names are put back to ids.
+    const refs = placed.map((e) => ({ _id: e._id, kind: e.kind, date: e.date, workout: sid(e.workout?._id), session: sid(e.session?._id) }))
+    const done = new Set((await completedEntryIds(userId, refs)).map(sid))
+    const kept = input.keep_completed ? placed.filter((e) => done.has(sid(e._id))) : []
+    const going = placed.filter((e) => !kept.includes(e))
+    const label = (e: (typeof placed)[number]) => `${e.date} ${e.part}: ${((e.kind === 'workout' ? e.workout : e.session) as unknown as { name: string } | null)?.name ?? '(deleted item)'}`
+
+    const changes: Change[] = [
+        { op: 'delete', entity: 'TrainingPlan', id: sid(plan._id), key: plan.name, before: plain(plan) },
+        ...going.map((e): Change => ({ op: 'delete', entity: 'FitnessPlanEntry', id: sid(e._id), key: `${label(e)}${done.has(sid(e._id)) ? ' (done)' : ''}`, before: plain(e) })),
+        ...kept.map((e): Change => ({ op: 'update', entity: 'FitnessPlanEntry', id: sid(e._id), key: `${label(e)} (done)`, before: { plan: plan.name }, after: { plan: null } })),
+    ]
+    const warnings: string[] = []
+    const onGarmin = going.filter((e) => e.garmin).length
+    if (onGarmin) warnings.push(`${onGarmin} of the removed ${onGarmin === 1 ? 'entry is' : 'entries are'} on the Garmin calendar and will come off the watch too.`)
+    const served = { user: userId, 'servedBy.trainingPlans': plan._id }
+    const goals = [...(await FitnessGoal.find(served).select('title').lean()), ...(await Goal.find(served).select('title').lean())]
+    if (goals.length) warnings.push(`${goals.length} ${goals.length === 1 ? 'goal names' : 'goals name'} this plan and will show it as deleted.`)
+
+    const extra = { plan: plan.name, entriesRemoved: going.length, entriesKept: kept.length }
+    return runWrite(ctx, 'fitness.delete_training_plan', { errors: [], warnings, changes, extra }, opts, deps, async (session) => {
+        const goingIds = going.map((e) => e._id)
+        const removed = new Map<string, Record<string, unknown>>([[sid(plan._id), plain(plan)]])
+        for (const d of await FitnessPlanEntry.find({ user: userId, _id: { $in: goingIds } }).session(session).lean()) removed.set(sid(d._id), plain(d))
+        await TrainingPlan.deleteOne({ _id: plan._id, user: userId }, { session })
+        if (kept.length) await FitnessPlanEntry.updateMany({ user: userId, _id: { $in: kept.map((e) => e._id) } }, { $set: { plan: null } }, { session })
+        // Last: it can reach Garmin, which a rollback can't undo.
+        if (goingIds.length) await FitnessPlanEntry.deleteMany({ user: userId, _id: { $in: goingIds } }, { session })
+        return removed
     })
 }

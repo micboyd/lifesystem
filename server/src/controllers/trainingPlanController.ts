@@ -849,7 +849,7 @@ export async function updatePlan(req: AuthRequest, res: Response) {
  * The ids of the given planner entries that have been done — a log exists for
  * their library item on their day. Matches the planner's own tick.
  */
-async function completedEntryIds(
+export async function completedEntryIds(
     userId: string,
     entries: {
         _id: Types.ObjectId

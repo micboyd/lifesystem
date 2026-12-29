@@ -31,13 +31,16 @@ import { listBirthdays } from '../services/birthdays'
 import { listStatuses } from '../services/dayStatus'
 import { listReminders } from '../services/reminders'
 import { listMonthNotes } from '../services/monthNotes'
+import { listBlocks } from '../services/blocks'
+import BlockBandRow from '../components/blocks/BlockBandRow'
+import BlockPanels, { type BlockPanel } from '../components/blocks/BlockPanels'
 import { listRows, createRow, updateRow, deleteRow, listValues, setValue } from '../services/totals'
 import { useUndoDelete } from '../context/UndoDeleteContext'
 import { useAuth } from '../context/AuthContext'
 import { useCalendars } from '../context/CalendarsContext'
 import { useCalendarFilters } from '../components/useCalendarFilters'
 import { DAY_STATUS_OPTIONS } from '../types'
-import type { Event, Part, DayStatus, TotalRow, Reminder, MonthNote, Birthday } from '../types'
+import type { Block, Event, Part, DayStatus, TotalRow, Reminder, MonthNote, Birthday } from '../types'
 import type { CalendarRow } from '../lib/calendarFilters'
 import ConfirmModal from '../components/ConfirmModal'
 import EventDetailModal from '../components/calendar/EventDetailModal'
@@ -142,7 +145,7 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
     const today = new Date()
     const { user } = useAuth()
     const { byId: calendarsById, setVisible } = useCalendars()
-    const { types: hiddenTypes, rows: hiddenRows } = useCalendarFilters()
+    const { types: hiddenTypes, rows: hiddenRows, blocks: showBlocks } = useCalendarFilters()
     // ?date=YYYY-MM-DD (from the dashboard's "Open day") opens that day's month;
     // ?view=day opens the day itself (today when no date is given).
     const [searchParams] = useSearchParams()
@@ -159,6 +162,9 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
     const [reminders, setReminders] = useState<Reminder[]>([])
     const [birthdays, setBirthdays] = useState<Birthday[]>([])
     const [monthNotes, setMonthNotes] = useState<MonthNote[]>([])
+    const [blocks, setBlocks] = useState<Block[]>([])
+    const [blockPanel, setBlockPanel] = useState<BlockPanel | null>(null)
+    const blocksVersion = useDataVersion('blocks')
     const [rows, setRows] = useState<TotalRow[]>([])
     const [values, setValues] = useState<Record<string, number>>({})
     const [detailEvent, setDetailEvent] = useState<Event | null>(null)
@@ -227,8 +233,10 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
             listBirthdays(),
             listReminders(from, to),
             listMonthNotes(monthKeyOf(from), monthKeyOf(to)),
+            // Only a label over the grid: if it fails, the calendar still loads.
+            listBlocks(from, to).catch(() => []),
         ])
-            .then(([evts, sts, bdays, rems, notes]) => {
+            .then(([evts, sts, bdays, rems, notes, blks]) => {
                 // A quicker click on to another month/year wins; drop stale replies.
                 if (latestKey.current !== key) return
                 setEvents(evts as Event[])
@@ -236,6 +244,7 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                 setBirthdays(bdays)
                 setReminders(rems)
                 setMonthNotes(notes)
+                setBlocks(blks)
                 setLoadedKey(key)
             })
             .catch(() => {
@@ -246,6 +255,7 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                 setBirthdays([])
                 setReminders([])
                 setMonthNotes([])
+                setBlocks([])
             })
 
         if (totalsOn) {
@@ -266,7 +276,7 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
 
     useEffect(() => {
         reload()
-    }, [reload])
+    }, [reload, blocksVersion])
 
     // Undo-delete. An undo can land after the view has moved to another month,
     // so it reloads whatever range is showing by then.
@@ -844,6 +854,9 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                                     statuses={visibleStatuses}
                                     reminders={reminders}
                                     monthNotes={monthNotes}
+                                    blocks={showBlocks ? blocks : null}
+                                    onOpenBlock={(block) => setBlockPanel({ kind: 'details', block })}
+                                    onAddBlock={(startDate, endDate) => setBlockPanel({ kind: 'new', startDate, endDate })}
                                     onEditMonthNote={(note) =>
                                         setNoteEdit({ note, month: note.startMonth })
                                     }
@@ -889,6 +902,8 @@ export function CalendarBody({ embedded = false }: { embedded?: boolean } = {}) 
                 onClose={() => setNoteEdit(null)}
                 onSaved={reload}
             />
+
+            <BlockPanels panel={blockPanel} onChange={setBlockPanel} />
 
             <EventDetailModal
                 event={detailEvent}
@@ -1134,6 +1149,11 @@ interface MonthBlockProps {
     statuses: DayStatus[]
     reminders: Reminder[]
     monthNotes: MonthNote[]
+    /** Null while blocks are switched off in Filters. */
+    blocks: Block[] | null
+    onOpenBlock: (block: Block) => void
+    /** Start a new block, on this month's first and last day. */
+    onAddBlock: (startDate: string, endDate: string) => void
     onEditMonthNote: (note: MonthNote) => void
     onAddMonthNote: (month: string) => void
     totalsOn: boolean
@@ -1179,6 +1199,9 @@ function MonthBlock({
     statuses,
     reminders,
     monthNotes,
+    blocks,
+    onOpenBlock,
+    onAddBlock,
     onEditMonthNote,
     onAddMonthNote,
     totalsOn,
@@ -1235,6 +1258,18 @@ function MonthBlock({
     const colSpan = showTotalCol ? dayNums.length + 2 : dayNums.length + 1
     const monthStart = dateKey(year, month, 1)
     const monthEnd = dateKey(year, month, total)
+    // Beside "Add note" from sm up. A phone's header has no room for it, so there it
+    // sits in the grid's empty corner and the header keeps its one line.
+    const addBlockLink = (className: string) => (
+        <button
+            type="button"
+            onClick={() => onAddBlock(monthStart, monthEnd)}
+            aria-label={`Add a block in ${MONTHS[month]} ${year}`}
+            className={`h-7 items-center whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-600 underline underline-offset-4 hover:text-neutral-900 sm:tracking-[0.12em] ${className}`}
+        >
+            Add block
+        </button>
+    )
     const monthEventCount = events.filter((e) => e.startDate >= monthStart && e.startDate <= monthEnd).length
 
     return (
@@ -1249,6 +1284,7 @@ function MonthBlock({
                     onEdit={onEditMonthNote}
                     onAdd={onAddMonthNote}
                 />
+                {blocks && addBlockLink('hidden sm:inline-flex')}
                 <span className="ml-auto flex items-center gap-4 text-[13px] text-neutral-600">
                     <AlcoholTab
                         events={alcoholEventsInMonth(allEvents, monthKey(year, month))}
@@ -1269,6 +1305,7 @@ function MonthBlock({
                     <thead>
                         <tr className="border-b border-hairline">
                             <th className="sticky left-0 z-10 w-[78px] bg-white pb-3 pr-2 pt-2.5 sm:w-[104px] sm:pr-3 text-left align-bottom text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
+                                {blocks && addBlockLink('mb-1.5 flex sm:hidden')}
                                 Part
                             </th>
                             {dayNums.map((day) => {
@@ -1322,6 +1359,17 @@ function MonthBlock({
                         </tr>
                     </thead>
                     <tbody>
+                        {blocks && (
+                            <BlockBandRow
+                                year={year}
+                                month={month}
+                                days={total}
+                                blocks={blocks}
+                                todayClass={TODAY_COL_LINE}
+                                totalCol={showTotalCol}
+                                onOpen={onOpenBlock}
+                            />
+                        )}
                         {PERIODS.map((period) => (
                             <tr
                                 key={period.key}

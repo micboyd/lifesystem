@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { baseName, readUnit } from './ingredientUnitController'
+import { readUnit } from './ingredientUnitController'
+import { baseName } from '../lib/ingredientNames'
 
 describe('baseName', () => {
     it('drops the prep notes after a comma', () => {

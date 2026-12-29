@@ -10,8 +10,8 @@ import { listHabits, listLogs as listHabitLogs, checkHabit, uncheckHabit } from 
 import { listWalks, type Walk } from '../../services/walks'
 import { walkDayItems } from '../../lib/walking'
 import { useDataVersion, useInvalidate } from '../../context/DataSyncContext'
-import { useAuth } from '../../context/AuthContext'
 import { WEEKDAYS_LONG, parseDateKey, todayKey } from '../../lib/calendar'
+import { awaitsRun } from '../../lib/garminRun'
 import { iconForHabit } from '../../lib/habitIcons'
 import {
     DAY_PARTS,
@@ -101,10 +101,8 @@ export function useDayRecords(date: string) {
             const logged = new Set<string>()
             for (const l of workouts) if (l.workout && l.date === date) logged.add(sessionKey('workout', l.workout))
             for (const l of sessions) if (l.session && l.date === date) logged.add(sessionKey('conditioning', l.session))
-            // A session still to tick off today or earlier: see if its run is on Garmin yet.
-            const waiting = training.some(
-                (e) => e.kind === 'conditioning' && e.session && !e.skipped && !logged.has(sessionKey('conditioning', e.session._id))
-            )
+            // A session today or earlier with no run attached, ticked off or not: see if it's on Garmin yet.
+            const waiting = training.some((e) => awaitsRun(e, sessions))
             if (waiting && date <= todayKey()) void checkGarminRunsQuietly(date, date)
             setState({
                 date,
@@ -149,7 +147,6 @@ export default function YourDayWidget({
     const invalidate = useInvalidate()
     const nutrition = useNutritionToday(date)
     const { records, setRecords } = useDayRecords(date)
-    const selection = useAuth().user?.settings?.perfectDay
 
     const day = useMemo<YourDay | null>(() => {
         if (!records || nutrition.loading) return null
@@ -164,9 +161,8 @@ export default function YourDayWidget({
             eaten: nutrition.eaten,
             weightLogs: nutrition.weightLogs,
             weightRate: nutrition.ratePerWeek,
-            selection,
         })
-    }, [records, nutrition, date, today, nowMin, selection])
+    }, [records, nutrition, date, today, nowMin])
 
     async function toggleHabit(habitId: string) {
         if (!records) return
@@ -237,7 +233,6 @@ export default function YourDayWidget({
                         iconTone="text-neutral-700"
                         note={day.perfect ? 'All done' : `${day.total - day.done} left to do`}
                         noteTone={day.perfect ? 'text-success' : 'text-neutral-600'}
-                        to="/perfect-day"
                     />
                 )}
                 <Targets nutrition={nutrition} />
@@ -273,7 +268,7 @@ function headlineOf(day: YourDay, date: string, today: string): string {
     const n = (k: number) =>
         ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'][k] ?? String(k)
     if (day.total === 0) return date >= today ? 'Nothing planned yet.' : 'Nothing was planned that day.'
-    if (day.perfect) return date === today ? 'Everything’s done. A perfect day.' : 'A perfect day.'
+    if (day.perfect) return date === today ? 'Everything’s done.' : 'Everything was done that day.'
     if (date > today) return `${n(day.total)} ${day.total === 1 ? 'thing' : 'things'} planned.`
     if (date < today) return `${n(day.done)} of ${day.total} done that day.`
     const done = `${n(day.done)} of ${day.total} done`
@@ -285,9 +280,6 @@ function Title() {
     return (
         <div className="mb-4 flex items-baseline justify-between gap-4">
             <h2 className="text-lg font-medium tracking-[-0.02em] text-neutral-900">Your day</h2>
-            <Link to="/perfect-day" className="text-[13px] font-medium text-neutral-500 transition-colors hover:text-neutral-900">
-                What makes a perfect day
-            </Link>
         </div>
     )
 }
@@ -358,8 +350,8 @@ function NextUp({
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-success text-white" aria-hidden="true">
                     <i className="fa-solid fa-check" />
                 </span>
-                <p className="mt-4 text-2xl font-semibold tracking-[-0.025em] text-neutral-950">Perfect day</p>
-                <p className="mt-1 text-[14px] leading-6 text-neutral-600">Everything’s done. Enjoy the rest of it.</p>
+                <p className="mt-4 text-2xl font-semibold tracking-[-0.025em] text-neutral-950">All done</p>
+                <p className="mt-1 text-[14px] leading-6 text-neutral-600">Enjoy the rest of it.</p>
             </div>
         )
 
@@ -377,7 +369,7 @@ function NextUp({
                     {over
                         ? 'Calories ran over today — keep the rest of it light.'
                         : missed
-                          ? 'A meal was skipped, so not a perfect one — tomorrow’s a fresh start.'
+                          ? 'A meal was skipped — tomorrow’s a fresh start.'
                           : 'Plan some training or meals and they’ll show here.'}
                 </p>
             </div>

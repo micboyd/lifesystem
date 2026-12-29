@@ -1,24 +1,23 @@
-import { BarButton, PageHero } from '../components/Blok'
+import { BarButton } from '../Blok'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import Container from '../components/Container'
-import { Card } from '../components/Card'
-import Input from '../components/Input'
-import Textarea from '../components/Textarea'
-import Button from '../components/Button'
-import Modal from '../components/Modal'
-import Drawer from '../components/Drawer'
-import Spinner from '../components/Spinner'
-import ConfirmModal from '../components/ConfirmModal'
-import DatePicker, { type DatePickerValue } from '../components/DatePicker'
-import DropdownMenu from '../components/DropdownMenu'
-import Rating from '../components/Rating'
+import { Card } from '../Card'
+import Input from '../Input'
+import Textarea from '../Textarea'
+import Button from '../Button'
+import Modal from '../Modal'
+import Drawer from '../Drawer'
+import Spinner from '../Spinner'
+import ConfirmModal from '../ConfirmModal'
+import DatePicker, { type DatePickerValue } from '../DatePicker'
+import DropdownMenu from '../DropdownMenu'
+import Rating from '../Rating'
 import {
     DAYS_SINCE_COLORS,
     DAYS_SINCE_COLOR_CLASSES,
     type DaysSinceItem,
     type DaysSinceColor,
     type DaysSinceCheckIn,
-} from '../types'
+} from '../../types'
 import {
     listDaysSince,
     createDaysSince,
@@ -27,8 +26,8 @@ import {
     resetDaysSince,
     listCheckIns,
     upsertCheckIn,
-} from '../services/daysSince'
-import { todayKey, addDays } from '../lib/calendar'
+} from '../../services/daysSince'
+import { todayKey, addDays } from '../../lib/calendar'
 import {
     daysBetween,
     bestDays,
@@ -37,7 +36,7 @@ import {
     milestoneProgress,
     isMilestoneDay,
     formatStartDate,
-} from '../lib/daysSince'
+} from '../../lib/daysSince'
 
 const CHECK_IN_WINDOW = 14
 
@@ -206,14 +205,18 @@ export default function DaysSince() {
     }
 
     return (
-        <Container as="main" className="py-10">
-            <PageHero
-                eyebrow={`${items.length} ${items.length === 1 ? 'counter' : 'counters'} · reset any time`}
-                title="Days since"
-                actions={items.length > 0 ? <BarButton solid onClick={openAdd}>New counter</BarButton> : undefined}
-            />
-            <div className="mt-4 sm:hidden">{items.length > 0 && <BarButton solid onClick={openAdd}>New counter</BarButton>}</div>
-            <div className="mt-6 sm:mt-8" />
+        <>
+            {items.length > 0 && (
+                <div className="mb-4 flex items-center justify-between gap-3">
+                    <p className="text-[13px] text-neutral-600">
+                        {items.length} {items.length === 1 ? 'counter' : 'counters'}
+                    </p>
+                    <BarButton solid onClick={openAdd}>
+                        New counter
+                    </BarButton>
+                </div>
+            )}
+
 
             {loading ? (
                 <div className="grid place-items-center py-20">
@@ -557,6 +560,6 @@ export default function DaysSince() {
                 onConfirm={() => deleteTarget && void handleDelete(deleteTarget)}
                 onClose={() => setDeleteTarget(null)}
             />
-        </Container>
+        </>
     )
 }

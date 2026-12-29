@@ -43,6 +43,8 @@ export const PlannerAdd = z.object({
     repeat: PlannerRepeat.optional().describe('Place it again every so many weeks on the same weekday.'),
 })
 
+export type PlannerAddT = z.infer<typeof PlannerAdd>
+
 const ItemSwap = z.object({
     workout: ItemRef.optional(),
     session: ItemRef.optional(),
@@ -126,5 +128,12 @@ export const SaveTrainingPlanInput = z.object({
     phases: z.array(PhaseInput).max(30).optional().describe('Merged by name; fields left out keep their value.'),
     loads: z.array(LoadInput).max(400).optional().describe('Merged by exercise and start day; fields left out keep their value, null clears one.'),
     readiness_rules: z.array(z.string().min(1).max(400)).max(30).optional().describe('Replaces the list.'),
+    sessions: z.array(PlannerAdd.omit({ plan: true })).max(MAX_PLANNER_ADDS).optional().describe(`Workouts and conditioning sessions to put on the plan and the planner, each on a day or repeating. At most ${MAX_PLANNER_ADDS} entries once repeats are expanded. Adds only: one already placed isn’t placed twice.`),
 })
 export type SaveTrainingPlanInputT = z.infer<typeof SaveTrainingPlanInput>
+
+export const DeleteTrainingPlanInput = z.object({
+    plan: ItemRef.describe('The plan to delete, by id or name.'),
+    keep_completed: z.boolean().default(true).describe('true (default): sessions already done stay on the planner, no longer tied to a plan. false: they go too. Logs always stay.'),
+})
+export type DeleteTrainingPlanInputT = z.infer<typeof DeleteTrainingPlanInput>

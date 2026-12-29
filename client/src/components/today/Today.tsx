@@ -41,6 +41,7 @@ import type { Bedtime } from '../../lib/bedtime'
 import { AreaRow, CAPS, DoneTick, FigureStrip, NextAction, RowText, TickBox } from '../Blok'
 import type { Birthday, DaysUntilItem, Event, Part, Reminder } from '../../types'
 import TodoSnapshot from '../todos/TodoSnapshot'
+import CurrentBlock from '../blocks/CurrentBlock'
 
 /* AdminLife 3.0 Today. The day's progress, the one next thing in black, the
    numbers that matter, what's left today, a peek at tomorrow, and a single grey
@@ -166,7 +167,6 @@ export function useYourDay(
 ): { day: YourDay | null; toggleHabit: (id: string) => void } {
     const nutrition = useNutritionToday(date)
     const { records, setRecords } = useDayRecords(date)
-    const selection = useAuth().user?.settings?.perfectDay
     const invalidate = useInvalidate()
     const today = todayKey()
     const day = useMemo<YourDay | null>(() => {
@@ -185,9 +185,8 @@ export function useYourDay(
             eaten: nutrition.eaten,
             weightLogs: nutrition.weightLogs,
             weightRate: nutrition.ratePerWeek,
-            selection,
         })
-    }, [records, nutrition, date, today, nowMin, selection])
+    }, [records, nutrition, date, today, nowMin])
 
     async function toggleHabit(habitId: string) {
         if (!records) return
@@ -351,6 +350,7 @@ export default function Today() {
                         {greeting()}
                         {firstName ? `, ${firstName}` : ''}.
                     </h1>
+                    <CurrentBlock today={today} />
                 </div>
                 {!day ? (
                     <div aria-hidden="true" className="w-full sm:w-[360px]">
@@ -594,12 +594,6 @@ function Progress({ day }: { day: YourDay }) {
             <p className="order-2 flex shrink-0 items-baseline gap-2.5 text-[13px] font-medium sm:mb-2 sm:justify-between sm:font-normal">
                 <span className="hidden text-neutral-600 sm:inline">
                     Your day
-                    <Link
-                        to="/perfect-day"
-                        className="ml-2.5 text-neutral-900 underline decoration-neutral-300 underline-offset-[3px] hover:decoration-neutral-900"
-                    >
-                        Perfect day
-                    </Link>
                 </span>
                 <span className="sm:font-medium">
                     {day.done} of {day.total}
@@ -1542,7 +1536,7 @@ function Context({
                     </div>
                 )}
                 {countdowns.list.length > 0 && (
-                    <Link to="/days-until" className="grid grid-cols-3 gap-6">
+                    <Link to="/days" className="grid grid-cols-3 gap-6">
                         {countdowns.list.map((c) => (
                             <div key={c.label}>
                                 <p className="text-[28px] leading-none tracking-[-0.03em]">

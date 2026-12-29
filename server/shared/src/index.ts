@@ -3,6 +3,7 @@ export * from './finance'
 export * from './nutrition'
 export * from './fitness'
 export * from './calendar'
+export * from './blocks'
 export * from './body'
 export * from './goals'
 

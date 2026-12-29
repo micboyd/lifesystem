@@ -16,7 +16,7 @@ import type { IConditioningSession } from '../models/ConditioningSession'
 import { buildWatchWorkout } from '../lib/watchSteps'
 import { providerFor } from './account'
 import { GarminError, type ActivityBrief, type GarminWorkoutProvider } from './provider'
-import { activityDate, candidatesFor, logMinutes, matchActivities, unrollSteps } from './activityMatch'
+import { activityDate, candidatesFor, isRunSession, logMinutes, matchActivities, unrollSteps } from './activityMatch'
 
 /** How long a day's activity list is trusted before asking Garmin again. */
 const AUTO_TTL_MS = 10 * 60 * 1000
@@ -242,11 +242,11 @@ export async function checkActivities(
             _id: String(e._id),
             date: e.date,
             workoutId: e.garmin?.workoutId ?? null,
-            runLike:
-                !!e.garmin?.workoutId ||
-                !!e.session?.watchSteps?.length ||
-                e.session?.category === 'Cardio' ||
-                e.session?.category === 'Endurance',
+            runLike: isRunSession({
+                name: e.session!.name,
+                category: e.session!.category,
+                onWatch: !!e.garmin?.workoutId || !!e.session!.watchSteps?.length,
+            }),
         })),
         activities,
         taken

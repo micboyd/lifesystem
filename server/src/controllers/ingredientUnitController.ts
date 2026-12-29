@@ -1,22 +1,13 @@
 import { Response } from 'express'
 import { AuthRequest } from '../middleware/auth'
 import IngredientUnit from '../models/IngredientUnit'
-import { keyOf } from './shoppingController'
+import { baseName, keyOf } from '../lib/ingredientNames'
 
 /**
  * Pack sizes: how each ingredient is sold ("a head of broccoli ≈ 380 g"), so
  * the shopping list can say how many to pick up. Kept by line key, so
  * "Broccoli, small florets" and "broccoli" share one.
  */
-
-/** What's bought, without the notes: "Broccoli, small florets" → "Broccoli", "Butter beans (tin, drained)" → "Butter beans". */
-export function baseName(name: string): string {
-    return name
-        .replace(/\([^)]*\)?/g, ' ')
-        .split(',')[0]
-        .trim()
-        .replace(/\s+/g, ' ')
-}
 
 /** Reads `{ name, unit, grams }` — or says why it isn’t one. */
 export function readUnit(

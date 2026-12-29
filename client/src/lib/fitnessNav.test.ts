@@ -19,7 +19,6 @@ describe('fitnessPlace', () => {
         expect(fitnessPlace('conditioning', null)).toEqual({ tab: 'library', view: 'conditioning' })
         expect(fitnessPlace('records', null)).toEqual({ tab: 'history', view: 'records' })
         expect(fitnessPlace('plans', null)).toEqual({ tab: 'library', view: 'plans' })
-        expect(fitnessPlace('goals', null)).toEqual({ tab: 'coach', view: 'goals' })
         expect(fitnessPlace('stats', null)).toEqual({ tab: 'coach', view: 'today' })
         expect(fitnessPlace('body', null)).toEqual({ tab: 'body', view: '' })
     })

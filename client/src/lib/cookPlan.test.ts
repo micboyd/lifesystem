@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_MEALS, BBQ, BOXED, busyWeek, EGGS, entry, FAJITA, GREEK, MOZZARELLA, TIKKA, YOGURT } from './__cookFixtures'
-import { bucketOf, buildCookPlan, defaultCookDay, minutesLeft, onTheGo, plannedMeals, roughTime, type CookPlan } from './cookPlan'
+import { ALL_MEALS, BBQ, BOXED, busyWeek, CREAMY, EGGS, entry, FAJITA, GREEK, MOZZARELLA, THAI, TIKKA, YOGURT } from './__cookFixtures'
+import { bucketOf, buildCookPlan, defaultCookDay, minutesLeft, onTheGo, roughTime, sortMeals, type CookPlan } from './cookPlan'
 import { spoons, wholeOnes } from './cookMeasures'
+import type { Meal, MealPlanEntry } from '../types'
 import { minutesIn, parseMethod, prepClauses } from './cookRecipe'
 
 const SUN = '2026-12-27'
 const plan = (entries = busyWeek(), shelves = 2): CookPlan =>
-    buildCookPlan(plannedMeals(entries, ALL_MEALS, SUN, '2027-01-10').meals, { cookDay: SUN, shelves })!
+    buildCookPlan(planned(entries), { cookDay: SUN, shelves })!
+const planned = (entries: MealPlanEntry[]) => {
+    const by = new Map<string, { meal: Meal; dates: string[] }>()
+    for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
+        const meal = ALL_MEALS.find((m) => m._id === e.meal)!
+        by.set(meal._id, { meal, dates: [...(by.get(meal._id)?.dates ?? []), e.date] })
+    }
+    return sortMeals([...by.values()])
+}
 const find = (p: CookPlan, text: RegExp) => p.steps.filter((s) => text.test(s.text))
 const last = <T,>(list: T[]): T => list[list.length - 1]
 const times = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
@@ -53,22 +62,11 @@ describe('what gets cooked', () => {
         expect(bucketOf({ ...BBQ, method: [] })).toBe('noRecipe')
     })
 
-    it('counts only what’s still to be eaten from the cooking day', () => {
-        const { meals, unknown } = plannedMeals(
-            [
-                entry(BBQ, '2026-12-26'),
-                entry(BBQ, '2026-12-28'),
-                entry(BBQ, '2026-12-29', { status: 'eaten' }),
-                entry(BBQ, '2026-12-30', { status: 'skipped' }),
-                entry(BBQ, '2026-12-31', { away: true }),
-                entry(BBQ, '2026-12-31', { meal: undefined, name: 'Pizza out' }),
-            ],
-            ALL_MEALS,
-            SUN,
-            '2027-01-03'
-        )
-        expect(meals.map((m) => m.dates)).toEqual([['2026-12-28']])
-        expect(unknown).toEqual(['Pizza out'])
+    it('goes where you put it, unless there’s nothing to make', () => {
+        const rows = [BBQ, EGGS, YOGURT].map((meal) => ({ meal, dates: [SUN] }))
+        const buckets = (moved = {}) => sortMeals(rows, moved).map((m) => m.bucket)
+        expect(buckets()).toEqual(['cook', 'day', 'none'])
+        expect(buckets({ [BBQ._id]: 'day', [EGGS._id]: 'cook', [YOGURT._id]: 'cook' })).toEqual(['day', 'cook', 'none'])
     })
 
     it('cooks the day before a week that’s still ahead', () => {
@@ -262,7 +260,7 @@ describe('timing', () => {
     })
 
     it('has nothing to say when nothing needs cooking', () => {
-        expect(buildCookPlan(plannedMeals([entry(EGGS, '2026-12-28')], ALL_MEALS, SUN, '2027-01-03').meals, { cookDay: SUN, shelves: 2 })).toBeNull()
+        expect(buildCookPlan(planned([entry(EGGS, '2026-12-28')]), { cookDay: SUN, shelves: 2 })).toBeNull()
     })
 })
 
@@ -283,5 +281,59 @@ describe('cooking it', () => {
 
     it('rounds times to something believable', () => {
         expect([roughTime(162), roughTime(120), roughTime(12)]).toEqual(['2 h 40 min', '2 h', '12 min'])
+    })
+})
+
+describe('trays, sauces and late additions', () => {
+    const dates = (n: number) => times(n, () => '2027-01-04')
+    const cook = (meals: [Meal, number][], shelves = 2) => buildCookPlan(sortMeals(meals.map(([meal, n]) => ({ meal, dates: dates(n) }))), { cookDay: SUN, shelves })!
+    const one = (p: CookPlan, text: RegExp) => {
+        expect(find(p, text)).toHaveLength(1)
+        return find(p, text)[0]
+    }
+    const end = (s: CookPlan['steps'][number]) => s.start + s.hands + (s.passive?.mins ?? 0)
+
+    it('works out a quarter now and the rest later', () => {
+        const p = cook([[THAI, 7]])
+        expect(one(p, /^Toss/).text).toContain('a quarter of the curry paste (44 g')
+        expect(one(p, /^Sauce/).text).toContain('the rest of the paste (131 g')
+    })
+
+    it('makes the sauce and rice while the tray is in, and spoons it over what’s boxed', () => {
+        const p = cook([[THAI, 7]])
+        const roast = one(p, /^Toss/)
+        const sauce = one(p, /^Sauce/)
+        expect(sauce.start).toBeGreaterThanOrEqual(roast.start + roast.hands)
+        expect(end(sauce)).toBeLessThanOrEqual(end(roast))
+        expect(one(p, /^Boil the rice/).start).toBeLessThan(end(roast))
+        expect(one(p, /Spoon the sauce over/).kind).toBe('box')
+    })
+
+    it('gives what goes in later its own step and timer', () => {
+        const p = cook([[CREAMY, 7]])
+        const first = one(p, /^Toss/)
+        expect(first).toMatchObject({ passive: { mins: 20 } })
+        expect(first.text).not.toMatch(/broccoli|until/)
+        expect(one(p, /^Add the broccoli \(1\.05 kg\) and roast for another 15 minutes, until/)).toMatchObject({ after: first.id, passive: { mins: 15 } })
+        const cheese = one(p, /^Stir in the soft cheese \(630 g\) off the heat/)
+        expect(cheese.start).toBeGreaterThanOrEqual(end(one(p, /^Sauce/)))
+    })
+
+    it('counts the potatoes once, halved before they’re boiled', () => {
+        const p = cook([[CREAMY, 7]])
+        expect(end(one(p, /^Halve the potatoes \(3\.01 kg\)/))).toBeLessThanOrEqual(one(p, /^Boil the halved/).start)
+        expect(find(p, /potato water/)[0].amounts.map((a) => a.name)).toEqual(['Light soft cheese'])
+        expect(one(p, /^Potatoes are done/)).toBeTruthy()
+    })
+
+    it('goes by the trays the recipe needs, so two dishes take turns in the oven', () => {
+        const p = cook([[THAI, 7], [CREAMY, 7]])
+        const oven = p.steps.filter((s) => s.passive?.heat === 'oven' && s.kind === 'cook')
+        const [a, b] = [THAI, CREAMY].map((m) => oven.filter((s) => m.name.startsWith(s.meals[0])))
+        const [first, second] = a[0].start < b[0].start ? [a, b] : [b, a]
+        expect(second[0].start + second[0].hands).toBeGreaterThanOrEqual(end(last(first)))
+        // One shelf: two rounds or more, the sauce still made once.
+        expect(find(cook([[THAI, 7]], 1), /^Toss/).length).toBeGreaterThan(1)
+        one(cook([[THAI, 7]], 1), /^Sauce/)
     })
 })

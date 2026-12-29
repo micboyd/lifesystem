@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidatesFor, logMinutes, matchActivities, unrollSteps } from './activityMatch'
+import { candidatesFor, isRunSession, logMinutes, matchActivities, unrollSteps } from './activityMatch'
 import type { ActivityBrief } from './provider'
 
 function act(id: string, over: Partial<ActivityBrief> = {}): ActivityBrief {
@@ -59,6 +59,11 @@ describe('matchActivities', () => {
         expect(matchActivities([{ ...entry('e1'), runLike: false }], [act('a1')], new Set())).toEqual([])
     })
 
+    it('links the run session when something that isn’t a run is on the same day', () => {
+        const links = matchActivities([{ ...entry('sauna'), runLike: false }, { ...entry('e1'), runLike: true }], [act('a1')], new Set())
+        expect(links).toEqual([{ entryId: 'e1', activityId: 'a1', by: 'day' }])
+    })
+
     it('leaves two runs on the day for a person to pick', () => {
         expect(matchActivities([entry('e1')], [act('a1'), act('a2')], new Set())).toEqual([])
     })
@@ -86,6 +91,20 @@ describe('matchActivities', () => {
     it('reads the day from local start time', () => {
         const links = matchActivities([entry('e1', '2026-11-03')], [act('a1', { startLocal: '2026-11-03 23:30:00' })], new Set())
         expect(links).toHaveLength(1)
+    })
+})
+
+describe('isRunSession', () => {
+    const is = (name: string, category: string, onWatch = false) => isRunSession({ name, category, onWatch })
+    it('knows a run by its type, its name or the watch', () => {
+        expect(is('Hill Walk', 'Endurance')).toBe(true)
+        expect(is('Treadmill | Norwegian 4 × 4 Intervals', 'HIIT')).toBe(true)
+        expect(is('Hard run', 'HIIT')).toBe(true)
+        expect(is('Intervals', 'HIIT', true)).toBe(true)
+    })
+    it('leaves out everything else', () => {
+        expect(is('Kettlebell circuit', 'HIIT')).toBe(false)
+        expect(is('Recovery | Sauna & Cold Plunge | 3 Rounds', 'Recovery')).toBe(false)
     })
 })
 

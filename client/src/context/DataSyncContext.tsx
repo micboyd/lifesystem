@@ -18,6 +18,7 @@ export type SyncTopic =
     | 'reminders'
     | 'notes'
     | 'todos'
+    | 'blocks'
 
 interface DataSyncValue {
     versions: Record<string, number>

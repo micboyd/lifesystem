@@ -141,6 +141,33 @@ export const OTHERS = [
         `Stir in the tomatoes and beans and roast for another 15-20 minutes, ${DONE}`),
 ]
 export const BOXED = [BBQ, FAJITA, TIKKA, GREEK, MOZZARELLA, ...OTHERS]
+/** Newer wording: trays by number, a sauce of its own, and things added late. */
+export const THAI = meal(
+    'thai',
+    'Thai green chicken & beans with rice',
+    [g('Chicken breast (raw)', 225), g('Green beans', 150), g('Coconut milk (full fat)', 75), g('Thai green curry paste', 25), g('Basmati rice (dry)', 110)],
+    [
+        'Heat the oven to 200°C fan. Cut the chicken into 3 cm chunks.',
+        'Toss the chicken and beans with a quarter of the curry paste. Roast on 2 large trays for 30-35 minutes, until the chicken has no pink left or is 75°C in the middle.',
+        'Boil the rice, drain and spread it out to cool quickly.',
+        'Sauce: fry the rest of the paste for 1 minute, add the coconut milk and simmer until it coats a spoon.',
+        'Box the rice, chicken and beans, leaving the tray juices behind. Spoon the sauce over.',
+        'To eat: microwave until steaming hot all the way through. Reheat once only.',
+    ]
+)
+export const CREAMY = meal(
+    'creamy',
+    'Creamy chicken, broccoli & potatoes',
+    [g('Chicken breast (raw)', 230), g('Broccoli', 150), g('New potatoes', 430), g('Light soft cheese', 90), g('Passata', 100), g('Olive oil', 8)],
+    [
+        'Heat the oven to 200°C fan. Cut the chicken into 3 cm chunks and the broccoli into florets.',
+        'Toss the chicken with the oil and salt. Roast on 2 large trays for 30-35 minutes, adding the broccoli for the last 15, until the chicken has no pink left or is 75°C in the middle.',
+        'Boil the halved potatoes for 15-20 minutes and drain, keeping a mug of the water.',
+        'Sauce: simmer the passata for 10-15 minutes until thick, then stir in the soft cheese off the heat. Loosen with a splash of the potato water.',
+        'Box the potatoes, chicken and broccoli, leaving the tray juices behind. Spoon the sauce over.',
+    ]
+)
+
 export const ALL_MEALS = [...BOXED, EGGS, YOGURT]
 
 let n = 0

@@ -1,31 +1,30 @@
-import { BarButton, PageHero, RowText } from '../components/Blok'
+import { BarButton, RowText } from '../Blok'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import Select from '../components/Select'
-import Container from '../components/Container'
-import Input from '../components/Input'
-import Button from '../components/Button'
-import Modal from '../components/Modal'
-import Drawer from '../components/Drawer'
-import Spinner from '../components/Spinner'
-import DatePicker, { type DatePickerValue } from '../components/DatePicker'
-import DropdownMenu from '../components/DropdownMenu'
-import Switch from '../components/Switch'
+import Select from '../Select'
+import Input from '../Input'
+import Button from '../Button'
+import Modal from '../Modal'
+import Drawer from '../Drawer'
+import Spinner from '../Spinner'
+import DatePicker, { type DatePickerValue } from '../DatePicker'
+import DropdownMenu from '../DropdownMenu'
+import Switch from '../Switch'
 import {
     DAYS_UNTIL_COLORS,
     DAYS_UNTIL_COLOR_CLASSES,
     type DaysUntilItem,
     type DaysUntilColor,
     type Event,
-} from '../types'
+} from '../../types'
 import {
     listDaysUntil,
     createDaysUntil,
     updateDaysUntil,
     deleteDaysUntil,
-} from '../services/daysUntil'
-import { listEvents } from '../services/events'
-import { todayKey, addDays, addMonths } from '../lib/calendar'
-import { daysUntil, formatTargetDate } from '../lib/daysUntil'
+} from '../../services/daysUntil'
+import { listEvents } from '../../services/events'
+import { todayKey, addDays, addMonths } from '../../lib/calendar'
+import { daysUntil, formatTargetDate } from '../../lib/daysUntil'
 
 /** How far ahead the calendar picker looks for something to count down to. */
 const CALENDAR_WINDOW_DAYS = 365
@@ -206,14 +205,18 @@ export default function DaysUntil() {
     }
 
     return (
-        <Container as="main" className="py-10">
-            <PageHero
-                eyebrow={`${items.length} ${items.length === 1 ? 'countdown' : 'countdowns'}`}
-                title="Days until"
-                actions={items.length > 0 ? <BarButton solid onClick={openAdd}>New countdown</BarButton> : undefined}
-            />
-            <div className="mt-4 sm:hidden">{items.length > 0 && <BarButton solid onClick={openAdd}>New countdown</BarButton>}</div>
-            <div className="mt-6 sm:mt-8" />
+        <>
+            {items.length > 0 && (
+                <div className="mb-4 flex items-center justify-between gap-3">
+                    <p className="text-[13px] text-neutral-600">
+                        {items.length} {items.length === 1 ? 'countdown' : 'countdowns'}
+                    </p>
+                    <BarButton solid onClick={openAdd}>
+                        New countdown
+                    </BarButton>
+                </div>
+            )}
+
 
             {loading ? (
                 <div className="grid place-items-center py-20">
@@ -544,6 +547,6 @@ export default function DaysUntil() {
             >
                 <p className="text-sm text-neutral-500">This can&apos;t be undone.</p>
             </Modal>
-        </Container>
+        </>
     )
 }

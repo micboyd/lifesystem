@@ -1,3 +1,4 @@
+import { aisleOf } from './aisles'
 import { lineKey } from './shopping'
 import type { MealIngredient } from '../types'
 
@@ -28,6 +29,8 @@ export interface RecipeStep {
     passive?: { mins: number; heat: Heat; /** No time was written, so this is a guess. */ guess?: boolean }
     /** "the thickest chicken is 75°C" — what "until" said. */
     until?: string
+    /** Made in its own pan while the rest cooks, like a sauce. Steps with the same number follow each other. */
+    aside?: number
 }
 
 export interface Staple {
@@ -47,6 +50,8 @@ export interface ParsedRecipe {
     prep: PrepClause[]
     steps: RecipeStep[]
     staples: Staple[]
+    /** Boxes to a large tray, when the recipe says how many trays it takes. */
+    perTray?: number
     /** Reheating and serving, for the day. */
     toEat: string[]
 }
@@ -55,9 +60,9 @@ const PREP_VERBS =
     'cut|slice|chop|dice|trim|halve|quarter|peel|grate|mince|crush|shred|wash|rinse|deseed|core|cube|drain'
 const PREP_START = new RegExp(`^(?:finely |roughly |thinly )?(?:${PREP_VERBS})\\b`, 'i')
 const STAPLE =
-    /\b(?:cook|boil|simmer|steam)\s+the\s+(?:[a-z-]+\s+){0,2}?(rice|pasta|spaghetti|noodles|quinoa|couscous)\b/i
+    /\b(?:cook|boil|simmer|steam)\s+the\s+(?:[a-z-]+\s+){0,2}?(rice|pasta|penne|spaghetti|noodles|quinoa|couscous|potatoes)\b/i
 /** Including bringing the water to the boil. */
-const STAPLE_MINS: Record<string, number> = { rice: 20, pasta: 20, spaghetti: 20, noodles: 12, quinoa: 22, couscous: 10 }
+const STAPLE_MINS: Record<string, number> = { rice: 20, pasta: 20, penne: 20, spaghetti: 20, potatoes: 20, noodles: 12, quinoa: 22, couscous: 10 }
 const OVEN = /\b(?:roast|bake|air[- ]fry)\b|\b(?:in|into|to) the oven\b/i
 const SIMMER = /\b(?:simmer|boil|steam|poach|slow[- ]cook|pressure[- ]cook)\b/i
 const REST = /\b(?:marinate|rest|chill|soak|stand|leave|cool)\b/i
@@ -78,7 +83,7 @@ export function sentences(line: string): string[] {
 
 /** The minutes written in a sentence: the longer end of a range. Null when there are none. */
 export function minutesIn(text: string): number | null {
-    const m = text.match(/(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|minutes?|mins?)\b/i)
+    const m = text.match(/(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|minutes?|mins?)\b(?!\s+less)/i)
     if (!m) return null
     const n = Number(m[2] ?? m[1])
     if (!/^h/i.test(m[3])) return Math.round(n)
@@ -130,7 +135,8 @@ function readStaple(sentence: string): Staple | null {
     const text = bare(sentence.replace(/^(?:while|as)\b[^,]*,\s*/i, '').replace(/^meanwhile,?\s*/i, ''))
     const m = text.match(STAPLE)
     // Only a pot of its own: rice cooked in the sauce belongs to its recipe.
-    if (!m || m.index !== 0 || !/\b(?:packet|pack|drain)\b/i.test(text)) return null
+    // Mashed, or finished off in the same breath, it's a step like any other.
+    if (!m || m.index !== 0 || !/\b(?:packet|pack|drain)\b/i.test(text) || BOXES.test(text) || /\b(?:mash|adding)\b/i.test(text)) return null
     const word = m[1].toLowerCase()
     const cut = text.search(/(?:,\s*(?:and\s+|then\s+)?|\s+and\s+|\s+then\s+)drain\b/i)
     const start = cut < 0 ? text : text.slice(0, cut)
@@ -147,8 +153,42 @@ function readStaple(sentence: string): Staple | null {
 /** How long a bit of hands-on work takes when the recipe doesn't say. */
 const handsFor = (s: string) => (/^(?:stir|add|crumble|season|scatter|pour)\b/i.test(s) ? 2 : 3)
 
+/** "Roast for 35 minutes, adding the broccoli for the last 15": in the wording, or as the next sentence. */
+const LAST = /,?\s*(?:adding|add)\s+(.+?)\s+for the last (\d+)(?:\s*min(?:ute)?s?)?\b[,.]?/i
+
+/** One stretch of cooking as two, so there's a step (and a timer) for what goes in later. */
+function splitLast(step: RecipeStep, what: string, last: number): RecipeStep[] | null {
+    const p = step.passive
+    if (!p || p.guess || p.mins <= last) return null
+    const verb = [...step.text.matchAll(/\b(?:roast|bake|simmer|boil|steam)\b/gi)].pop()?.[0].toLowerCase() ?? 'cook'
+    const first = step.text.replace(/(\d+)(?:\s*(?:-|–|to)\s*\d+)?(\s*(?:minutes?|mins?))\b.*$/i, `${p.mins - last}$2.`)
+    return [
+        { ...step, text: first, until: undefined, passive: { ...p, mins: p.mins - last } },
+        {
+            kind: 'do',
+            text: `Add ${what} and ${verb} for another ${last} minutes${step.until ? `, until ${bare(step.until)}` : ''}.`,
+            hands: 2,
+            passive: { ...p, mins: last },
+            ...(step.until ? { until: step.until } : {}),
+        },
+    ]
+}
+
+/** "on 2 large trays", and how many boxes the recipe is written for. */
+const TRAYS = /\b(on|across|in) (\d+) large,?\s*(?:deep\s+)?(?:roasting\s+)?trays(?:\s*\([^)]*\))?/i
+function boxesPerTray(method: string[]): number | undefined {
+    const text = method.join(' ')
+    const trays = Number(text.match(TRAYS)?.[2] ?? 0)
+    return trays ? Number(text.match(/\b(\d+) boxes\b/i)?.[1] ?? 7) / trays : undefined
+}
+/** The recipe's trays swapped for this cook's, which may be more or fewer boxes. */
+export const withTrays = (text: string, trays: string) =>
+    text.replace(/\ba (?:large |big )?roasting tray\b/i, trays).replace(TRAYS, (_, at: string) => `${at} ${trays}`)
+
 export function parseMethod(method: string[]): ParsedRecipe {
     const out: ParsedRecipe = { oven: null, prep: [], steps: [], staples: [], toEat: [] }
+    const perTray = boxesPerTray(method)
+    if (perTray) out.perTray = perTray
     // Everything handled so far. Chopping something already in the dish ("slice
     // the roast chicken") is part of the recipe, not prep to do up front.
     const handled = new Set<string>()
@@ -158,13 +198,14 @@ export function parseMethod(method: string[]): ParsedRecipe {
             return !words(thing).some((w) => w !== 'the' && w !== 'and' && handled.has(w))
         })
 
-    for (const line of method) {
-        if (/^to (?:eat|serve|reheat)\b|^(?:reheat|defrost)\b/i.test(line.trim())) {
+    for (const [at, line] of method.entries()) {
+        if (/^to (?:eat|serve|reheat)\b|^(?:reheat|defrost)\b|\bafter microwaving\b/i.test(line.trim())) {
             out.toEat.push(line.trim())
             continue
         }
         let held: string[] = []
         let heldHands = 0
+        const from = out.steps.length
         const flush = () => {
             if (held.length) out.steps.push({ kind: 'do', text: held.join(' '), hands: heldHands })
             held = []
@@ -176,6 +217,22 @@ export function parseMethod(method: string[]): ParsedRecipe {
                 out.oven ??= oven.oven
                 if (!oven.rest) continue
                 s = `${oven.rest}.`
+            }
+            // Trays that don't fit go in as a later round, which the plan spells out.
+            s = s.replace(/,\s*\d+ trays then the (?:third|rest|last)\b,?/i, ',').replace(/,\s*,/g, ',').replace(/,\s*\.$/, '.')
+            const last = s.match(LAST)
+            const before = out.steps[out.steps.length - 1]
+            if (last?.index === 0 && !held.length && out.steps.length > from) {
+                const two = splitLast(before, last[1], Number(last[2]))
+                if (two) {
+                    out.steps.splice(-1, 1, ...two)
+                    continue
+                }
+            }
+            // "Box the rice and chicken. Spoon the sauce over.": the sauce goes over what's boxed.
+            if (before?.kind === 'box' && out.steps.length > from && !held.length) {
+                before.text += ` ${s}`
+                continue
             }
             const staple = readStaple(s)
             if (staple) {
@@ -193,6 +250,11 @@ export function parseMethod(method: string[]): ParsedRecipe {
                 continue
             }
             for (const w of words(s)) handled.add(w)
+            // "Simmer for 10 minutes until thick, then stir in the cheese": the cheese waits for the timer.
+            const timed = s.search(/\d+\s*(?:minutes?|mins?|hours?)\b/i)
+            const next = timed < 0 ? null : s.slice(timed).match(/(?:,?\s+then|,?\s+and)\s+((?:stir in|crumble in|fold in|squeeze)\b.+)$/i)
+            const later = next && (minutesIn(s) ?? 0) > 5 && (OVEN.test(s) || SIMMER.test(s)) ? capital(next[1]) : ''
+            if (later) s = `${bare(s.slice(0, timed + next!.index!))}.`
             const mins = minutesIn(s)
             const until = s.match(/\buntil\s+([^.]+)/i)?.[1]
             const heat: Heat | null = OVEN.test(s) ? 'oven' : SIMMER.test(s) ? 'hob' : REST.test(s) && mins ? 'rest' : null
@@ -221,13 +283,25 @@ export function parseMethod(method: string[]): ParsedRecipe {
                         passive: { ...step.passive!, mins: total - first },
                         ...(until ? { until } : {}),
                     })
-                } else out.steps.push(step)
+                } else {
+                    const late = last && last.index! > 0 ? splitLast({ ...step, text: step.text.replace(LAST, ',') }, last[1], Number(last[2])) : null
+                    out.steps.push(...(late ?? [step]))
+                }
+                if (later) {
+                    held = [later]
+                    heldHands = handsFor(later)
+                }
                 continue
             }
             held.push(s)
-            heldHands += mins ?? handsFor(s)
+            // "Fry for 1 minute, add the milk and simmer until it coats a spoon": the simmering takes a while too.
+            const thenSimmer = mins !== null && /\bsimmer\b(?![^.]*\d+\s*min)/i.test(s)
+            heldHands += (mins ?? handsFor(s)) + (thenSimmer ? 5 : 0)
         }
         flush()
+        // A sauce has its own pan, so it's made while the trays are in, unless it needs what's on them.
+        if (/^sauce\b/i.test(line.trim()) && !/\b(?:roast(?:ed)?|trays?|juices)\b/i.test(line))
+            for (const step of out.steps.slice(from)) if (step.kind === 'do') step.aside = at
     }
     return out
 }
@@ -256,7 +330,17 @@ function nameWords(name: string): string[] {
 }
 
 /** The text with what isn't about adding food blanked out, keeping every position. */
-const addingPart = (text: string) => text.replace(/\b(?:until|squash[a-z]*)\b[^.]*/gi, (m) => ' '.repeat(m.length))
+const addingPart = (text: string) => text.replace(/\b(?:until|squash[a-z]*|leaving|keeping)\b(?:(?!,?\s+then\b)[^.])*/gi, (m) => ' '.repeat(m.length))
+
+/** Words for several ingredients at once: "the veg", "the spices". */
+const GROUPS: [RegExp, (name: string) => boolean][] = [
+    [/\b(?:veg|vegetables|greens)\b/i, (n) => aisleOf(n) === 'Fruit and veg' && !/\b(?:garlic|ginger|lemon|lime|spinach|potato(?:es)?)\b/i.test(n)],
+    [/\bspices\b/i, (n) => /\b(?:ground|powder|paprika|cumin|cinnamon|allspice|turmeric)\b/i.test(n)],
+]
+
+/** Named in the text, or one of "the veg" or "the spices" when it isn't named itself. */
+export const refersTo = (text: string, ingredient: string): boolean =>
+    mentions(text, ingredient) || GROUPS.some(([word, has]) => word.test(text) && has(ingredient))
 
 export const mentions = (text: string, ingredient: string): boolean => {
     const said = new Set(words(text))
@@ -280,13 +364,14 @@ export function ingredientsIn(
     for (const i of ingredients) {
         const before = used.get(i.name) ?? 0
         if (before >= 1) continue
-        if (!mentions(said, i.name) && !(all && prepped.has(i.name))) continue
+        if (!refersTo(said, i.name) && !(all && prepped.has(i.name))) continue
         const near = (lead: string) =>
             nameWords(i.name).some((w) => {
                 const m = said.match(new RegExp(`${lead}\\s+(?:of\\s+)?(?:the\\s+)?([a-z\\s-]{0,40})`, 'i'))
                 return !!m && words(m[1]).slice(0, 4).includes(w)
             })
-        const share = near('half') ? 0.5 : 1 - before
+        const part = near('\\bhalf') ? 1 / 2 : near('\\ba third') ? 1 / 3 : near('\\ba quarter') ? 1 / 4 : 1
+        const share = Math.min(part, 1 - before)
         used.set(i.name, before + share)
         out.push({ ingredient: i, share })
     }
@@ -334,10 +419,15 @@ export function withAmounts(
         after.set(tokens[i].end, [...(after.get(tokens[i].end) ?? []), p.label])
     }
     for (const [at, labels] of after) edits.push({ start: at, end: at, put: ` (${labels.join(' + ')})` })
-    const all = said.match(/\b(?:both|everything)\b/i)
-    if (all && unplaced.length) {
-        const at = all.index! + all[0].length
-        edits.push({ start: at, end: at, put: ` (${unplaced.map((p) => `${plainName(p.name)} ${p.label}`).join(', ')})` })
+    // What isn't named goes after the word that covers it: "the spices", "the veg", "both".
+    let rest = unplaced
+    for (const [word, has] of [...GROUPS, [/\b(?:both|everything)\b/i, () => true] as (typeof GROUPS)[number]]) {
+        const said1 = said.match(word)
+        const these = said1 ? rest.filter((p) => has(p.name)) : []
+        if (!said1 || !these.length) continue
+        rest = rest.filter((p) => !these.includes(p))
+        const at = said1.index! + said1[0].length
+        edits.push({ start: at, end: at, put: ` (${these.map((p) => `${plainName(p.name)} ${p.label}`).join(', ')})` })
     }
     let out = text
     for (const e of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, e.start) + e.put + out.slice(e.end)

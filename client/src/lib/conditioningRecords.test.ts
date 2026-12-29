@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { comparisons, effortsByGroup, hardest, NO_GROUP, recordsOf, scoreOf, type RecordRun } from './conditioningRecords'
+import { comparisons, effortsByGroup, hardest, isRecoveryLog, NO_GROUP, recordsOf, scoreOf, type RecordRun } from './conditioningRecords'
 import { allRuns } from './fitnessGoals'
 import type { ConditioningGroup, ConditioningLog, ConditioningSession } from '../types'
 
@@ -46,6 +46,16 @@ describe('effortsByGroup', () => {
         expect(out.get('run')).toHaveLength(1)
         expect(out.get(NO_GROUP)).toHaveLength(1)
     })
+})
+
+it('spots recovery by type, by category, and on a deleted session', () => {
+    const sessions = new Map([session({}), session({ _id: 's2', group: 'rec' })].map((s) => [s._id, s]))
+    const byId = new Map(groups.map((g) => [g._id, g]))
+    const is = (o: Partial<ConditioningLog>) => isRecoveryLog(log('a', '2026-12-01', o), sessions, byId)
+    expect(is({})).toBe(false)
+    expect(is({ category: 'Recovery' })).toBe(true)
+    expect(is({ session: 's2' })).toBe(true)
+    expect(is({ session: null, group: 'rec' })).toBe(true)
 })
 
 it('ranks by score and leaves out sessions without one', () => {

@@ -710,7 +710,7 @@ function sleepArea(c: Ctx): Area {
             value: hm(asleep),
             unit: 'a night',
             target: hm(need),
-            headline: short > 15 ? `You sleep ${hm(short)} less than you need.` : 'You get the sleep you need.',
+            headline: short > 15 ? `${hm(short)} more a night would give you all the sleep you need.` : 'You get the sleep you need.',
             trend:
                 prev !== null && Math.abs(asleep - prev) >= 5
                     ? { text: `${hm(asleep - prev)} ${asleep > prev ? 'more' : 'less'} than last month`, good: asleep > prev }
@@ -771,10 +771,10 @@ function recoveryArea(c: Ctx): Area {
             value: `${Math.round(last7)}`,
             unit: 'ms (HRV)',
             target: `${low}–${high.value}`,
-            headline: last7 < low ? 'Your body is tired.' : 'Your body is recovering well.',
+            headline: last7 < low ? 'Your body could do with some rest.' : 'Your body is recovering well.',
             trend:
                 earlier !== null && recent28 !== null && Math.abs(recent28 - earlier) >= 1
-                    ? { text: recent28 > earlier ? 'Better than last month' : 'Worse than last month', good: recent28 > earlier }
+                    ? { text: recent28 > earlier ? 'Better than last month' : 'Lower than last month', good: recent28 > earlier }
                     : undefined,
             actions,
             why,
@@ -907,7 +907,11 @@ function vo2Area(c: Ctx): Area {
             title: 'Fitness (VO2 max)',
             verdict: 'ok',
             value: String(round(vo2, 1)),
-            headline: band ? `${band.band} for a ${c.female ? 'woman' : 'man'} your age.` : 'How fit your heart and lungs are.',
+            headline: band
+                ? band.band === 'Poor' || band.band === 'Fair'
+                    ? `Room to grow for a ${c.female ? 'woman' : 'man'} your age. Training moves this one.`
+                    : `${band.band} for a ${c.female ? 'woman' : 'man'} your age.`
+                : 'How fit your heart and lungs are.',
             actions,
             why,
             ...(lv ?? {}),
@@ -984,7 +988,7 @@ function intensityArea(c: Ctx): Area {
             value: whole(total),
             unit: 'a week',
             target: '300',
-            headline: total >= 150 ? 'You hit the healthy minimum of 150.' : `${whole(150 - total)} short of the healthy minimum of 150.`,
+            headline: total >= 150 ? 'You hit the healthy minimum of 150.' : `${whole(150 - total)} more a week gets you to the healthy minimum of 150.`,
             actions,
             why,
             ...lv,
@@ -1041,7 +1045,7 @@ function easyPaceArea(c: Ctx): Area {
             value: `${Math.round(easyPct)}%`,
             unit: 'of runs easy',
             target: '80%',
-            headline: easyPct < 60 ? 'Most of your runs are too hard.' : 'Most of your runs are easy. Good.',
+            headline: easyPct < 60 ? 'You work hard on most runs. Slowing some down will help you more.' : 'Most of your runs are easy. Good.',
             actions,
             why,
             ...lv,
@@ -1129,7 +1133,7 @@ function balanceArea(c: Ctx): Area {
     const short = parts.filter(isShort)
     const over = parts.filter((p) => !isShort(p) && p.max > 0 && p.v > p.max)
     const actions = [
-        ...short.map((p) => `Not enough ${p.name} work. Add ${p.add} each week.`),
+        ...short.map((p) => `Add ${p.add} each week. That’s your ${p.name} work.`),
         ...over.map((p) => `Plenty of ${p.name} work. You could swap one for something else.`),
     ]
     if (!actions.length) actions.push('Good mix. Keep it.')
@@ -1152,8 +1156,8 @@ function balanceArea(c: Ctx): Area {
             key: 'balance',
             title: 'Workout mix',
             verdict: 'none',
-            value: short.length ? `${short.length} missing` : over.length ? 'Uneven' : 'Balanced',
-            headline: short.length ? `Not enough ${short.map((p) => p.name).join(' or ')} work.` : over.length ? 'Too much of one type.' : 'A good mix.',
+            value: short.length ? `${short.length} to add` : over.length ? 'Uneven' : 'Balanced',
+            headline: short.length ? `Add some ${short.map((p) => p.name).join(' and ')} work to round it out.` : over.length ? 'Strong on one type. Spread it out a little.' : 'A good mix.',
             actions,
             why,
             ...lv,
@@ -1240,7 +1244,7 @@ function hillArea(c: Ctx): Area {
             verdict: 'none',
             value: String(Math.round(score)),
             unit: 'of 100',
-            headline: score < 25 ? 'You don’t do much hill work yet.' : 'Some hill strength there.',
+            headline: score < 25 ? 'Not much hill work yet. A hill session every 2 weeks builds it.' : 'Some hill strength there.',
             actions: ['Run up a hill hard for 1 minute, walk down. Do it 6 times.', 'Squats and lunges twice a week.'],
             why,
             ...lv,
@@ -1281,7 +1285,7 @@ function stressArea(c: Ctx): Area {
             value: String(Math.round(bbHigh)),
             unit: 'of 100 on waking',
             target: '80',
-            headline: bbHigh < 65 ? 'You wake up without much energy.' : 'You wake up with good energy.',
+            headline: bbHigh < 65 ? 'Your energy is a bit low when you wake up.' : 'You wake up with good energy.',
             actions,
             why,
             ...lv,
@@ -1327,7 +1331,7 @@ function movementArea(c: Ctx, stepGoal: number): Area {
             value: whole(steps),
             unit: 'a day',
             target: whole(Math.round(stepGoal * 1.25)),
-            headline: gap > 0 ? `${whole(gap)} short of your goal.` : 'Above your goal.',
+            headline: gap > 0 ? `${whole(gap)} more a day reaches your goal.` : 'Above your goal.',
             actions: gap > 0 ? ['Take a 10-minute walk after each meal.'] : ['Keep it up.'],
             why,
             ...lv,
@@ -1892,8 +1896,8 @@ export function buildOverallReport(report: CoachReport): OverallReport | null {
     const goodIn = firstWeek(1.75, 'full')
     const good = counts.Excellent + counts.Good
     const headline =
-        `You’re at ${level} overall. ${good} of ${rated.length} areas are good` +
-        (weakest.length ? `, ${weakest.length} need work.` : '.')
+        `${good} of ${rated.length} areas are going well` +
+        (weakest.length ? `, and ${weakest.length} ${weakest.length === 1 ? 'has' : 'have'} room to grow.` : '.')
 
     return {
         level,

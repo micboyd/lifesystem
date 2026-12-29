@@ -71,6 +71,25 @@ export function scoreOf(zoneS: number[] | null, rpe: number | undefined, minutes
 
 const isRecoveryGroup = (g: ConditioningGroup | undefined) => !!g && /^recovery$/i.test(g.name.trim())
 
+/** Whether a logged session is recovery, by its type or its category. */
+export function isRecoveryLog(
+    log: ConditioningLog,
+    sessionById: Map<string, ConditioningSession>,
+    groupById: Map<string, ConditioningGroup>
+): boolean {
+    return log.category === 'Recovery' || isRecoveryGroup(groupOf(log, sessionById, groupById))
+}
+
+/** The session's category today; a deleted session's logs keep the one it had. */
+function groupOf(
+    log: ConditioningLog,
+    sessionById: Map<string, ConditioningSession>,
+    groupById: Map<string, ConditioningGroup>
+): ConditioningGroup | undefined {
+    const session = log.session ? sessionById.get(log.session) : undefined
+    return groupById.get((session ? session.group : log.group) ?? '')
+}
+
 /** Every session that counts, by category id (or NO_GROUP), newest first. Recovery is left out. */
 export function effortsByGroup(
     logs: ConditioningLog[],
@@ -85,9 +104,8 @@ export function effortsByGroup(
 
     for (const log of logs) {
         const session = log.session ? sessionById.get(log.session) : undefined
-        // The session's category today; a deleted session's logs keep the one it had.
-        const group = groupById.get((session ? session.group : log.group) ?? '')
-        if (log.category === 'Recovery' || isRecoveryGroup(group)) continue
+        const group = groupOf(log, sessionById, groupById)
+        if (isRecoveryLog(log, sessionById, groupById)) continue
 
         const run = runByLog.get(log._id) ?? null
         const seconds = run

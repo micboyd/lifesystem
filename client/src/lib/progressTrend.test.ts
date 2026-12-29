@@ -31,9 +31,8 @@ describe('progressTrend', () => {
             TODAY
         )!
         expect(t.verdict).toBe('good')
-        expect(t.headline).toMatch(/good rate/)
-        expect(t.why).toMatch(/^VO2 max up/)
-        expect(t.why).toMatch(/in 4 weeks\.$/)
+        expect(t.headline).toMatch('You’re getting fitter')
+        expect(t.why).toMatch(/^Better: .*VO2 max up/)
         expect(t.ahead).toMatch(/^Keep this up and you could be at VO2 max 50\.5 by March \(now 46\.5\)/)
         expect(t.outlooks).toEqual([])
     })
@@ -41,8 +40,8 @@ describe('progressTrend', () => {
     it('says flat when nothing has moved', () => {
         const t = progressTrend(history(() => ({ vo2max: 46, restingHr: 55, hrv: 52 })), TODAY)!
         expect(t.verdict).toBe('flat')
-        expect(t.why).toBe('VO2 max, resting heart rate and HRV have barely moved in 4 weeks.')
-        expect(t.ahead).toMatch(/still be around VO2 max 46\.0 by March/)
+        expect(t.why).toBe('VO2 max, resting heart rate and overnight recovery (HRV) are about the same as 4 weeks ago.')
+        expect(t.ahead).toMatch(/you’ll be around VO2 max 46\.0 by March/)
     })
 
     it('reads going backwards and projects the drop', () => {
@@ -55,8 +54,8 @@ describe('progressTrend', () => {
             TODAY
         )!
         expect(t.verdict).toBe('backwards')
-        expect(t.tone).toBe('bad')
-        expect(t.ahead).toMatch(/^Stay on this trend and you’d be at VO2 max 4[12]\.\d/)
+        expect(t.tone).toBe('warn')
+        expect(t.ahead).toMatch(/^At this rate you’d be at VO2 max 4[12]\.\d/)
     })
 
     it('reads the 5K prediction as a time, faster being better', () => {
@@ -65,8 +64,8 @@ describe('progressTrend', () => {
             TODAY
         )!
         expect(t.verdict).toBe('slow')
-        expect(t.why).toBe('5K prediction 1:30 faster in 4 weeks.')
-        expect(t.ahead).toBe('Keep this up and you could be at 5K prediction 23:17 by March (now 26:00).')
+        expect(t.why).toBe('Better: 5K time 1:30 faster.')
+        expect(t.ahead).toBe('Keep this up and you could be at 5K time 23:17 by March (now 26:00).')
         expect(t.outlooks.map((o) => [o.field, o.was, o.now, o.could, o.dir])).toEqual([
             ['race5k', '27:30', '26:00', '23:17', 1],
         ])
@@ -87,7 +86,7 @@ describe('progressTrend', () => {
             TODAY
         )!
         expect(t.verdict).toBe('flat')
-        expect(t.why).toMatch(/^Resting heart rate down 3 bpm, but HRV down 6 ms/)
+        expect(t.why).toMatch(/^Better: resting heart rate down 3 bpm\. To watch: overnight recovery \(HRV\) down 6 ms\.$/)
         expect(t.outlooks).toEqual([])
     })
 })

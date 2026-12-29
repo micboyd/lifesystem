@@ -4,8 +4,8 @@
  *
  * In order of confidence:
  *  1. The activity was started from the Garmin workout the entry was sent as.
- *  2. The entry is the only unlinked conditioning entry on its day and is a
- *     run or walk session, and the activity is the only unlinked run or walk.
+ *  2. The entry is the only unlinked run or walk session on its day (a sauna
+ *     beside it doesn't matter), and the activity is the only unlinked run or walk.
  * Anything else is left for a person to pick: never a silent guess.
  */
 import type { ActivityBrief } from './provider'
@@ -18,9 +18,9 @@ export interface MatchEntry {
     /** The Garmin workout the entry was sent as, if it was. */
     workoutId: string | null
     /**
-     * Whether the session is a run or walk (sent to the watch, has watch steps,
-     * or is Cardio/Endurance) — only those take the day's run without asking.
-     * A mobility or HIIT session on a day with a separate run shouldn't.
+     * Whether the session is a run or walk (see isRunSession) — only those take
+     * the day's run without asking. A mobility session or a HIIT circuit on a
+     * day with a separate run shouldn't.
      */
     runLike?: boolean
 }
@@ -34,6 +34,20 @@ export interface MatchLink {
 /** Garmin type keys that count as a run or walk for the same-day match. */
 export function isRunOrWalk(typeKey: string): boolean {
     return /running|walking|hiking/.test(typeKey)
+}
+
+/**
+ * Whether a planned session is a run or walk: it goes to the watch, its type is
+ * Cardio or Endurance, or its name says so. Intervals on a treadmill are typed
+ * HIIT, so the type alone misses them.
+ */
+export function isRunSession(s: { name: string; category: string; onWatch: boolean }): boolean {
+    return (
+        s.onWatch ||
+        s.category === 'Cardio' ||
+        s.category === 'Endurance' ||
+        /treadmill|\b(runs?|running|jog|jogging)\b/i.test(s.name)
+    )
 }
 
 /** The day an activity started on, in the watch's local time. */
@@ -68,11 +82,11 @@ export function matchActivities(entries: MatchEntry[], activities: ActivityBrief
         } else left.push(e)
     }
 
-    // 2. One of each on the day.
+    // 2. One run session and one run on the day.
     const byDate = new Map<string, MatchEntry[]>()
-    for (const e of left) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e])
+    for (const e of left) if (e.runLike !== false) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e])
     for (const [date, dayEntries] of byDate) {
-        if (dayEntries.length !== 1 || dayEntries[0].runLike === false) continue
+        if (dayEntries.length !== 1) continue
         const runs = open.filter((a) => !used.has(a.activityId) && activityDate(a) === date && isRunOrWalk(a.typeKey))
         if (runs.length !== 1) continue
         links.push({ entryId: dayEntries[0]._id, activityId: runs[0].activityId, by: 'day' })

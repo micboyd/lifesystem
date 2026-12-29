@@ -672,8 +672,8 @@ const RATE_LABELS: Record<RateStatus, string> = {
     'on-track': 'On pace',
     slow: 'Slower than plan',
     fast: 'Faster than plan',
-    stalled: 'Stalled',
-    'wrong-way': 'Wrong way',
+    stalled: 'Holding steady',
+    'wrong-way': 'Moving away',
 }
 
 const TONE_PILL: Record<Tone, string> = {

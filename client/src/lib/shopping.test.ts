@@ -1,130 +1,96 @@
 import { describe, expect, it } from 'vitest'
-import { lineAmount, lineKey, mergeLines, packAmount, packCount, packFor, packKey, tickedKeys, type PackSize } from './shopping'
-import type { ShoppingGroup } from '../types'
+import { buyKey, byAisle, lineAmount, lineKey, packAmount, packCount, packFor, packKey, shoppingLines, type PackSize } from './shopping'
+import type { WeekMeal } from './weekFood'
+import type { Meal, MealIngredient } from '../types'
 
-const box = (name: string, count: number, ingredients: [string, number][]): ShoppingGroup => ({
-    id: name,
-    kind: 'box',
-    name,
-    count,
-    ingredients: ingredients.map(([n, grams]) => ({ name: n, grams })),
+const g = (name: string, grams: number, items?: number): MealIngredient => ({ name, grams, ...(items ? { items } : {}) })
+/** `ahead` portions still to eat, of `portions` over the week. */
+const making = (name: string, ingredients: MealIngredient[], ahead: number, portions = ahead, batchOf?: number): WeekMeal => ({
+    meal: { _id: name, name, ingredients, batchOf } as Meal,
+    dates: Array.from({ length: ahead }, () => '2027-01-04'),
+    portions,
 })
+const find = (lines: ReturnType<typeof shoppingLines>, key: string) => lines.find((l) => l.key === key)!
 
-describe('mergeLines', () => {
-    it('sums an ingredient across boxes, times batches', () => {
-        const lines = mergeLines([
-            box('Chicken tray', 2, [['Chicken breast', 1000], ['Peppers', 400]]),
-            box('Fajitas', 1, [['chicken breast ', 500]]),
+describe('shoppingLines', () => {
+    it('makes one line of a thing across meals, however the recipe notes it', () => {
+        const lines = shoppingLines(
+            [making('Curry', [g('Chicken breast (raw)', 200), g('Red onion', 40)], 7), making('Fajitas', [g('chicken breasts', 100), g('Red onions, sliced', 60)], 2)],
+            [],
+            []
+        )
+        expect(lines.map((l) => [l.name, l.grams, l.from])).toEqual([
+            ['Chicken breast', 1600, ['Curry', 'Fajitas']],
+            ['Red onion', 400, ['Curry', 'Fajitas']],
         ])
-        const chicken = lines.find((l) => l.key === 'chicken breast')!
-        expect(chicken.grams).toBe(2500)
-        expect(chicken.from).toEqual(['Chicken tray', 'Fajitas'])
-        expect(lines).toHaveLength(2)
     })
 
-    it('counts meals, foods and typed items as themselves', () => {
-        const lines = mergeLines([
-            { id: 'm', kind: 'meal', name: 'Overnight oats', count: 3, ingredients: [] },
-            { id: 'i', kind: 'item', name: 'Milk', count: 1, ingredients: [] },
-        ])
-        expect(lines.map((l) => [l.name, l.qty])).toEqual([
-            ['Overnight oats', 3],
-            ['Milk', 1],
-        ])
+    it('keeps a tin apart from fresh', () => {
+        const lines = shoppingLines([making('A', [g('Tomatoes', 100), g('Tomatoes (tin, drained)', 50)], 1)], [], [])
+        expect(lines.map((l) => l.name)).toEqual(['Tomatoes', 'Tomatoes (tin)'])
+        expect(buyKey(buyKey('Black beans (tin, drained)'))).toBe(buyKey('Black beans (tin, drained)'))
+    })
+
+    it('counts what’s bought by count, and rounds up once at the end', () => {
+        const lines = shoppingLines(
+            [making('Tray', [g('Limes', 0, 2)], 2, 2, 5), making('Salsa', [g('Lime', 0, 1)], 1, 1, 5), making('Snack', [g('Banana', 120, 1)], 7)],
+            [],
+            []
+        )
+        expect(find(lines, 'lime').qty).toBe(1) // 0.8 + 0.2, not 1 + 1
+        expect(find(lines, 'banana')).toMatchObject({ qty: 7, grams: 0 })
+    })
+
+    it('buys a share of a tray’s ingredients', () => {
+        expect(shoppingLines([making('Tray', [g('Mince', 1000)], 2, 2, 5)], [], [])[0].grams).toBe(400)
+    })
+
+    it('buys a meal with no ingredients as itself, and adds typed-in things', () => {
+        const lines = shoppingLines([making('Protein bar', [], 3)], [{ id: 'i', name: 'Milk', count: 1 }], [])
+        expect(lines.map((l) => [l.name, l.qty])).toEqual([['Protein bar', 3], ['Milk', 1]])
         expect(lines[1].item?.id).toBe('i')
     })
+})
 
-    it('merges a meal with ingredients into the same lines as boxes, times servings', () => {
-        const lines = mergeLines([
-            box('Chicken tray', 1, [['Chicken breast', 1000]]),
-            {
-                id: 'm',
-                kind: 'meal',
-                name: 'Chicken, rice & veg',
-                count: 2,
-                ingredients: [
-                    { name: 'Chicken breast', grams: 150 },
-                    { name: 'Rice', grams: 75 },
-                ],
-            },
-        ])
-        const chicken = lines.find((l) => l.key === 'chicken breast')!
-        expect(chicken.grams).toBe(1300)
-        expect(chicken.from).toEqual(['Chicken tray', 'Chicken, rice & veg'])
-        expect(lines.find((l) => l.key === 'rice')!.grams).toBe(150)
-        expect(lines.some((l) => l.key === 'chicken, rice & veg')).toBe(false)
+describe('ticks', () => {
+    const week = (ahead: number, portions = ahead) => [making('Curry', [g('Chicken breast (raw)', 200)], ahead, portions)]
+    const got = [{ key: 'chicken breast', grams: 1000, qty: 0 }]
+
+    it('stay as the planner is, or if it needs less', () => {
+        expect(shoppingLines(week(5), [], got)[0]).toMatchObject({ done: true, more: false })
+        expect(shoppingLines(week(3), [], got)[0].done).toBe(true)
     })
-
-    it('buys counted ingredients by items, not grams', () => {
-        const lines = mergeLines([
-            {
-                id: 'b',
-                kind: 'box',
-                name: 'Egg muffins',
-                count: 2,
-                ingredients: [{ name: 'Eggs', grams: 400, items: 6 }],
-            },
-            { id: 'm', kind: 'meal', name: 'Omelette', count: 1, ingredients: [{ name: 'eggs', grams: 0, items: 3 }] },
-            { id: 'i', kind: 'item', name: 'Eggs', count: 1, ingredients: [] },
-        ])
-        expect(lines).toHaveLength(1)
-        expect(lines[0]).toMatchObject({ qty: 16, grams: 0, from: ['Egg muffins', 'Omelette'] })
-        expect(lineAmount(lines[0])).toBe('×16')
+    it('stay as you eat through the week', () => {
+        expect(shoppingLines(week(1, 5), [], got)[0].done).toBe(true)
     })
-
-    it('treats a box with no ingredients as itself', () => {
-        expect(mergeLines([box('Mystery', 2, [])])[0]).toMatchObject({ name: 'Mystery', qty: 2, grams: 0 })
+    it('ask for only the extra when a meal is added', () => {
+        expect(shoppingLines(week(7), [], got)[0]).toMatchObject({ done: false, more: true, grams: 400 })
+        // Even once some has been eaten.
+        expect(shoppingLines(week(4, 7), [], got)[0]).toMatchObject({ more: true, grams: 400 })
+    })
+    it('from before amounts were kept count as enough', () => {
+        expect(shoppingLines(week(7), [], [{ key: 'chicken breast', grams: null, qty: null }])[0].done).toBe(true)
     })
 })
 
-describe('mergeLines with trays', () => {
-    // A tray of 5 boxes; its ingredients are the whole tray's. Count is in boxes.
-    const tray = (count: number): ShoppingGroup => ({
-        id: 't',
-        kind: 'meal',
-        name: 'BBQ chicken',
-        count,
-        batchOf: 5,
-        ingredients: [
-            { name: 'Chicken breast', grams: 1000 },
-            { name: 'Limes', grams: 0, items: 2 },
-        ],
-    })
-    const get = (lines: ReturnType<typeof mergeLines>, key: string) => lines.find((l) => l.key === key)!
-
-    it('buys a share of the tray by servings', () => {
-        const lines = mergeLines([tray(2)], 'servings')
-        expect(get(lines, 'chicken breast').grams).toBe(400)
-        // 0.8 of a lime is still one lime.
-        expect(get(lines, 'lime').qty).toBe(1)
-    })
-
-    it('buys whole trays by batch, enough to cover the boxes', () => {
-        expect(get(mergeLines([tray(5)], 'batch'), 'chicken breast').grams).toBe(1000)
-        expect(get(mergeLines([tray(7)], 'batch'), 'chicken breast').grams).toBe(2000)
-        expect(get(mergeLines([tray(2)], 'batch'), 'lime').qty).toBe(2)
-    })
-
-    it('leaves single meals alone either way', () => {
-        const meal: ShoppingGroup = {
-            id: 'm',
-            kind: 'meal',
-            name: 'Eggs on toast',
-            count: 2,
-            ingredients: [{ name: 'Eggs', grams: 0, items: 3 }],
-        }
-        expect(get(mergeLines([meal], 'batch'), 'egg').qty).toBe(6)
-        expect(get(mergeLines([meal], 'servings'), 'egg').qty).toBe(6)
+describe('byAisle', () => {
+    it('runs in walking order, A to Z', () => {
+        const lines = shoppingLines([making('A', [g('Olive oil', 5), g('Carrot', 50), g('Chicken breast (raw)', 200), g('Broccoli', 100)], 1)], [], [])
+        expect(byAisle(lines).map((a) => [a.aisle, a.lines.map((l) => l.name)])).toEqual([
+            ['Fruit and veg', ['Broccoli', 'Carrot']],
+            ['Meat and fish', ['Chicken breast']],
+            ['Check you have', ['Olive oil']],
+        ])
     })
 })
 
 describe('lineAmount', () => {
     it('reads naturally', () => {
-        expect(lineAmount({ key: 'a', name: 'a', grams: 1250, qty: 0, from: [] })).toBe('1.3 kg')
-        expect(lineAmount({ key: 'a', name: 'a', grams: 400, qty: 0, from: [] })).toBe('400 g')
-        expect(lineAmount({ key: 'a', name: 'a', grams: 0, qty: 1, from: [] })).toBe('')
-        expect(lineAmount({ key: 'a', name: 'a', grams: 0, qty: 2, from: [] })).toBe('×2')
-        expect(lineAmount({ key: 'a', name: 'a', grams: 400, qty: 1, from: [] })).toBe('400 g · ×1')
+        expect(lineAmount({ grams: 1250, qty: 0 })).toBe('1.3 kg')
+        expect(lineAmount({ grams: 400, qty: 0 })).toBe('400 g')
+        expect(lineAmount({ grams: 0, qty: 1 })).toBe('')
+        expect(lineAmount({ grams: 0, qty: 2 })).toBe('×2')
+        expect(lineAmount({ grams: 400, qty: 1 })).toBe('400 g · ×1')
     })
 })
 
@@ -145,27 +111,6 @@ describe('lineKey', () => {
         expect(lineKey('Rice')).toBe('rice')
     })
 
-    it('reads older ticks as today’s keys', () => {
-        expect(tickedKeys(['chicken breasts', 'rice']).has('chicken breast')).toBe(true)
-    })
-})
-
-describe('mergeLines for batch cooking', () => {
-    it('adds the same ingredient across meals written differently, keeping the first name', () => {
-        const lines = mergeLines([
-            { id: 'a', kind: 'meal', name: 'Chilli', count: 7, ingredients: [{ name: 'Onions', grams: 100 }] },
-            { id: 'b', kind: 'meal', name: 'Curry', count: 2, ingredients: [{ name: 'onion', grams: 150 }] },
-        ])
-        expect(lines).toHaveLength(1)
-        expect(lines[0]).toMatchObject({ name: 'Onions', grams: 1000, from: ['Chilli', 'Curry'] })
-    })
-
-    it('buys trays whole by default', () => {
-        const lines = mergeLines([
-            { id: 't', kind: 'meal', name: 'Tray', count: 6, batchOf: 5, ingredients: [{ name: 'Mince', grams: 1000 }] },
-        ])
-        expect(lines[0].grams).toBe(2000)
-    })
 })
 
 describe('pack sizes', () => {
@@ -207,5 +152,22 @@ describe('pack sizes', () => {
         expect(packAmount({ name: 'Spinach', grams: 150 }, sizes)).toBe('≈ 1 bag')
         expect(packAmount({ name: 'Carrots', grams: 500 }, sizes)).toBe('')
         expect(packAmount({ name: 'Broccoli', grams: 0 }, sizes)).toBe('')
+    })
+})
+
+describe('buyKey', () => {
+    // The same cases are tested on the other side: ticks only stick if client and server agree.
+    it('drops recipe notes, keeps what changes what you buy, and gives itself back', () => {
+        for (const [name, key] of [
+            ['Chicken breast (raw)', 'chicken breast'],
+            ['Broccoli, small florets', 'broccoli'],
+            ['Black beans (tin, drained)', 'black bean (tin)'],
+            ['Peas, frozen', 'pea (frozen)'],
+            ['Lean beef mince (5% fat)', 'lean beef mince (5% fat)'],
+            ['High protein yogurt pot (200 g)', 'high protein yogurt pot (200 g)'],
+        ]) {
+            expect(buyKey(name)).toBe(key)
+            expect(buyKey(key)).toBe(key)
+        }
     })
 })

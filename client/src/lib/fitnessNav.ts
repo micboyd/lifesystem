@@ -1,7 +1,8 @@
 /**
  * Where you are in Fitness: one of five tabs and, in three of them, a view.
  * Both live in the URL (`/fitness?tab=library&view=plans`), so Back, a refresh
- * and links from other pages all land in the right place.
+ * and links from other pages all land in the right place. Fitness goals are on
+ * the Goals page; see lib/goalLinks.
  */
 
 export const FITNESS_TABS = ['planner', 'library', 'history', 'coach', 'body'] as const
@@ -12,7 +13,7 @@ export const FITNESS_VIEWS = {
     planner: [],
     library: ['workouts', 'conditioning', 'exercises', 'plans'],
     history: ['strength', 'conditioning', 'records'],
-    coach: ['today', 'progress', 'trends', 'goals'],
+    coach: ['today', 'progress', 'trends'],
     body: [],
 } as const satisfies Record<FitnessTab, readonly string[]>
 
@@ -28,7 +29,6 @@ const OLD_TABS = new Map<string, FitnessPlace>(Object.entries<FitnessPlace>({
     conditioning: { tab: 'library', view: 'conditioning' },
     records: { tab: 'history', view: 'records' },
     plans: { tab: 'library', view: 'plans' },
-    goals: { tab: 'coach', view: 'goals' },
     stats: { tab: 'coach', view: 'today' },
 }))
 

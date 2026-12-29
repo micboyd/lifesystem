@@ -90,6 +90,7 @@ import type {
     Event,
     GarminState,
 } from '../types'
+import { awaitsRun } from '../lib/garminRun'
 import {
     todayKey,
     addDays,
@@ -751,17 +752,17 @@ export default function FitnessWeeklyPlanner({
     }, [])
 
     // Looking for finished runs: the last three days that fall in the week shown,
-    // only when one of them has a conditioning session not yet done.
+    // only when one of them has a conditioning session with no run attached. Ticked
+    // ones count: they're often logged before the watch has synced.
     const runCheckKey = useMemo(() => {
         const from = range.start > addDays(today, -2) ? range.start : addDays(today, -2)
         const to = range.end < today ? range.end : today
         if (from > to) return null
         const waiting = entries.some(
-            (e) => e.kind === 'conditioning' && e.session && !e.skipped && e.date >= from && e.date <= to && !isDone(e)
+            (e) => e.date >= from && e.date <= to && awaitsRun(e, weekLogs.conditioning)
         )
         return waiting ? `${from}|${to}` : null
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [entries, doneLogs, range.start, range.end, today])
+    }, [entries, weekLogs.conditioning, range.start, range.end, today])
     useEffect(() => {
         if (!runCheckKey) return
         const [from, to] = runCheckKey.split('|')

@@ -1,43 +1,14 @@
-import type { ShoppingGroup } from '../types'
+import { AISLES, aisleOf, type Aisle } from './aisles'
+import { basePortions } from './recipe'
+import type { WeekMeal } from './weekFood'
+import type { ShoppingGot, ShoppingItem } from '../types'
 
 /**
- * The shopping list you shop from: everything added, merged into one line
- * per name. A box (or a meal with ingredients) adds each ingredient's grams ×
- * batches (or servings) — or its items, for things bought by count; a food, a typed-in thing or a meal without
- * ingredients adds itself, counted. Mirrors the server's line names.
- *
- * A tray meal's ingredients are the whole tray's and its count is in boxes.
- * Shopping by servings buys exactly that many boxes' worth; shopping by batch
- * buys whole trays — enough of them to cover the boxes.
+ * The shopping list you shop from: everything a week's meals still need, one
+ * line per thing, plus what you've typed in. It's worked out from the planner
+ * every time, so it can't fall behind it; only the ticks are saved. Names
+ * mirror the server's lib/ingredientNames.ts.
  */
-
-export type ShopMode = 'servings' | 'batch'
-
-/** A tray meal on the list: how many boxes one tray makes. */
-export const trayOf = (g: ShoppingGroup): number | null =>
-    g.kind === 'meal' && (g.batchOf ?? 0) > 1 ? g.batchOf! : null
-
-/** Whole trays to cook for `boxes`. */
-export const traysFor = (boxes: number, batchOf: number) => Math.max(1, Math.ceil(boxes / batchOf))
-
-/** How many times over a group's ingredients are bought. */
-function times(g: ShoppingGroup, mode: ShopMode): number {
-    const tray = trayOf(g)
-    if (!tray) return g.count
-    return mode === 'batch' ? traysFor(g.count, tray) : g.count / tray
-}
-
-export interface ShoppingLine {
-    /** Lower-cased name — what ticks are kept by. */
-    key: string
-    name: string
-    grams: number
-    qty: number
-    /** The boxes and meals it's for. */
-    from: string[]
-    /** The typed-in entry behind it, if any — removable from the line. */
-    item?: ShoppingGroup
-}
 
 /** One word, singular: berries → berry, tomatoes → tomato, peaches → peach, eggs → egg. Leaves hummus, couscous, grass alone. */
 function singular(word: string): string {
@@ -60,34 +31,114 @@ export function lineKey(name: string): string {
     return words.join(' ')
 }
 
-export function mergeLines(groups: ShoppingGroup[], mode: ShopMode = 'batch'): ShoppingLine[] {
+/**
+ * A line's key: the thing without its recipe notes ("Chicken breast (raw)" is
+ * chicken breast), though a tin stays apart from fresh, and 5% fat from 12%.
+ */
+export function buyKey(name: string): string {
+    const sold = soldAs(name)
+    const key = packKey(name) || lineKey(name)
+    return sold ? `${key} (${sold.toLowerCase()})` : key
+}
+
+/** What to look for on the shelf: "Black beans (tin)". */
+function shelfName(name: string): string {
+    const sold = soldAs(name)
+    const base = baseName(name) || name.trim()
+    return sold ? `${base} (${sold})` : base
+}
+
+/** Notes for the kitchen, not the shop. */
+const RECIPE_ONLY = /^(?:raw|uncooked|dry|dried|drained|podded|kernels|weighed .*|chopped|sliced|diced|peeled)$/i
+
+/** The notes that change what you pick up: a tin, 5% fat, a 200 g pot. */
+function soldAs(name: string): string {
+    const notes = [...name.matchAll(/\(([^)]*)\)?/g)].flatMap((m) => m[1].split(','))
+    const kept = notes.map((n) => n.trim()).filter((n) => n && !RECIPE_ONLY.test(n))
+    // Written after a comma instead: "Peas, frozen".
+    const after = name.replace(/\([^)]*\)?/g, ' ').split(',').slice(1).join(' ')
+    for (const how of ['tin', 'frozen']) if (new RegExp(`\\b${how}(?:ned)?\\b`, 'i').test(after) && !kept.includes(how)) kept.push(how)
+    return kept.join(', ')
+}
+
+export interface ShoppingLine {
+    key: string
+    name: string
+    aisle: Aisle
+    /** What to buy: what's still to be eaten needs, or just the extra when some's been bought. */
+    grams: number
+    qty: number
+    /** What the whole week comes to, saved with a tick to tell later if the planner has grown. */
+    week: { grams: number; qty: number }
+    /** The meals it's for. */
+    from: string[]
+    /** Bought, or already in the cupboard. */
+    done: boolean
+    /** Ticked before, but the planner needs more now. */
+    more: boolean
+    /** The typed-in thing behind it, so it can be taken off. */
+    item?: ShoppingItem
+}
+
+/** Counted things come in whole ones: a share of a lime is still a lime. */
+const whole = (n: number) => Math.ceil(n - 1e-6)
+
+export function shoppingLines(meals: WeekMeal[], items: ShoppingItem[], got: ShoppingGot[]): ShoppingLine[] {
     const lines = new Map<string, ShoppingLine>()
     const line = (name: string) => {
-        const key = lineKey(name)
+        const key = buyKey(name)
         let l = lines.get(key)
         if (!l) {
-            l = { key, name: name.trim().replace(/\s+/g, ' '), grams: 0, qty: 0, from: [] }
+            l = { key, name: shelfName(name), aisle: aisleOf(name), grams: 0, qty: 0, week: { grams: 0, qty: 0 }, from: [], done: false, more: false }
             lines.set(key, l)
         }
         return l
     }
-    for (const g of groups) {
-        if ((g.kind === 'box' || g.kind === 'meal') && g.ingredients.length > 0) {
-            const n = times(g, mode)
-            for (const i of g.ingredients) {
-                const l = line(i.name)
-                // Counted things come in whole ones, even for a share of a tray.
-                if (i.items) l.qty += Math.ceil(i.items * n - 1e-9)
-                else l.grams += i.grams * n
-                if (!l.from.includes(g.name)) l.from.push(g.name)
-            }
-        } else if (g.name.trim()) {
-            const l = line(g.name)
-            l.qty += g.count
-            if (g.kind === 'item') l.item = g
+    for (const { meal, dates, portions } of meals) {
+        // No ingredients: it's bought as itself.
+        const needs = meal.ingredients.length > 0 ? meal.ingredients : [{ name: meal.name, grams: 0, items: basePortions(meal) }]
+        const each = 1 / basePortions(meal)
+        for (const i of needs) {
+            const l = line(i.name)
+            // Things bought by count go by the count, whatever they weigh.
+            const unit = i.items ? 'qty' : 'grams'
+            const amount = (i.items || i.grams) * each
+            l[unit] += amount * dates.length
+            l.week[unit] += amount * portions
+            if (!l.from.includes(meal.name)) l.from.push(meal.name)
         }
     }
+    for (const item of items) {
+        const l = line(item.name)
+        l.qty += item.count
+        l.week.qty += item.count
+        l.item = item
+    }
+    const ticks = new Map(got.map((g) => [buyKey(g.key), g]))
+    for (const l of lines.values()) {
+        const tick = ticks.get(l.key)
+        if (tick) {
+            // No amounts on a tick from before they were kept: take it as enough.
+            const grams = tick.grams === null ? 0 : l.week.grams - tick.grams
+            const qty = tick.qty === null ? 0 : l.week.qty - tick.qty
+            l.done = grams < 1 && qty < 0.01
+            l.more = !l.done
+            if (l.more) {
+                l.grams = Math.min(l.grams, Math.max(0, grams))
+                l.qty = Math.min(l.qty, Math.max(0, qty))
+            }
+        }
+        l.qty = whole(l.qty)
+    }
     return [...lines.values()]
+}
+
+/** The lines by where they are in the shop, in walking order, A to Z in each. */
+export function byAisle(lines: ShoppingLine[]): { aisle: Aisle; lines: ShoppingLine[] }[] {
+    return AISLES.map((aisle) => ({
+        aisle,
+        lines: lines.filter((l) => l.aisle === aisle).sort((a, b) => a.name.localeCompare(b.name)),
+    })).filter((g) => g.lines.length > 0)
 }
 
 /** An ingredient's amount in a recipe: "400 g", "×5", or "×5 · 400 g". */
@@ -97,19 +148,16 @@ export function ingredientAmount(i: { grams: number; items?: number }): string {
 }
 
 /** "1.2 kg · ×2", "500 g", "×3" — nothing for a single thing. */
-export function lineAmount(l: ShoppingLine): string {
+export function lineAmount(l: Pick<ShoppingLine, 'grams' | 'qty'>): string {
     const weight =
         l.grams <= 0
             ? ''
-            : l.grams >= 1000
+            : l.grams >= 999.5
               ? `${Math.round(l.grams / 100) / 10} kg`
-              : `${Math.round(l.grams)} g`
+              : `${Math.max(1, Math.round(l.grams))} g`
     const qty = l.qty > 1 || (l.qty > 0 && l.grams > 0) ? `×${l.qty}` : ''
     return [weight, qty].filter(Boolean).join(' · ')
 }
-
-/** The ticked names as line keys — older ticks were saved before names were made singular. */
-export const tickedKeys = (ticked: string[]) => new Set(ticked.map(lineKey))
 
 /** How one ingredient is sold — what the "≈ 3 heads" on a line is worked out from. */
 export interface PackSize {

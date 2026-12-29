@@ -6,6 +6,7 @@ import EmptyState from '../EmptyState'
 import EntryDrawer from './EntryDrawer'
 import { VERDICT } from './verdict'
 import { formatDateShort } from '../../lib/calendar'
+import { goalLink } from '../../lib/goalLinks'
 import { listAllGoals } from '../../services/goals'
 import type { GoalView, GoalsView } from '@adminlife/shared/goals/read'
 
@@ -58,7 +59,7 @@ export default function AllGoalsList() {
             <EmptyState
                 icon="fa-solid fa-bullseye"
                 title="No goals yet"
-                description="Add a goal here, or a fitness goal on the Fitness page."
+                description="Add a goal here, or a fitness goal on the Fitness tab."
             />
         )
 
@@ -87,12 +88,11 @@ export default function AllGoalsList() {
 function GoalLine({ goal, onAddEntry }: { goal: GoalView; onAddEntry: () => void }) {
     const v = VERDICT[goal.verdict]
     const next = goal.checkpoints.find((c) => c.state === 'next')
-    const to = goal.model === 'life' ? `/goals/${goal.id}` : '/fitness?tab=goals'
     return (
         <li className="flex flex-col gap-2 bg-[#f4f4f4] px-4 py-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Link
-                    to={to}
+                    to={goalLink(goal)}
                     className="min-w-0 flex-1 basis-[60%] text-[15px] font-medium text-neutral-900 hover:underline"
                 >
                     {goal.name}

@@ -17,9 +17,10 @@ import {
 } from '../imports/nutrition'
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary, readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars, readCalendar } from '../imports/calendar'
+import { applyEditBlocks, readBlocks } from '../imports/blocks'
 import { applySaveBodyLog, readBodyLog } from '../imports/body'
 import { applyDeleteGoals, applySaveGoals, readGoals } from '../imports/goals'
-import { applySaveTrainingPlan, readTrainingPlans } from '../imports/trainingPlans'
+import { applyDeleteTrainingPlan, applySaveTrainingPlan, readTrainingPlans } from '../imports/trainingPlans'
 import { applySaveFitnessLogs, readPersonalBests } from '../imports/logs'
 import { applySaveSavingsTarget, readSavingsTargets } from '../imports/savings'
 import { readWeeklyReview } from '../imports/review'
@@ -132,6 +133,16 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
             admit()
             return applyEditCalendars(ctx, input, opts)
         },
+        async getBlocks(q) {
+            admit()
+            if ([q.start, q.end].some((d) => d !== undefined && !isRealDate(d))) throw new ApiError(400, 'start and end must be real dates (YYYY-MM-DD)')
+            if (q.start && q.end && q.end < q.start) throw new ApiError(400, 'end is before start')
+            return readBlocks(caller.userId, q)
+        },
+        async editBlocks(input, opts) {
+            admit()
+            return applyEditBlocks(ctx, input, opts)
+        },
         async getBodyLog(q) {
             admit()
             window(q, MAX_BODY_LOG_DAYS)
@@ -187,6 +198,10 @@ export function inProcessApi(caller: { userId: string; auth: AuthInfo }, tool: s
         async saveTrainingPlan(input, opts) {
             admit()
             return applySaveTrainingPlan(ctx, input, opts)
+        },
+        async deleteTrainingPlan(input, opts) {
+            admit()
+            return applyDeleteTrainingPlan(ctx, input, opts)
         },
     }
 

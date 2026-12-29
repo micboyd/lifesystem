@@ -34,10 +34,10 @@ interface Spec {
 }
 
 const SPECS: Spec[] = [
-    { field: 'race5k', name: '5K prediction', unit: '', up: false, min: 10, cap: 120, decimals: 0, point: true, clock: true, words: ['slower', 'faster'] },
+    { field: 'race5k', name: '5K time', unit: '', up: false, min: 10, cap: 120, decimals: 0, point: true, clock: true, words: ['slower', 'faster'] },
     { field: 'vo2max', name: 'VO2 max', unit: '', up: true, min: 0.5, cap: 4, decimals: 1, point: true },
     { field: 'restingHr', name: 'resting heart rate', unit: ' bpm', up: false, min: 1.5, cap: 6, decimals: 0, point: false },
-    { field: 'hrv', name: 'HRV', unit: ' ms', up: true, min: 3, cap: 12, decimals: 0, point: false },
+    { field: 'hrv', name: 'overnight recovery (HRV)', unit: ' ms', up: true, min: 3, cap: 12, decimals: 0, point: false },
     { field: 'endurance', name: 'endurance score', unit: '', up: true, min: 100, cap: 800, decimals: 0, point: true },
 ]
 
@@ -78,7 +78,7 @@ export interface ProgressTrend {
     headline: string
     why: string
     ahead: string
-    tone: 'good' | 'warn' | 'bad' | 'grey'
+    tone: 'good' | 'warn' | 'grey'
     signals: Signal[]
     /** The 5K prediction was / now / could be; empty when the watch has none for the window. */
     outlooks: Outlook[]
@@ -187,11 +187,11 @@ function list(parts: string[]): string {
 }
 
 const HEADLINES: Record<Verdict, { text: string; tone: ProgressTrend['tone'] }> = {
-    good: { text: 'You’re improving at a good rate', tone: 'good' },
-    slow: { text: 'You’re improving, but slowly', tone: 'good' },
-    flat: { text: 'You’re not really improving', tone: 'warn' },
-    slipping: { text: 'You’re slipping a little', tone: 'warn' },
-    backwards: { text: 'You’re going backwards', tone: 'bad' },
+    good: { text: 'You’re getting fitter', tone: 'good' },
+    slow: { text: 'You’re getting fitter, bit by bit', tone: 'good' },
+    flat: { text: 'You’re holding steady', tone: 'grey' },
+    slipping: { text: 'A small dip', tone: 'warn' },
+    backwards: { text: 'Your fitness has dipped', tone: 'warn' },
 }
 
 export function progressTrend(days: WatchDay[], today: string): ProgressTrend | null {
@@ -208,28 +208,15 @@ export function progressTrend(days: WatchDay[], today: string): ProgressTrend | 
     const verdict: Verdict =
         score >= 2 ? 'good' : score === 1 ? 'slow' : score === 0 ? 'flat' : score === -1 ? 'slipping' : 'backwards'
 
-    // Why: the biggest movers, the ones that agree with the verdict first.
+    // Why: what got better first, then the one thing most worth watching.
     const sign = Math.sign(score)
-    const movers = pairs
-        .filter((p) => p.sig.dir !== 0)
-        .sort((a, b) => {
-            const agreeA = a.sig.dir === sign ? 1 : 0
-            const agreeB = b.sig.dir === sign ? 1 : 0
-            return agreeB - agreeA || b.sig.weight - a.sig.weight
-        })
-    let why: string
-    if (movers.length === 0) {
-        why = `${cap(list(pairs.map((p) => p.s.name)))} have barely moved in 4 weeks.`
-    } else if (sign !== 0) {
-        const agree = movers.filter((m) => m.sig.dir === sign).slice(0, 2)
-        const against = sign !== 0 ? movers.find((m) => m.sig.dir === -sign) : undefined
-        why = `${cap(list(agree.map((m) => moved(m.sig, m.s))))} in 4 weeks`
-        why += against ? `, though ${moved(against.sig, against.s)}.` : '.'
-    } else {
-        const good = movers.find((m) => m.sig.dir === 1)!
-        const bad = movers.find((m) => m.sig.dir === -1)!
-        why = `${cap(moved(good.sig, good.s))}, but ${moved(bad.sig, bad.s)} — it’s cancelling out.`
-    }
+    const movers = pairs.filter((p) => p.sig.dir !== 0).sort((a, b) => b.sig.weight - a.sig.weight)
+    const better = movers.filter((m) => m.sig.dir === 1)
+    const watch = movers.filter((m) => m.sig.dir === -1)
+    const say = (ms: typeof movers) => list(ms.slice(0, 2).map((m) => moved(m.sig, m.s)))
+    const why = !movers.length
+        ? `${cap(list(pairs.map((p) => p.s.name)))} are about the same as 4 weeks ago.`
+        : [better.length ? `Better: ${say(better)}.` : '', watch.length ? `To watch: ${say(watch)}.` : ''].filter(Boolean).join(' ')
 
     // Ahead: project the most telling measure 12 weeks on at its 4-week rate.
     const pick =
@@ -242,11 +229,11 @@ export function progressTrend(days: WatchDay[], today: string): ProgressTrend | 
     const when = monthOf(addDaysIso(today, AHEAD_DAYS))
     let ahead: string
     if (sig.dir === 0) {
-        ahead = `Stay on this trend and you’ll still be around ${s.name} ${fmt(sig.to, s)}${s.unit} by ${when}.`
+        ahead = `At this rate you’ll be around ${s.name} ${fmt(sig.to, s)}${s.unit} by ${when}.`
     } else if (sig.dir === 1) {
         ahead = `Keep this up and you could be at ${s.name} ${fmt(target, s)}${s.unit} by ${when} (now ${fmt(sig.to, s)}).`
     } else {
-        ahead = `Stay on this trend and you’d be at ${s.name} ${fmt(target, s)}${s.unit} by ${when} (now ${fmt(sig.to, s)}).`
+        ahead = `At this rate you’d be at ${s.name} ${fmt(target, s)}${s.unit} by ${when} (now ${fmt(sig.to, s)}). Regular training is what turns it round.`
     }
 
     const h = HEADLINES[verdict]

@@ -5,6 +5,9 @@ import Textarea from './Textarea'
 import Select from './Select'
 import Drawer from './Drawer'
 import DatePicker from './DatePicker'
+import Checkbox from './Checkbox'
+import { useConditioningGroups } from '../lib/conditioningGroups'
+import { isRecoveryLog } from '../lib/conditioningRecords'
 import Library, { type LibraryCategory } from './Library'
 import { BarButton } from './Blok'
 import { ConditioningFigures, usePlannedConditioning } from './conditioning/CondParts'
@@ -82,6 +85,19 @@ export default function ConditioningSessionsLog() {
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
     const week = usePlannedConditioning()
+    const groups = useConditioningGroups()
+    // Recovery is kept off the list until it's asked for. The figures above still count it.
+    const [showRecovery, setShowRecovery] = useState(false)
+    const isRecovery = useMemo(() => {
+        const sessionById = new Map(sessions.map((s) => [s._id, s]))
+        const groupById = new Map(groups.map((g) => [g._id, g]))
+        return (l: ConditioningLog) => isRecoveryLog(l, sessionById, groupById)
+    }, [sessions, groups])
+    const recoveryIds = useMemo(() => new Set(logs.filter(isRecovery).map((l) => l._id)), [logs, isRecovery])
+    const listed = useMemo(
+        () => (showRecovery ? logs : logs.filter((l) => !recoveryIds.has(l._id))),
+        [logs, recoveryIds, showRecovery]
+    )
     useEffect(() => {
         Promise.all([listLogs(), listSessions()])
             .then(([lg, ss]) => {
@@ -94,6 +110,8 @@ export default function ConditioningSessionsLog() {
     async function handleAdd(fields: ConditioningLogInput) {
         const log = await createLog(fields)
         setLogs((prev) => sortLogs([log, ...prev]))
+        // Don't let the one just logged vanish into the hidden ones.
+        if (isRecovery(log)) setShowRecovery(true)
     }
 
     async function handleSave(id: string, fields: ConditioningLogInput) {
@@ -119,6 +137,14 @@ export default function ConditioningSessionsLog() {
             {hasHistory && <ConditioningFigures logs={logs} planned={week.planned} monday={week.monday} />}
 
             <div className={hasHistory ? 'mt-10' : ''}>
+                {recoveryIds.size > 0 && (
+                    <Checkbox
+                        className="mb-3 min-h-11"
+                        label={`Show recovery sessions (${recoveryIds.size})`}
+                        checked={showRecovery}
+                        onChange={setShowRecovery}
+                    />
+                )}
                 <Library
                     id="conditioningLogs"
                     action={
@@ -127,7 +153,7 @@ export default function ConditioningSessionsLog() {
                         </BarButton>
                     }
                     noun="logged session"
-                    items={logs}
+                    items={listed}
                     loading={loading}
                     dateOf={(l) => l.date}
                     groupByDate
@@ -145,7 +171,9 @@ export default function ConditioningSessionsLog() {
                     onDelete={handleBulkDelete}
                     deleteNote="Any Garmin runs linked to them are let go, not deleted. This can’t be undone."
                     empty={
-                        sessions.length === 0
+                        hasHistory
+                            ? { title: 'Only recovery sessions so far', body: 'Tick “Show recovery sessions” to see them.' }
+                            : sessions.length === 0
                             ? { title: 'No sessions to log', body: 'Add a session to your Session library first, then record it here once completed.' }
                             : {
                                   title: 'No sessions logged yet',

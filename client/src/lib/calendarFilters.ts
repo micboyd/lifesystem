@@ -33,6 +33,8 @@ export interface CalendarFilters {
     types: ReadonlySet<EventType>
     /** Rows dropped from the Week and Year grids. */
     rows: ReadonlySet<CalendarRow>
+    /** The Year view's block band. The one thing here that is off until asked for. */
+    blocks: boolean
 }
 
 const STORAGE_KEY = 'calendarFilters'
@@ -47,14 +49,15 @@ function readList<T extends string>(value: unknown, allowed: readonly T[]): Set<
 function readInitial(): CalendarFilters {
     try {
         const raw = localStorage.getItem(STORAGE_KEY)
-        if (!raw) return { types: new Set(), rows: new Set() }
-        const parsed = JSON.parse(raw) as { types?: unknown; rows?: unknown }
+        if (!raw) return { types: new Set(), rows: new Set(), blocks: false }
+        const parsed = JSON.parse(raw) as { types?: unknown; rows?: unknown; blocks?: unknown }
         return {
             types: readList(parsed.types, EVENT_TYPES),
             rows: readList(parsed.rows, CALENDAR_ROWS),
+            blocks: parsed.blocks === true,
         }
     } catch {
-        return { types: new Set(), rows: new Set() }
+        return { types: new Set(), rows: new Set(), blocks: false }
     }
 }
 
@@ -69,10 +72,10 @@ export function getCalendarFilters(): CalendarFilters {
 function commit(next: CalendarFilters): void {
     filters = next
     try {
-        if (next.types.size || next.rows.size) {
+        if (next.types.size || next.rows.size || next.blocks) {
             localStorage.setItem(
                 STORAGE_KEY,
-                JSON.stringify({ types: [...next.types], rows: [...next.rows] })
+                JSON.stringify({ types: [...next.types], rows: [...next.rows], blocks: next.blocks })
             )
         } else {
             localStorage.removeItem(STORAGE_KEY)
@@ -107,10 +110,15 @@ export function toggleRow(row: CalendarRow): void {
     setRowHidden(row, !filters.rows.has(row))
 }
 
-/** Clear the filter — every category and row visible again. */
+/** Show or hide the Year view's block band. */
+export function toggleBlocks(): void {
+    commit({ ...filters, blocks: !filters.blocks })
+}
+
+/** Clear the filter — every category and row visible again. Blocks stay as they were set. */
 export function showAllCalendarFilters(): void {
     if (filters.types.size === 0 && filters.rows.size === 0) return
-    commit({ types: new Set(), rows: new Set() })
+    commit({ ...filters, types: new Set(), rows: new Set() })
 }
 
 export function subscribeCalendarFilters(listener: () => void): () => void {

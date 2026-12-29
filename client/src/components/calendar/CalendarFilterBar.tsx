@@ -15,6 +15,7 @@ import {
     CALENDAR_ROWS,
     CALENDAR_ROW_LABELS,
     showAllCalendarFilters,
+    toggleBlocks,
     toggleEventType,
     toggleRow,
 } from '../../lib/calendarFilters'
@@ -39,7 +40,7 @@ import type { Calendar, CalendarColor, EventType } from '../../types'
  */
 export default function CalendarFilterBar({ onChanged }: { onChanged: () => void }) {
     const { calendars, setVisible, reload } = useCalendars()
-    const { types: hiddenTypes, rows: hiddenRows } = useCalendarFilters()
+    const { types: hiddenTypes, rows: hiddenRows, blocks: showBlocks } = useCalendarFilters()
     const [open, setOpen] = useState(false)
     const [managing, setManaging] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
@@ -125,6 +126,8 @@ export default function CalendarFilterBar({ onChanged }: { onChanged: () => void
                                 onToggle={() => toggleRow(row)}
                             />
                         ))}
+                        {/* Off by default, so it isn't counted as a filter either way. */}
+                        <FilterRow label="Blocks (year view)" swatch="bg-[#8c9bb5]" checked={showBlocks} onToggle={toggleBlocks} />
 
                         {calendars.length > 0 && (
                             <>

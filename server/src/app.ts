@@ -2,6 +2,7 @@ import 'express-async-errors' // async route errors reach the error middleware
 import type { NextFunction, Request, Response } from 'express'
 import cors from 'cors'
 import birthdayRoutes from './routes/birthdayRoutes'
+import blockRoutes from './routes/blockRoutes'
 import progressPhotoRoutes from './routes/progressPhotoRoutes'
 import calendarRoutes from './routes/calendarRoutes'
 import icalRoutes from './routes/icalRoutes'
@@ -80,6 +81,7 @@ export function createApp(opts: { oauthStore?: OAuthStore } = {}) {
     app.use('/api/habits', habitRoutes)
     app.use('/api/day-status', dayStatusRoutes)
     app.use('/api/month-notes', monthNoteRoutes)
+    app.use('/api/blocks', blockRoutes)
     app.use('/api/reminders', reminderRoutes)
     app.use('/api/totals', totalsRoutes)
     app.use('/api/finances', financeRoutes)

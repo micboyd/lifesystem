@@ -14,7 +14,6 @@ import { FIELD_LABEL } from '../fieldStyles'
 import { BackLink, BarButton, PageHero } from '../Blok'
 import { BoxParts, CATEGORY, MacroBar, MacroLegend, caloriesFromMacros } from './mealUi'
 import { fmt, kcal } from './format'
-import { type ShopKind } from './ShoppingList'
 import { basePortions, scaleIngredients } from '../../lib/recipe'
 import { PortionCounter, recipeAmount } from './recipeParts'
 import CookMode from './CookMode'
@@ -60,7 +59,6 @@ type Drawered =
 export default function MealLibrary({
     meals,
     onChanged,
-    onShop,
     openMealId,
     openPortions,
     onOpened,
@@ -68,13 +66,12 @@ export default function MealLibrary({
 }: {
     meals: Meal[]
     onChanged: () => Promise<void>
-    onShop: (kind: ShopKind, id: string, name: string, batchOf?: number | null) => void
     /** A meal to open on arrival — set when coming from the Planner. */
     openMealId?: string | null
     /** The handed-over meal's recipe opens at this many portions (the Shopping list's count). */
     openPortions?: number
     onOpened?: () => void
-    /** Where you came from (the Shopping list), shown as "← Back to …" on the page and in the drawer. */
+    /** Where you came from (the Shopping list or Cook), shown as "← Back to …" on the page and in the drawer. */
     back?: { label: string; onClick: () => void }
 }) {
     // The tab mounts afresh when the Planner hands a meal over, so open it straight away.
@@ -225,7 +222,6 @@ export default function MealLibrary({
                     setDrawer(null)
                 }}
                 onDelete={setDeleting}
-                onShop={(meal) => onShop('meal', meal._id, meal.name, meal.batchOf)}
                 back={back}
             />
 
@@ -293,7 +289,6 @@ function MealViewDrawer({
     onEdit,
     onDuplicate,
     onDelete,
-    onShop,
     back,
     portions,
 }: {
@@ -302,7 +297,6 @@ function MealViewDrawer({
     onEdit: (meal: Meal) => void
     onDuplicate: (meal: Meal) => Promise<void>
     onDelete: (meal: Meal) => void
-    onShop: (meal: Meal) => void
     back?: { label: string; onClick: () => void }
     portions?: number
 }) {
@@ -328,9 +322,6 @@ function MealViewDrawer({
                         </Button>
                         <Button variant="secondary" onClick={() => void onDuplicate(m)}>
                             Duplicate
-                        </Button>
-                        <Button variant="secondary" onClick={() => onShop(m)}>
-                            Add to shopping
                         </Button>
                         <Button icon="fa-solid fa-pen" onClick={() => onEdit(m)}>
                             Edit
@@ -940,8 +931,8 @@ function ImportNotes() {
             <p>
                 {f('ingredients')} is what goes into one serving: a list of {f('name')} with {f('grams')} (raw weight,
                 as bought) and/or {f('items')} — a count, for things you buy by number (3 eggs, not 180 g). With
-                {' '}{f('items')} the shopping list buys the count; otherwise the grams. Add a meal to the shopping list and it buys these — merged with the same ingredient from your trays
-                and other meals, so use the same names. Leave it out and the meal goes on the list as itself.
+                {' '}{f('items')} the shopping list buys the count; otherwise the grams. Plan the meal and its week’s shopping list buys these, merged with the same ingredient from other
+                meals, so use the same names. Leave it out and the meal goes on the list as itself.
             </p>
             <p>
                 {f('batchOf')} makes it a tray: how many boxes one cook makes. Then {f('macros')} are one box’s,{' '}

@@ -11,7 +11,7 @@ import type { WatchDay } from '../../lib/garminTrends'
 import type { FitnessPlanEntry } from '../../types'
 
 const GOOD = '#2f5a44'
-const BAD = '#8e3b46'
+const BAD = '#b07a2a'
 const INK = '#111111'
 
 const CHANGES = ['5', '10', '20', '30'] as const
@@ -454,7 +454,7 @@ function Benefits({ list }: { list: Benefit[] }) {
                             <span
                                 className="grid h-11 w-11 place-items-center text-[18px]"
                                 style={{ color: b.better ? GOOD : BAD }}
-                                aria-label={b.better ? 'Better' : 'Worse'}
+                                aria-label={b.better ? 'Better' : 'To watch'}
                             >
                                 <i className={`fa-solid ${b.better ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'}`} aria-hidden />
                             </span>

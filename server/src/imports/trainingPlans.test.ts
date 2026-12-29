@@ -8,9 +8,11 @@ import Workout from '../models/Workout'
 import ConditioningSession from '../models/ConditioningSession'
 import Exercise from '../models/Exercise'
 import AuditLog from '../models/AuditLog'
+import WorkoutLog from '../models/WorkoutLog'
+import FitnessGoal from '../models/FitnessGoal'
 import { recordAuditFor, type AuditContext } from '../lib/audit'
 import type { AuthRequest } from '../middleware/auth'
-import { applySaveTrainingPlan, readTrainingPlans } from './trainingPlans'
+import { applyDeleteTrainingPlan, applySaveTrainingPlan, readTrainingPlans } from './trainingPlans'
 import { applyEditFitnessPlanner, readFitnessPlanner } from './fitness'
 import { applyPlan } from '../controllers/trainingPlanController'
 import { deleteEntry, reorderSlot } from '../controllers/fitnessPlanController'
@@ -35,7 +37,7 @@ const ctx: AuditContext = {
     route: '/mcp',
 }
 const deps = { audit: recordAuditFor, newAuditId: () => new Types.ObjectId().toHexString(), today: () => '2027-01-10' }
-const MODELS = [TrainingPlan, FitnessPlanEntry, Workout, ConditioningSession, Exercise, AuditLog]
+const MODELS = [TrainingPlan, FitnessPlanEntry, Workout, ConditioningSession, Exercise, WorkoutLog, AuditLog]
 const snapshot = async () => JSON.stringify(await Promise.all(MODELS.map((m) => (m as typeof AuditLog).collection.find({}).toArray())))
 
 /** Run an Express handler with a fake request and response. */
@@ -217,5 +219,95 @@ describe('the app’s own planner edits keep the schedule in step', () => {
         const schedule = (await TrainingPlan.findOne().lean())!.schedule
         expect(schedule).toHaveLength(1)
         expect(schedule[0]).toMatchObject({ date: '2027-01-06', part: 'evening', label: 'Upper A' })
+    })
+})
+
+const fullPlan = {
+    ...plan2027,
+    sessions: [
+        { date: '2027-01-05', workout: 'Upper A', repeat: { every_weeks: 1, until: '2027-01-26' } },
+        { date: '2027-01-09', part: 'afternoon', session: 'Easy run' },
+    ],
+}
+
+describe('save_training_plan with sessions', () => {
+    it('makes the whole plan in one call, on the planner and its schedule, with one audit entry', async () => {
+        const before = await snapshot()
+        const dry = await applySaveTrainingPlan(ctx, fullPlan, { dryRun: true }, deps)
+        expect(dry.ok).toBe(true)
+        expect(dry.changes).toHaveLength(6) // the plan, 4 Tuesdays, 1 run
+        expect(await snapshot()).toBe(before)
+
+        await applySaveTrainingPlan(ctx, fullPlan, { dryRun: false }, deps)
+        const plan = (await TrainingPlan.findOne().lean())!
+        expect(plan.schedule).toHaveLength(5)
+        expect(plan.items).toHaveLength(2)
+        expect(await FitnessPlanEntry.countDocuments({ plan: plan._id })).toBe(5)
+        expect(await AuditLog.countDocuments()).toBe(1)
+
+        const again = await applySaveTrainingPlan(ctx, fullPlan, { dryRun: false }, deps)
+        expect(again.changes).toHaveLength(0)
+        expect(await FitnessPlanEntry.countDocuments()).toBe(5)
+    })
+
+    it('adds sessions to a plan that exists, and an unknown workout writes nothing', async () => {
+        await applySaveTrainingPlan(ctx, plan2027, { dryRun: false }, deps)
+        const before = await snapshot()
+        const bad = await applySaveTrainingPlan(ctx, { plan: '2027 Plan', sessions: [{ date: '2027-01-12', workout: 'Nope' }] }, { dryRun: false }, deps)
+        expect(bad.errors[0]).toMatchObject({ path: 'sessions.0.workout' })
+        expect(await snapshot()).toBe(before)
+        const r = await applySaveTrainingPlan(ctx, { plan: '2027 Plan', sessions: [{ date: '2027-01-12', workout: 'Upper B' }] }, { dryRun: false }, deps)
+        expect(r.changes).toHaveLength(1)
+        expect(r.warnings).toHaveLength(0)
+        expect((await TrainingPlan.findOne().lean())!.schedule).toHaveLength(1)
+    })
+})
+
+describe('delete_training_plan', () => {
+    beforeEach(async () => {
+        await FitnessGoal.deleteMany({})
+        await applySaveTrainingPlan(ctx, fullPlan, { dryRun: false }, deps)
+        // One placed by hand, which no plan delete may touch.
+        await applyEditFitnessPlanner(ctx, { add: [{ date: '2027-01-14', workout: 'Upper B' }] }, { dryRun: false }, deps)
+        const upperA = await Workout.findOne({ name: 'Upper A' }).lean()
+        await WorkoutLog.collection.insertOne({ user: new Types.ObjectId(userId), workout: upperA!._id, date: '2027-01-05' })
+        await AuditLog.deleteMany({})
+    })
+
+    it('a dry run lists everything and writes nothing', async () => {
+        const before = await snapshot()
+        const r = await applyDeleteTrainingPlan(ctx, { plan: '2027 plan' }, { dryRun: true }, deps)
+        expect(r.summary).toMatchObject({ deleted: 5, entriesRemoved: 4, entriesKept: 1 })
+        expect(await snapshot()).toBe(before)
+    })
+
+    it('removes the plan and its entries, keeping the done one, hand-placed ones, logs and the library', async () => {
+        const r = await applyDeleteTrainingPlan(ctx, { plan: '2027 Plan' }, { dryRun: false }, deps)
+        expect(r.ok).toBe(true)
+        expect(await TrainingPlan.countDocuments()).toBe(0)
+        const left = await FitnessPlanEntry.find().sort({ date: 1 }).lean()
+        expect(left.map((e) => [e.date, e.plan])).toEqual([['2027-01-05', null], ['2027-01-14', null]])
+        expect(await WorkoutLog.countDocuments()).toBe(1)
+        expect(await Workout.countDocuments()).toBe(2)
+        expect(await ConditioningSession.countDocuments()).toBe(1)
+        const audits = await AuditLog.find().lean()
+        expect(audits).toHaveLength(1)
+        expect(JSON.stringify(audits[0])).toContain('Half marathon and a 130 kg bench')
+    })
+
+    it('takes done entries too when asked, and an unknown plan is refused', async () => {
+        const bad = await applyDeleteTrainingPlan(ctx, { plan: 'Nope' }, { dryRun: false }, deps)
+        expect(bad.ok).toBe(false)
+        expect(await TrainingPlan.countDocuments()).toBe(1)
+        await applyDeleteTrainingPlan(ctx, { plan: '2027 Plan', keep_completed: false }, { dryRun: false }, deps)
+        expect((await FitnessPlanEntry.find().lean()).map((e) => e.date)).toEqual(['2027-01-14'])
+        expect(await WorkoutLog.countDocuments()).toBe(1)
+    })
+
+    it('warns when a goal names the plan', async () => {
+        const plan = await TrainingPlan.findOne().lean()
+        await FitnessGoal.collection.insertOne({ user: new Types.ObjectId(userId), title: 'Bench', servedBy: { trainingPlans: [plan!._id] } })
+        const r = await applyDeleteTrainingPlan(ctx, { plan: '2027 Plan' }, { dryRun: true }, deps)
+        expect(r.warnings.join(' ')).toMatch(/1 goal names this plan/)
     })
 })

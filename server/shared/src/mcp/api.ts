@@ -5,6 +5,7 @@ import type { MealLibraryItem, MealPlanner, NutritionPlanView } from '../nutriti
 import type { AdjustTargetsExtra, ClearPlannerExtra, CreatePlanExtra, EditPlanExtra, DeleteMealsExtra, DeletePlanExtra, PlanMealsExtra, SaveMealsExtra } from '../nutrition/plan'
 import type { MealSlot } from '../nutrition/state'
 import type { FitnessLibraryView, FitnessPlannerView, TrainingPlansView } from '../fitness/read'
+import type { BlockView } from '../blocks/read'
 import type { CalendarRead } from '../calendar/read'
 import type { BodyLogView } from '../body/read'
 import type { GoalsView } from '../goals/read'
@@ -51,10 +52,15 @@ export interface ApiClient {
     getPersonalBests(q: { exercise?: string; since?: string }): Promise<PersonalBestsView>
     getTrainingPlans(q: { plan?: string; schedule: boolean }): Promise<TrainingPlansView>
     saveTrainingPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+    deleteTrainingPlan(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 
     getCalendar(q: { start: string; end: string; calendar?: string; query?: string }): Promise<CalendarRead>
     editCalendarEvents(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
     editCalendars(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
+
+    /** Blocks touching the range; an end left out is open. */
+    getBlocks(q: { start?: string; end?: string }): Promise<BlockView[]>
+    editBlocks(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 
     getBodyLog(q: { start: string; end: string }): Promise<BodyLogView>
     saveBodyLog(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>

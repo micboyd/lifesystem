@@ -10,7 +10,7 @@ import { StepAmounts, StepText, stepTitle, Swatch } from './cookParts'
 import type { SavedSession } from './savedCook'
 
 /**
- * Cooking the plan: one step on screen at a time, in the plan's order, with
+ * Cooking the week: one step on screen at a time, in the plan's order, with
  * what's in the oven and on the hob always along the top. Those are given as
  * the time they're ready, worked out from when you actually pressed Done, not
  * as running countdowns. If something's ready while you're mid-chop, its tile
@@ -98,7 +98,7 @@ export default function CookSession({
         <div
             role="dialog"
             aria-modal="true"
-            aria-label="Cooking the plan"
+            aria-label="Cooking the week"
             className="fixed inset-0 z-[60] flex flex-col bg-white"
         >
             {/* The top of the screen takes the colour of the meal you're on, running into the step below it. */}
@@ -237,7 +237,7 @@ export default function CookSession({
                     ) : (
                         <div className="py-10 text-center">
                             <h2 className="text-[30px] font-normal tracking-[-0.02em]">
-                                That’s the plan cooked
+                                That’s the week cooked
                             </h2>
                             <p className="mt-2 text-[15px] text-neutral-600">
                                 {plan.boxes} boxes made. Tick the meals off on the planner as you

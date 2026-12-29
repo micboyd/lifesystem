@@ -116,8 +116,8 @@ function fakeApi(overrides: Partial<ApiClient> = {}) {
 }
 
 /** Methods added for the 2027 plan: reads answer {}, writes an empty result. */
-const LATER_READS = ['getBodyLog', 'getGoals', 'getTrainingPlans', 'getPersonalBests', 'getSavingsTargets', 'getWeeklyReview'] as const
-const LATER_WRITES = ['saveBodyLog', 'saveGoals', 'deleteGoals', 'saveTrainingPlan', 'saveFitnessLogs', 'editNutritionPlan', 'saveSavingsTarget'] as const
+const LATER_READS = ['getBlocks', 'getBodyLog', 'getGoals', 'getTrainingPlans', 'getPersonalBests', 'getSavingsTargets', 'getWeeklyReview'] as const
+const LATER_WRITES = ['editBlocks', 'saveBodyLog', 'saveGoals', 'deleteGoals', 'saveTrainingPlan', 'deleteTrainingPlan', 'saveFitnessLogs', 'editNutritionPlan', 'saveSavingsTarget'] as const
 function later(tool: string, calls: { tool: string; method: string; args: unknown[] }[]): Pick<ApiClient, (typeof LATER_READS)[number] | (typeof LATER_WRITES)[number]> {
     const out: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
     for (const m of LATER_READS)
@@ -182,16 +182,19 @@ describe('AdminLife MCP tools', () => {
             'get_personal_bests',
             'get_training_plans',
             'save_training_plan',
+            'delete_training_plan',
             'get_calendar',
             'edit_calendar_events',
             'edit_calendars',
+            'get_blocks',
+            'edit_blocks',
             'get_body_log',
             'save_body_log',
             'get_goals',
             'save_goals',
             'delete_goals',
         ])
-        const deletes = ['delete_nutrition_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars', 'save_body_log', 'delete_goals', 'save_fitness_logs']
+        const deletes = ['delete_nutrition_plan', 'delete_training_plan', 'delete_meals', 'clear_meal_planner', 'delete_fitness_items', 'edit_fitness_planner', 'edit_calendar_events', 'edit_calendars', 'edit_blocks', 'save_body_log', 'delete_goals', 'save_fitness_logs']
         for (const t of tools) {
             const writes = !t.name.startsWith('get_')
             expect(t.annotations?.readOnlyHint).toBe(!writes)
@@ -305,6 +308,23 @@ describe('AdminLife MCP tools', () => {
             { tool: 'get_calendar', method: 'getCalendar', args: [{ start: currentDate(), end: addDays(currentDate(), 13) }] },
             { tool: 'edit_calendar_events', method: 'editCalendarEvents', args: [{ remove: [{ id: 'abc' }] }, { dryRun: true }] },
             { tool: 'edit_calendars', method: 'editCalendars', args: [{ add: [{ name: 'Gym' }] }, { dryRun: false }] },
+        ])
+    })
+
+    it('get_blocks passes the range on, refuses bad dates, and edit_blocks is a dry run unless told otherwise', async () => {
+        const { factory, calls } = fakeApi()
+        const client = await connect(factory)
+        await client.callTool({ name: 'get_blocks', arguments: {} })
+        await client.callTool({ name: 'get_blocks', arguments: { start: '2027-01-01', end: '2027-12-31' } })
+        expect((await client.callTool({ name: 'get_blocks', arguments: { start: '2027-02-30' } })).isError).toBe(true)
+        expect((await client.callTool({ name: 'get_blocks', arguments: { start: '2027-02-02', end: '2027-02-01' } })).isError).toBe(true)
+        await client.callTool({ name: 'edit_blocks', arguments: { remove: [{ id: 'abc' }] } })
+        await client.callTool({ name: 'edit_blocks', arguments: { remove: [{ id: 'abc' }], dry_run: false } })
+        expect(calls).toEqual([
+            { tool: 'get_blocks', method: 'getBlocks', args: [{}] },
+            { tool: 'get_blocks', method: 'getBlocks', args: [{ start: '2027-01-01', end: '2027-12-31' }] },
+            { tool: 'edit_blocks', method: 'editBlocks', args: [{ remove: [{ id: 'abc' }] }, { dryRun: true }] },
+            { tool: 'edit_blocks', method: 'editBlocks', args: [{ remove: [{ id: 'abc' }] }, { dryRun: false }] },
         ])
     })
 })

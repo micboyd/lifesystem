@@ -46,7 +46,7 @@ function byMonth(road: ReturnType<typeof checkpoints>) {
 }
 
 /**
- * Fitness → Coach → Goals → "Create goals from Coach". Pick a month; the Coach works
+ * Goals → Fitness → "Create goals from Coach". Pick a month; the Coach works
  * out how far each area can get by then and the dated steps on the way. Tick
  * the ones to keep and they're saved as goals that read the Coach as it changes.
  */

@@ -1,17 +1,13 @@
-import { PageHero } from '../components/Blok'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import Container from '../components/Container'
-import Spinner from '../components/Spinner'
-import Alert from '../components/Alert'
-import Drawer from '../components/Drawer'
-import PillToggle from '../components/PillToggle'
-import { AreaIcon, type AreaTone } from '../components/dashboard/DashSection'
-import { OVERLINE, PANEL } from '../components/surfaceStyles'
-import { fmtDate, fmtNum, kcal, signed } from '../components/timeline/format'
-import { useConsistency, type ConsistencyData } from '../components/consistency/useConsistency'
-import { addDays } from '../lib/calendar'
-import type { RateStatus } from '../lib/weightTrend'
+import Drawer from '../Drawer'
+import PillToggle from '../PillToggle'
+import { AreaIcon, type AreaTone } from '../dashboard/DashSection'
+import { OVERLINE, PANEL } from '../surfaceStyles'
+import { fmtDate, fmtNum, kcal, signed } from '../timeline/format'
+import type { ConsistencyData } from './useConsistency'
+import { addDays } from '../../lib/calendar'
+import type { RateStatus } from '../../lib/weightTrend'
 import {
     AREA_WEIGHTS,
     scoreBand,
@@ -22,21 +18,21 @@ import {
     type Ratio,
     type ScoreBand,
     type WeekScore,
-} from '../lib/consistency'
+} from '../../lib/consistency'
 
 /**
  * Consistency: how closely the plan is being followed — training, food and
  * weigh-ins — as plain numbers. One overall score, each area's score and the
- * counts behind it, and the same week by week (lib/consistency.ts).
+ * counts behind it, and the same week by week (lib/consistency.ts). Four weeks
+ * at least: the review above already covers the last seven days.
  *
  * Figures use `.nums` (aligned digits in the body font), never `tabular-nums`,
  * which switches to the mono face.
  */
 
-type Period = 7 | 28 | 84
+type Period = 28 | 84
 
 const PERIODS: { value: Period; label: string; long: string }[] = [
-    { value: 7, label: '7 days', long: 'Last 7 days' },
     { value: 28, label: '4 weeks', long: 'Last 4 weeks' },
     { value: 84, label: '12 weeks', long: 'Last 12 weeks' },
 ]
@@ -100,14 +96,14 @@ const RATE_COPY: Record<RateStatus, { label: string; band: ScoreBand | null }> =
 function readPeriod(): Period {
     try {
         const n = Number(localStorage.getItem(PERIOD_KEY))
-        return PERIODS.some((p) => p.value === n) ? (n as Period) : 7
+        return PERIODS.some((p) => p.value === n) ? (n as Period) : 28
     } catch {
-        return 7
+        return 28
     }
 }
 
-export default function Consistency() {
-    const { data, error } = useConsistency()
+/** The plan followed over weeks, below the week itself on the weekly review. */
+export default function ConsistencySection({ data }: { data: ConsistencyData }) {
     const [period, setPeriodState] = useState<Period>(readPeriod)
 
     function setPeriod(next: Period) {
@@ -120,28 +116,16 @@ export default function Consistency() {
     }
 
     return (
-        <Container as="main" className="py-8 sm:py-10">
-            <div className="mb-6 sm:mb-8">
-                <PageHero phone eyebrow="How closely you stick to the plan" title="Consistency" actions={<><PillToggle
-                    label="Period"
-                    options={PERIODS.map((p) => ({ value: p.value, label: p.label }))}
-                    value={period}
-                    onChange={setPeriod}
-                /></>} />
-            </div>
-
-            {error ? (
-                <Alert variant="danger">
-                    Couldn’t load your training and meals. Please try again shortly.
-                </Alert>
-            ) : !data ? (
-                <div className="grid place-items-center py-16">
-                    <Spinner />
-                </div>
-            ) : (
-                <ConsistencyView data={data} period={period} />
-            )}
-        </Container>
+        <>
+            <PillToggle
+                label="Period"
+                options={PERIODS.map((p) => ({ value: p.value, label: p.label }))}
+                value={period}
+                onChange={setPeriod}
+                className="mb-4"
+            />
+            <ConsistencyView data={data} period={period} />
+        </>
     )
 }
 

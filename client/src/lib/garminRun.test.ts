@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityType, clock, isLoop, lapRows, lapsAreNotSteps, paceScore, runRows, splitByPlan, paceText, runDistance, series, zoneShares } from './garminRun'
+import { activityType, awaitsRun, clock, isLoop, lapRows, lapsAreNotSteps, paceScore, runRows, splitByPlan, paceText, runDistance, series, zoneShares } from './garminRun'
 import type { GarminRunLap, PlannedStep } from '../services/garmin'
 
 const lap = (over: Partial<GarminRunLap>): GarminRunLap => ({
@@ -153,5 +153,20 @@ describe('series', () => {
         expect(s).toEqual([])
         const p = series({ chart: { t: [0, 5], speed: [1000 / 300, 1000 / 300] } }, 'pace')
         expect(p[0].v).toBeCloseTo(300)
+    })
+})
+
+describe('awaitsRun', () => {
+    const entry = (category: string, skipped = false) =>
+        ({ kind: 'conditioning', date: '2026-12-26', skipped, session: { _id: 's1', category } }) as never
+    const log = (garminActivity: string | null) => [{ session: 's1', date: '2026-12-26', garminActivity }] as never
+    it('keeps looking after a session is ticked off, until its run is attached', () => {
+        expect(awaitsRun(entry('HIIT'), [])).toBe(true)
+        expect(awaitsRun(entry('HIIT'), log(null))).toBe(true)
+        expect(awaitsRun(entry('HIIT'), log('g1'))).toBe(false)
+    })
+    it('never looks for recovery or skipped sessions', () => {
+        expect(awaitsRun(entry('Recovery'), [])).toBe(false)
+        expect(awaitsRun(entry('HIIT', true), [])).toBe(false)
     })
 })

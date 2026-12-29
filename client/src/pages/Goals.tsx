@@ -1,6 +1,6 @@
 import { BarButton, FigureStrip, PageHero } from '../components/Blok'
 import { useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Container from '../components/Container'
 import { Card } from '../components/Card'
 import Spinner from '../components/Spinner'
@@ -13,29 +13,38 @@ import HabitRow from '../components/goals/HabitRow'
 import HabitModal from '../components/goals/HabitModal'
 import AddLine from '../components/goals/AddLine'
 import AllGoalsList from '../components/goals/AllGoalsList'
-import FitnessGoalsPanel from '../components/goals/FitnessGoalsPanel'
+import FitnessGoals from '../components/fitnessGoals/FitnessGoals'
 import { useGoalsData } from '../components/goals/useGoalsData'
 import { MoreTrigger, SectionLabel } from '../components/goals/ui'
 import { createGoal } from '../services/goals'
 import { iconForHabit } from '../lib/habitIcons'
+import { GOALS_TABS, goalsTab, type GoalsTab } from '../lib/goalLinks'
 import { buildSystems, lastDays, streakFor } from '../lib/habitSystem'
 import type { Goal, HabitDef } from '../types'
 
 const DOT_DAYS = 14
-const TABS = ['Active', 'By date', 'Done'] as const
-type Tab = (typeof TABS)[number]
+const TAB_LABEL: Record<GoalsTab, string> = {
+    active: 'Active',
+    fitness: 'Fitness',
+    date: 'By date',
+    done: 'Done',
+}
 
 type Confirm = { kind: 'goal'; goal: Goal } | { kind: 'habit'; habit: HabitDef }
 
 /**
  * Habits and the goals they build toward, as systems: each goal sits beside the
  * daily habits that feed it, and today's ticks happen right there in the row.
+ * Fitness goals have a tab of their own, judged from the logs. The tab is in the URL.
  */
 export default function Goals() {
     const navigate = useNavigate()
     const data = useGoalsData()
     const { today, goals, habits, loading, done, busy } = data
-    const [tab, setTab] = useState<Tab>('Active')
+    const [params, setParams] = useSearchParams()
+    const tab = goalsTab(params.get('tab'))
+    const setTab = (t: GoalsTab, replace = false) =>
+        setParams(t === 'active' ? {} : { tab: t }, { replace })
     const [habitEditor, setHabitEditor] = useState<{
         habit: HabitDef | null
         presetGoalIds: string[]
@@ -61,7 +70,7 @@ export default function Goals() {
     }
 
     function startNewGoal() {
-        setTab('Active')
+        setTab('active')
         // The box is only there on the Active tab; wait a frame for it.
         requestAnimationFrame(() => {
             newGoalRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -170,9 +179,9 @@ export default function Goals() {
             <PageHero
                 eyebrow={`${activeGoals.length} active ${activeGoals.length === 1 ? 'goal' : 'goals'} · ${activeHabits.length} ${activeHabits.length === 1 ? 'habit' : 'habits'}`}
                 title="Goals and habits"
-                actions={actions}
+                actions={tab === 'fitness' ? undefined : actions}
             />
-            <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>
+            {tab !== 'fitness' && <div className="mt-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>}
             <div className="mb-6 sm:mb-8" />
 
             {loading ? (
@@ -181,45 +190,47 @@ export default function Goals() {
                 </div>
             ) : (
                 <>
-                    {/* Today at a glance */}
-                    <div className="mb-10">
-                        <FigureStrip
-                            cols={3}
-                            figures={[
-                                {
-                                    label: 'Today',
-                                    value: String(doneToday),
-                                    unit: `of ${activeHabits.length} habits`,
-                                    ...(activeHabits.length
-                                        ? {
-                                              pct: (doneToday / activeHabits.length) * 100,
-                                              color: '#111111',
-                                          }
-                                        : {}),
-                                },
-                                {
-                                    label: 'Best streak',
-                                    value: String(bestStreak),
-                                    unit: bestStreak === 1 ? 'day' : 'days',
-                                    note: 'Running now',
-                                },
-                                {
-                                    label: 'Goals',
-                                    value: String(activeGoals.length),
-                                    note: 'In progress',
-                                },
-                            ]}
-                        />
-                    </div>
-
                     <Tabs
-                        tabs={[...TABS]}
-                        value={tab}
-                        onChange={(t) => setTab(t as Tab)}
+                        tabs={GOALS_TABS.map((t) => TAB_LABEL[t])}
+                        value={TAB_LABEL[tab]}
+                        onChange={(label) => setTab(GOALS_TABS.find((t) => TAB_LABEL[t] === label) ?? 'active')}
                         className="mb-6"
                     />
 
-                    {tab === 'Active' ? (
+                    {/* Today at a glance; the Fitness tab has figures of its own. */}
+                    {tab !== 'fitness' && (
+                        <div className="mb-10">
+                            <FigureStrip
+                                cols={3}
+                                figures={[
+                                    {
+                                        label: 'Today',
+                                        value: String(doneToday),
+                                        unit: `of ${activeHabits.length} habits`,
+                                        ...(activeHabits.length
+                                            ? {
+                                                  pct: (doneToday / activeHabits.length) * 100,
+                                                  color: '#111111',
+                                              }
+                                            : {}),
+                                    },
+                                    {
+                                        label: 'Best streak',
+                                        value: String(bestStreak),
+                                        unit: bestStreak === 1 ? 'day' : 'days',
+                                        note: 'Running now',
+                                    },
+                                    {
+                                        label: 'Goals',
+                                        value: String(activeGoals.length),
+                                        note: 'In progress',
+                                    },
+                                ]}
+                            />
+                        </div>
+                    )}
+
+                    {tab === 'active' ? (
                         <>
                             <div className="mb-8 max-w-3xl">
                                 <AddLine
@@ -272,10 +283,16 @@ export default function Goals() {
                                 </div>
                             )}
                         </>
-                    ) : tab === 'By date' ? (
+                    ) : tab === 'fitness' ? (
+                        <FitnessGoals
+                            openId={params.get('goal')}
+                            // Drop the goal from the URL, so a refresh doesn't open it again.
+                            onDrawerClosed={() => params.has('goal') && setTab('fitness', true)}
+                        />
+                    ) : tab === 'date' ? (
                         <>
                             <p className="mb-4 max-w-3xl text-[13px] text-neutral-600">
-                                Every goal here and on the Fitness page, soonest due first.
+                                Every goal, life and fitness, soonest due first.
                             </p>
                             <AllGoalsList />
                         </>
@@ -287,8 +304,6 @@ export default function Goals() {
                             habitMenu={archivedHabitMenu}
                         />
                     )}
-
-                    {tab !== 'By date' && <FitnessGoalsPanel />}
                 </>
             )}
 

@@ -188,18 +188,21 @@ export default function NutritionPlanner({
     settingsGoals,
     onMealsChanged,
     onShopping,
+    onCook,
     onOpenMeal,
     week,
     onWeek,
 }: {
     /** The week to open on (its Monday) — this week if left out. */
     week?: string
-    /** The week on show changed (its Monday), so the shopping list can follow. */
+    /** The week on show changed (its Monday), so the Shopping list and Cook can follow. */
     onWeek?: (monday: string) => void
     /** A meal was saved to the library from here — reload it. */
     onMealsChanged?: () => void
     /** Open the Shopping list tab. */
     onShopping?: () => void
+    /** Open the Cook tab. */
+    onCook?: () => void
     /** Open a library meal in the Meals tab (ingredients, recipe…). */
     onOpenMeal?: (id: string) => void
     meals: Meal[]
@@ -706,7 +709,6 @@ export default function NutritionPlanner({
     const isThisWeek = mondayOf(today) === range.start
     // Cooking is for meals still ahead, so past weeks don't offer it.
     const canCook = entries.some((e) => clearable(e) && !e.away && e.date >= today && e.date >= range.start && e.date <= range.end)
-    const cookLink = `/nutrition/cook?from=${range.start}&to=${range.end}`
     const weekMenu: MenuEntry[] = [
         { label: 'Copy week…', icon: 'fa-solid fa-copy', onClick: () => setCopying(true) },
         ...(clipboard && clipboard.from !== range.start
@@ -773,7 +775,7 @@ export default function NutritionPlanner({
                             </span>
                         )}
                         {onShopping && <BarButton onClick={onShopping}>Shopping list</BarButton>}
-                        {canCook && <BarButton to={cookLink}>Cook the plan</BarButton>}
+                        {canCook && onCook && <BarButton onClick={onCook}>Cook the week</BarButton>}
                         <BarButton solid onClick={addNext}>
                             + Add meal
                         </BarButton>
@@ -798,9 +800,10 @@ export default function NutritionPlanner({
 
             {/* The hero's buttons are hidden on phones, and the kitchen is where the phone is. */}
             {canCook && !loading && (
-                <BarButton to={cookLink} arrow className="mt-4 w-full sm:hidden">
-                    Cook the plan
-                </BarButton>
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:hidden">
+                    <BarButton onClick={onShopping}>Shopping list</BarButton>
+                    <BarButton onClick={onCook}>Cook the week</BarButton>
+                </div>
             )}
 
             <div className="mt-10 flex flex-col gap-5 sm:mt-12">

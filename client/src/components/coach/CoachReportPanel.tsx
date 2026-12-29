@@ -26,7 +26,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                     Your fitness report
                 </h2>
                 <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-                    <span className="text-[40px] leading-none tracking-[-0.03em] sm:text-[48px]">{r.level}</span>
+                    <span className="text-[40px] leading-none tracking-[-0.03em] sm:text-[48px]">{TIER_STYLE[r.level].label}</span>
                     <span className="text-[15px] text-neutral-600">Score: {r.score} out of 100</span>
                 </div>
                 <p className="mt-3 max-w-[60ch] text-[16px] leading-snug">{r.headline}</p>
@@ -37,7 +37,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                             <span
                                 key={t}
                                 style={{ width: `${(100 * r.counts[t]) / total}%`, background: TIER_STYLE[t].color }}
-                                title={`${t}: ${r.counts[t]}`}
+                                title={`${TIER_STYLE[t].label}: ${r.counts[t]}`}
                             />
                         ) : null
                     )}
@@ -46,7 +46,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                     {TIERS.map((t) => (
                         <span key={t} className="flex items-center gap-1.5">
                             <span className="h-2.5 w-2.5" style={{ background: TIER_STYLE[t].color }} aria-hidden="true" />
-                            {t} {r.counts[t]}
+                            {TIER_STYLE[t].label} {r.counts[t]}
                         </span>
                     ))}
                 </p>
@@ -82,7 +82,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                     )}
                     {r.weakest.length > 0 && (
                         <div>
-                            <p className={`${CAPS} text-neutral-600`}>Needs work</p>
+                            <p className={`${CAPS} text-neutral-600`}>Room to grow</p>
                             <p className="mt-2 text-[15px] leading-snug">{r.weakest.join(', ')}</p>
                         </div>
                     )}
@@ -118,11 +118,11 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                                         <span className="text-[16px] font-medium">
                                             {cp.weeks === 0 ? 'Now' : `In ${cp.label}`}
                                         </span>
-                                        <Tag tone={TIER_STYLE[cp.level].tone}>{cp.level} overall</Tag>
+                                        <Tag tone={TIER_STYLE[cp.level].tone}>{TIER_STYLE[cp.level].label} overall</Tag>
                                         {levelUp && (
                                             <span className="text-[13px] font-medium text-[#2f5a44]">
                                                 <i className="fa-solid fa-arrow-up mr-1 text-[11px]" aria-hidden="true" />
-                                                Up from {prev!.level}
+                                                Up from {TIER_STYLE[prev!.level].label}
                                             </span>
                                         )}
                                     </p>
@@ -185,7 +185,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                                             </span>
                                         </td>
                                         <td className="py-2.5 pr-2">
-                                            <Tag tone={TIER_STYLE[row.tier].tone}>{row.tier}</Tag>
+                                            <Tag tone={TIER_STYLE[row.tier].tone}>{TIER_STYLE[row.tier].label}</Tag>
                                         </td>
                                         {(['Fair', 'Good', 'Excellent'] as const).map((t) => {
                                             const w = row.to[t][by]

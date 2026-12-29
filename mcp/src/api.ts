@@ -3,6 +3,7 @@ import {
     type ApiClient,
     type ApiClientFactory,
     type ApplyResult,
+    type BlockView,
     type BodyLogView,
     type GoalsView,
     type TrainingPlansView,
@@ -112,6 +113,13 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
             },
             editCalendarEvents: (input, { dryRun }) => write('/events/apply', input, dryRun),
             editCalendars: (input, { dryRun }) => write('/calendars/apply', input, dryRun),
+            getBlocks: (q) => {
+                const params = new URLSearchParams()
+                if (q.start) params.set('start', q.start)
+                if (q.end) params.set('end', q.end)
+                return read<BlockView[]>(`/blocks${params.size ? `?${params}` : ''}`)
+            },
+            editBlocks: (input, { dryRun }) => write('/blocks/apply', input, dryRun),
             getBodyLog: (q) => read<BodyLogView>(`/export/body-log?${new URLSearchParams({ start: q.start, end: q.end })}`),
             saveBodyLog: (input, { dryRun }) => write('/weight-logs/apply', input, dryRun),
             getGoals: (q) => {
@@ -129,6 +137,7 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
                 return read<TrainingPlansView>(`/export/training-plans${params.size ? `?${params}` : ''}`)
             },
             saveTrainingPlan: (input, { dryRun }) => write('/plans/save', input, dryRun),
+            deleteTrainingPlan: (input, { dryRun }) => write('/plans/delete', input, dryRun),
             saveFitnessLogs: (input, { dryRun }) => write('/workout-logs/apply', input, dryRun),
             getSavingsTargets: () => read<SavingsTargetsView>('/export/savings-targets'),
             getWeeklyReview: (q) => read<WeeklyReviewView>(`/export/weekly-review?today=${q.today}`),

@@ -4,7 +4,8 @@ import { FinancePlan, MonthString } from '../finance/schema'
 import { AdjustTargetsInput, ClearMealPlannerInput, CreatePlanInput, EditPlanInput, DateString, DeleteMealsInput, DeletePlanInput, MealSlotSchema, PlanMealsInput, SaveMealsInput } from '../nutrition/schema'
 import { MAX_CLEAR_DAYS } from '../nutrition/plan'
 import { isRealDate } from '../nutrition/state'
-import { DeleteFitnessItemsInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, GetTrainingPlansInput, MAX_PLANNER_ADDS, SaveFitnessLibraryInput, SaveTrainingPlanInput } from '../fitness/schema'
+import { DeleteFitnessItemsInput, DeleteTrainingPlanInput, EditFitnessPlannerInput, FITNESS_LIBRARY_SCOPES, GetTrainingPlansInput, MAX_PLANNER_ADDS, SaveFitnessLibraryInput, SaveTrainingPlanInput } from '../fitness/schema'
+import { EditBlocksInput } from '../blocks/schema'
 import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
@@ -569,11 +570,13 @@ export const saveTrainingPlan = define({
     name: 'save_training_plan',
     title: 'Make or edit a training plan',
     description:
-        'Make a training plan, or edit one (by id or name): its name, dates, goal, phases, loads and readiness rules. ' +
+        'Make a full training plan in one call, or edit one (by id or name): its name, dates, goal, phases, loads, ' +
+        'readiness rules and sessions. ' +
         'Only the fields sent change. Phases merge by name and loads by exercise and start day; send remove: true to ' +
         'take one off. A load gives from (and optionally to) or a phase, whose dates it takes. Phases must sit inside ' +
-        'the plan and not overlap. Put sessions on the plan with edit_fitness_planner (add with plan). Importing a ' +
-        'whole plan document, and deleting a plan, are done in the app.\n\n' +
+        'the plan and not overlap. sessions puts library workouts and conditioning sessions on the plan and the ' +
+        'planner, on a day or repeating; make any that don’t exist yet with save_fitness_library first. Move, swap or ' +
+        'remove placed sessions with edit_fitness_planner, and delete a plan with delete_training_plan.\n\n' +
         DRY_RUN_RULE,
     scope: 'write',
     inputSchema: {
@@ -584,6 +587,27 @@ export const saveTrainingPlan = define({
     async run(api, input) {
         const { dry_run, ...rest } = input
         const result = await api.saveTrainingPlan(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const deleteTrainingPlan = define({
+    name: 'delete_training_plan',
+    title: 'Delete a training plan',
+    description:
+        'Delete a training plan, by id or name, and take the sessions it placed off the planner (those sent to the ' +
+        'watch come off the Garmin calendar too). Sessions already done stay unless keep_completed is false. Logs, and ' +
+        'the workouts, sessions and exercises in the library, are not touched: delete_fitness_items removes those.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...DeleteTrainingPlanInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: deleteHints,
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.deleteTrainingPlan(rest, { dryRun: dry_run })
         return { result, isError: !result.ok }
     },
 })
@@ -685,6 +709,52 @@ export const editCalendars = define({
     async run(api, input) {
         const { dry_run, ...rest } = input
         const result = await api.editCalendars(rest, { dryRun: dry_run })
+        return { result, isError: !result.ok }
+    },
+})
+
+export const getBlocks = define({
+    name: 'get_blocks',
+    title: 'Read blocks',
+    description:
+        'Read the blocks on the AdminLife calendar’s year view. A block says what a stretch of time is for, e.g. ' +
+        '"Rugby and running base", 4 January to 30 April 2027: a name, a first and last day (both included), a ' +
+        'colour and an optional note. It is only a label: it is not linked to goals, plans or sessions. Returns every ' +
+        'block touching the range, first to last, with its id; the one covering today (UK) has current true. Without ' +
+        'dates it returns them all. Read it before edit_blocks.',
+    scope: 'read',
+    inputSchema: {
+        start: DateString.optional().describe('Only blocks ending on or after this day.'),
+        end: DateString.optional().describe('Only blocks starting on or before this day.'),
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    async run(api, input) {
+        const { start, end } = input
+        if ([start, end].some((d) => d !== undefined && !isRealDate(d))) return { result: 'start and end must be real dates (YYYY-MM-DD).', isError: true }
+        if (start && end && end < start) return { result: 'end is before start.', isError: true }
+        return { result: await api.getBlocks({ start, end }) }
+    },
+})
+
+export const editBlocks = define({
+    name: 'edit_blocks',
+    title: 'Add, change or delete blocks',
+    description:
+        'Change blocks in one go. add: new blocks with a name, first and last day (both included), and optionally a ' +
+        'colour and note. update: change a block by id; only the fields sent change (null clears the note). remove: ' +
+        'delete a block by id. Two blocks can’t share a day, but one can start the day after another ends, and gaps ' +
+        'are fine. Overlaps are checked on the final result of the whole call, so blocks can be moved together. Every ' +
+        'item is checked first; if any is wrong, nothing is written.\n\n' +
+        DELETE_RULE,
+    scope: 'write',
+    inputSchema: {
+        ...EditBlocksInput.shape,
+        dry_run: dryRun,
+    },
+    annotations: { ...writeHints, destructiveHint: true },
+    async run(api, input) {
+        const { dry_run, ...rest } = input
+        const result = await api.editBlocks(rest, { dryRun: dry_run })
         return { result, isError: !result.ok }
     },
 })
@@ -834,9 +904,12 @@ export const TOOLS: ToolDefinition[] = [
     getPersonalBests,
     getTrainingPlans,
     saveTrainingPlan,
+    deleteTrainingPlan,
     getCalendar,
     editCalendarEvents,
     editCalendars,
+    getBlocks,
+    editBlocks,
     getBodyLog,
     saveBodyLog,
     getGoals,

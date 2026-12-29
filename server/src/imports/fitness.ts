@@ -2,7 +2,6 @@ import { Types } from 'mongoose'
 import {
     DeleteFitnessItemsInput,
     EditFitnessPlannerInput,
-    MAX_PLANNER_ADDS,
     SaveFitnessLibraryInput,
     type ApplyError,
     judging,
@@ -30,6 +29,7 @@ import { runWrite } from './apply'
 import { ukToday } from './nutrition'
 import { applyResult, plain, resolveRef, zodErrors } from './refs'
 import { originKey, trackPlanEntries } from '../lib/planScheduleSync'
+import { addDays, expandAdds, isRealDate, orderTaker, placeAdds, weekday, type Part } from './placements'
 
 /**
  * The fitness MCP tools' server side. Reads build compact views; writes check
@@ -53,16 +53,6 @@ const defaultDeps: FitnessDeps = {
 
 type Lean = Record<string, unknown> & { _id: Types.ObjectId; name: string }
 const sid = (v: unknown) => String(v)
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const weekday = (date: string) => {
-    const [y, m, d] = date.split('-').map(Number)
-    return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
-}
-const addDays = (date: string, n: number) => {
-    const [y, m, d] = date.split('-').map(Number)
-    return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
-}
-const isRealDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v
 /** The Monday of the week `date` is in. */
 const mondayOf = (date: string) => {
     const [y, m, d] = date.split('-').map(Number)
@@ -255,8 +245,6 @@ export async function applySaveFitnessLibrary(ctx: AuditContext, payload: unknow
 
 // ---------------------------------------------------------------- edit_fitness_planner
 
-type Part = 'morning' | 'afternoon' | 'evening'
-
 export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknown, opts: { dryRun: boolean }, deps: FitnessDeps = defaultDeps) {
     const parsed = EditFitnessPlannerInput.safeParse(payload)
     if (!parsed.success) return applyResult({ errors: zodErrors(parsed.error), warnings: [], changes: [] }, opts)
@@ -273,27 +261,8 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
     const needItems = !!input.add?.length || !!input.update?.some((u) => u.replace)
     const needPlans = !!input.add?.some((a) => a.plan) || !!input.update?.some((u) => typeof u.plan === 'string')
 
-    // Repeats, expanded to their days, so the limit and every check see each entry.
-    type Placement = { i: number; date: string; part: Part; workout?: string; session?: string; plan?: string }
-    const placements: Placement[] = []
-    input.add?.forEach((a, i) => {
-        const path = `add.${i}`
-        if (!isRealDate(a.date)) return errors.push({ path: `${path}.date`, message: `${a.date} is not a real date.` })
-        if (!a.repeat) return placements.push({ i, date: a.date, part: a.part, workout: a.workout, session: a.session, plan: a.plan })
-        const r = a.repeat
-        if (!isRealDate(r.until)) return errors.push({ path: `${path}.repeat.until`, message: `${r.until} is not a real date.` })
-        if (r.until < a.date) return errors.push({ path: `${path}.repeat.until`, message: `until (${r.until}) is before the first day (${a.date}).` })
-        const series: string[] = []
-        for (let d = a.date; d <= r.until && series.length <= MAX_PLANNER_ADDS; d = addDays(d, 7 * r.every_weeks)) series.push(d)
-        const except = new Set(r.except ?? [])
-        for (const x of except) {
-            if (!isRealDate(x)) errors.push({ path: `${path}.repeat.except`, message: `${x} is not a real date.` })
-            else if (!series.includes(x)) warnings.push(`${x} isn’t one of the days add.${i} repeats on, so leaving it out changes nothing.`)
-        }
-        for (const d of series) if (!except.has(d)) placements.push({ i, date: d, part: a.part, workout: a.workout, session: a.session, plan: a.plan })
-    })
-    if (placements.length > MAX_PLANNER_ADDS)
-        return applyResult({ errors: [{ path: 'add', message: `That adds ${placements.length} entries; send at most ${MAX_PLANNER_ADDS} a call.` }], warnings, changes }, opts)
+    const placements = expandAdds(input.add ?? [], 'add', errors, warnings)
+    if (!placements) return applyResult({ errors, warnings, changes }, opts)
 
     const dates = new Set<string>([...placements.map((a) => a.date), ...(input.update ?? []).flatMap((u) => (u.date ? [u.date] : []))])
     const [workouts, sessions, plans, touched] = await Promise.all([
@@ -304,17 +273,7 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
     ])
     for (const e of touched) dates.add(e.date)
     const onDates = dates.size ? await FitnessPlanEntry.find({ user: userId, date: { $in: [...dates] } }).select('date part order kind workout session plan originKey').lean() : []
-    const nextOrder = new Map<string, number>()
-    for (const e of onDates) {
-        const k = `${e.date}|${e.part}`
-        nextOrder.set(k, Math.max(nextOrder.get(k) ?? 0, e.order + 1))
-    }
-    const takeOrder = (date: string, part: Part) => {
-        const k = `${date}|${part}`
-        const n = nextOrder.get(k) ?? 0
-        nextOrder.set(k, n + 1)
-        return n
-    }
+    const takeOrder = orderTaker(onDates)
     const byId = new Map(touched.map((e) => [sid(e._id), e]))
     const entryName = (e: (typeof touched)[number]) => ((e.kind === 'workout' ? e.workout : e.session) as unknown as Lean | null)?.name ?? '(deleted item)'
     const planName = new Map(plans.map((p) => [sid(p._id), p.name]))
@@ -327,67 +286,9 @@ export async function applyEditFitnessPlanner(ctx: AuditContext, payload: unknow
         | { kind: 'noteRemove'; ids: string[] }
     const ops: Op[] = []
 
-    // A placement already made (by origin, so one since moved or swapped still
-    // counts, or for older entries by day, slot and item) isn't made again.
-    const held = new Set<string>()
-    const originKeys = new Set<string>()
-    const resolvedPlacements: { p: Placement; kind: 'workout' | 'conditioning'; item: Lean; plan: string | null; key: string }[] = []
-    const failed = new Set<number>()
-    for (const p of placements) {
-        if (failed.has(p.i)) continue
-        const path = `add.${p.i}`
-        if (!!p.workout === !!p.session) {
-            failed.add(p.i)
-            errors.push({ path, message: 'Give either "workout" or "session".' })
-            continue
-        }
-        const kind = p.workout ? 'workout' : 'conditioning'
-        const found = p.workout ? resolveRef(workouts, p.workout, 'workout') : resolveRef(sessions, p.session!, 'session')
-        if (!found.item) {
-            failed.add(p.i)
-            errors.push({ path: `${path}.${p.workout ? 'workout' : 'session'}`, message: found.error! })
-            continue
-        }
-        let plan: string | null = null
-        if (p.plan) {
-            const fp = resolveRef(plans, p.plan, 'training plan')
-            if (!fp.item) {
-                failed.add(p.i)
-                errors.push({ path: `${path}.plan`, message: fp.error! })
-                continue
-            }
-            plan = sid(fp.item._id)
-        }
-        resolvedPlacements.push({ p, kind, item: found.item, plan, key: originKey({ plan, kind, item: sid(found.item._id), part: p.part, date: p.date }) })
-    }
-    if (resolvedPlacements.length) {
-        for (const e of await FitnessPlanEntry.find({ user: userId, originKey: { $in: resolvedPlacements.map((r) => r.key) } }).select('originKey').lean()) originKeys.add(e.originKey!)
-        for (const e of onDates) {
-            const item = e.kind === 'workout' ? e.workout : e.session
-            held.add(`${e.date}|${e.part}|${e.kind}|${sid(item)}|${e.plan ? sid(e.plan) : '-'}`)
-        }
-    }
-    let already = 0
-    const outside = new Map<string, number>()
-    const seenKeys = new Set<string>()
-    for (const r of resolvedPlacements) {
-        const { p, kind, item, plan, key } = r
-        if (seenKeys.has(key) || originKeys.has(key) || held.has(`${p.date}|${p.part}|${kind}|${sid(item._id)}|${plan ?? '-'}`)) {
-            already++
-            continue
-        }
-        seenKeys.add(key)
-        ops.push({
-            kind: 'create',
-            doc: { user: userId, date: p.date, part: p.part, kind, workout: kind === 'workout' ? item._id : null, session: kind === 'conditioning' ? item._id : null, plan, originKey: key, order: takeOrder(p.date, p.part) },
-        })
-        changes.push({ op: 'place', entity: 'FitnessPlanEntry', key: `${weekday(p.date).slice(0, 3)} ${p.date} ${p.part}: ${item.name}${plan ? ` (${planName.get(plan)})` : ''}`, after: { date: p.date, part: p.part, kind, name: item.name, ...(plan ? { plan: planName.get(plan) } : {}) } })
-        if (p.date < deps.today()) warnings.push(`${p.date} is in the past; “${item.name}” goes on as planned, not done.`)
-        const pl = plan ? plans.find((x) => sid(x._id) === plan) : null
-        if (pl && (p.date < pl.planStart || p.date > pl.planEnd)) outside.set(pl.name, (outside.get(pl.name) ?? 0) + 1)
-    }
-    if (already) warnings.push(`${already} ${already === 1 ? 'entry is' : 'entries are'} already on the planner (or were placed and since moved or swapped), so ${already === 1 ? 'it isn’t' : 'they aren’t'} added again.`)
-    for (const [name, n] of outside) warnings.push(`${n} ${n === 1 ? 'entry falls' : 'entries fall'} outside “${name}”’s dates.`)
+    const placed = await placeAdds({ userId, placements, path: 'add', workouts, sessions, plans, onDates, takeOrder, today: deps.today(), errors, warnings })
+    for (const doc of placed.docs) ops.push({ kind: 'create', doc })
+    changes.push(...placed.changes)
 
     const removing = new Set(input.remove ?? [])
     const updated = new Set<string>()

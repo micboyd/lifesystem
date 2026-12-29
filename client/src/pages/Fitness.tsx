@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import ModuleLayout from '../components/ModuleLayout'
 import { ICON_BUTTON, ICON_BUTTON_SIZE, PageHero, TextTabs } from '../components/Blok'
 import DropdownMenu, { type MenuEntry } from '../components/DropdownMenu'
@@ -12,10 +12,10 @@ import ConditioningRecords from '../components/conditioning/ConditioningRecords'
 import FitnessWeeklyPlanner from '../components/FitnessWeeklyPlanner'
 import FitnessCoach, { type CoachView } from '../components/coach/FitnessCoach'
 import CoachWeekDrawer from '../components/coach/CoachWeekDrawer'
-import FitnessGoals from '../components/fitnessGoals/FitnessGoals'
 import BodyMetrics from '../components/BodyMetrics'
 import FitnessExportCenter from '../components/FitnessExportCenter'
 import { FITNESS_TABS, fitnessParams, fitnessPlace, type FitnessTab } from '../lib/fitnessNav'
+import { FITNESS_GOALS, isOldFitnessGoalsLink } from '../lib/goalLinks'
 
 const TAB_META: Record<FitnessTab, { label: string; icon: string }> = {
     planner: { label: 'Planner', icon: 'fa-solid fa-table-cells' },
@@ -67,6 +67,9 @@ export default function Fitness() {
         setPlannerStart(startOn)
         go('planner')
     }
+
+    if (isOldFitnessGoalsLink(searchParams.get('tab'), searchParams.get('view')))
+        return <Navigate to={FITNESS_GOALS} replace />
 
     /** The Library tab's head, with everything but "New …" in one menu. */
     const libraryHeader = (items: MenuEntry[]) => (
@@ -142,18 +145,14 @@ export default function Fitness() {
                     </>
                 )}
 
-                {tab === 'coach' &&
-                    (view === 'goals' ? (
-                        <FitnessGoals onBack={() => go('coach', 'progress')} />
-                    ) : (
-                        <FitnessCoach
-                            view={view as CoachView}
-                            onView={(v) => go('coach', v)}
-                            onOpenGoals={() => go('coach', 'goals')}
-                            onOpenIdeas={() => setIdeasOpen(true)}
-                            onOpenPlanner={() => openPlanner()}
-                        />
-                    ))}
+                {tab === 'coach' && (
+                    <FitnessCoach
+                        view={view as CoachView}
+                        onView={(v) => go('coach', v)}
+                        onOpenIdeas={() => setIdeasOpen(true)}
+                        onOpenPlanner={() => openPlanner()}
+                    />
+                )}
 
                 {tab === 'body' && <BodyMetrics />}
 

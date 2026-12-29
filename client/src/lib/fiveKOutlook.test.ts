@@ -69,7 +69,7 @@ describe('pep', () => {
 
     it('is straight about a slide', () => {
         const t = { points: [], was: 1800, now: 1900, gain: -100 }
-        expect(pep(t, 0.1)).toMatch(/drifting about 25 s slower a week.*slows the slide to about 23 s a week/)
+        expect(pep(t, 0.1)).toMatch(/getting about 25 s slower a week.*eases that to about 23 s a week/)
     })
 })
 

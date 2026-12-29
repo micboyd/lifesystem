@@ -103,7 +103,7 @@ export default function RemindersDaySection({
     function countdownMenu(reminder: Reminder, countdown: DaysUntilItem | undefined): MenuEntry[] {
         if (countdown)
             return [
-                { label: 'View countdowns', icon: 'fa-solid fa-hourglass-half', href: '/days-until' },
+                { label: 'View countdowns', icon: 'fa-solid fa-hourglass-half', href: '/days' },
                 'divider',
                 {
                     label: 'Remove countdown',

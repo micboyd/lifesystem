@@ -5,9 +5,10 @@ import { contextFromRequest, type AuditContext } from '../lib/audit'
 import { applyClearPlanner, applyCreatePlan, applyEditPlan, applyDeleteMeals, applyDeletePlan, applyPlanMeals, applyPlanTargets, applySaveMeals } from '../imports/nutrition'
 import { applyDeleteFitnessItems, applyEditFitnessPlanner, applySaveFitnessLibrary } from '../imports/fitness'
 import { applyEditCalendarEvents, applyEditCalendars } from '../imports/calendar'
+import { applyEditBlocks } from '../imports/blocks'
 import { applySaveBodyLog } from '../imports/body'
 import { applyDeleteGoals, applySaveGoals } from '../imports/goals'
-import { applySaveTrainingPlan } from '../imports/trainingPlans'
+import { applyDeleteTrainingPlan, applySaveTrainingPlan } from '../imports/trainingPlans'
 import { applySaveFitnessLogs } from '../imports/logs'
 import { applySaveSavingsTarget } from '../imports/savings'
 
@@ -54,14 +55,18 @@ export const editFitnessPlannerHttp = handler(applyEditFitnessPlanner)
 export const editCalendarEventsHttp = handler(applyEditCalendarEvents)
 /** POST /api/calendars/apply { add?, update?, remove? } */
 export const editCalendarsHttp = handler(applyEditCalendars)
+/** POST /api/blocks/apply { add?, update?, remove? } */
+export const editBlocksHttp = handler(applyEditBlocks)
 /** POST /api/weight-logs/apply { readings?, remove? } */
 export const saveBodyLogHttp = handler(applySaveBodyLog)
 /** POST /api/goals/apply { goals?, log?, tick? } */
 export const saveGoalsHttp = handler(applySaveGoals)
 /** POST /api/goals/delete { goals } */
 export const deleteGoalsHttp = handler(applyDeleteGoals)
-/** POST /api/plans/save { plan?, name?, start?, end?, goal?, phases?, loads?, readiness_rules? } */
+/** POST /api/plans/save { plan?, name?, start?, end?, goal?, phases?, loads?, readiness_rules?, sessions? } */
 export const saveTrainingPlanHttp = handler(applySaveTrainingPlan)
+/** POST /api/plans/delete { plan, keep_completed? } */
+export const deleteTrainingPlanHttp = handler(applyDeleteTrainingPlan)
 /** POST /api/workout-logs/apply { add?, update?, remove? } — strength and conditioning logs both. */
 export const saveFitnessLogsHttp = handler(applySaveFitnessLogs)
 /** POST /api/nutrition-phases/edit { plan, …fields } */

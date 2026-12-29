@@ -194,7 +194,6 @@ const MENU: { label: string; items: { label: string; to: string; color?: string 
             { label: 'Fitness', to: '/fitness', color: '#a08cb5' },
             { label: 'Nutrition', to: '/nutrition', color: '#b5a08c' },
             { label: 'Walking', to: '/walking', color: '#8fa79a' },
-            { label: 'Weather', to: '/weather', color: '#8c9bb5' },
         ],
     },
     {
@@ -212,12 +211,8 @@ const MENU: { label: string; items: { label: string; to: string; color?: string 
         items: [
             { label: 'Goals and habits', to: '/goals' },
             { label: 'Weekly review', to: '/review' },
-            { label: 'Consistency', to: '/consistency' },
             { label: 'Timeline', to: '/timeline' },
-            { label: 'Perfect day', to: '/perfect-day' },
-            { label: 'Days until', to: '/days-until' },
-            { label: 'Days since', to: '/days-since' },
-            { label: 'Birthdays', to: '/birthdays' },
+            { label: 'Day counters', to: '/days' },
         ],
     },
 ]

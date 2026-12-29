@@ -50,18 +50,6 @@ export interface UserSettings {
     bodyProfile?: BodyProfile
     /** Answers to the Timeline quiz (pages/Timeline.tsx). */
     timelineQuiz?: TimelineQuiz
-    /** What Your day counts towards a perfect day (lib/perfectDay.ts). */
-    perfectDay?: PerfectDaySelection
-}
-
-/**
- * What makes a perfect day: the weekdays each thing counts on (0 = Sunday).
- * Anything not listed counts every day; an item with no days never shows.
- */
-export interface PerfectDaySelection {
-    items: { key: string; days: number[] }[]
-    /** Names (lowercase) of foods that never count — a flat white with breakfast. */
-    skipFoods: string[]
 }
 
 export const TRAINING_AGES = ['beginner', 'intermediate', 'advanced'] as const
@@ -841,6 +829,21 @@ export interface MonthNote {
     updatedAt: string
 }
 
+/** What a stretch of time is for, shown on the year view and Home. A user's blocks never overlap. */
+export interface Block {
+    id: string
+    name: string
+    /** First and last day (YYYY-MM-DD), both included. */
+    startDate: string
+    endDate: string
+    color: CalendarColor
+    note?: string
+    /** Covers today, by the server's UK date. */
+    current: boolean
+}
+
+export type BlockInput = Omit<Block, 'id' | 'current'>
+
 export interface MonthNoteInput {
     startMonth: string
     endMonth: string
@@ -1119,42 +1122,29 @@ export interface PhaseAdjustmentInput {
     source?: AdjustmentSource
 }
 
-/**
- * Something added to the nutrition shopping list. A box lists its raw
- * ingredients for one batch, bought for `count` batches; a meal, a food or a
- * typed-in `item` is itself, `count` of them. The list you shop from merges
- * them into one line per name (see lib/shopping.ts).
- */
-export interface ShoppingGroup {
+/** Something typed onto a week's shopping list. */
+export interface ShoppingItem {
     id: string
-    kind: 'box' | 'meal' | 'food' | 'item'
-    ref?: string
     name: string
     count: number
-    /** A box's ingredients for one batch, or a meal's for one serving (a tray's: the whole tray). */
-    ingredients: { name: string; grams: number; items?: number }[]
-    /** A tray meal: how many boxes its ingredients make. `count` is in boxes. */
-    batchOf?: number | null
 }
 
+/** A line that's sorted, and how much the week needed when it was ticked (none on older ticks). */
+export interface ShoppingGot {
+    key: string
+    grams: number | null
+    qty: number | null
+}
+
+/**
+ * What you've done to a week's shopping list. What its meals need comes from
+ * the planner (see lib/shopping.ts), so it isn't kept here.
+ */
 export interface ShoppingList {
-    /** The week it's for: its Monday, YYYY-MM-DD. */
-    week?: string
-    /** Changed by hand (or filled from the planner) at least once; an untouched list fills from its week's planner. */
-    touched?: boolean
-    groups: ShoppingGroup[]
-    /** Lines in the basket, by lower-cased name. */
-    ticked: string[]
-    /** Lines already in the cupboard — not to buy — by the same key. */
-    have?: string[]
-    /** What Prep is cooking for: planner days, plus meals added by hand on top. */
-    prep?: PrepRange | null
-}
-
-export interface PrepRange {
-    from: string
-    to: string
-    extras: { meal: string; count: number }[]
+    /** Its Monday, YYYY-MM-DD. */
+    week: string
+    items: ShoppingItem[]
+    got: ShoppingGot[]
 }
 
 export const TIMEBOX_CATEGORIES = ['work', 'personal', 'health', 'learning', 'social', 'travel'] as const

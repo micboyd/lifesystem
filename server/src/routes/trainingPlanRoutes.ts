@@ -12,7 +12,7 @@ import {
     movePlanScheduleEntry,
 } from '../controllers/trainingPlanController'
 import { requireAuth } from '../middleware/auth'
-import { saveTrainingPlanHttp } from '../controllers/nutritionApplyController'
+import { deleteTrainingPlanHttp, saveTrainingPlanHttp } from '../controllers/nutritionApplyController'
 
 const router = Router()
 router.use(requireAuth)
@@ -21,6 +21,7 @@ router.get('/', listPlans)
 // Kept above the /:id routes so "import" isn't read as a plan id.
 router.post('/import', importPlan)
 router.post('/save', saveTrainingPlanHttp)
+router.post('/delete', deleteTrainingPlanHttp)
 
 router.post('/bulk-delete', bulkDeletePlans)
 router.get('/:id', getPlan)
