@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react'
-import { BarButton, NextAction, NextBlock, PageHero, SectionTitle, Segmented } from '../Blok'
+import { BarButton, FigureStrip, NextAction, NextBlock, PageHero, SectionTitle, Segmented } from '../Blok'
 import EmptyState from '../EmptyState'
 import Spinner from '../Spinner'
 import CookSession from './CookSession'
 import RunningOrder from './RunningOrder'
-import WeekPicker from './WeekPicker'
 import { mealColours } from './cookColours'
 import { clearSession, loadSession, saveSession, type SavedSession } from './savedCook'
 import { useWeekEntries } from './useWeekEntries'
@@ -33,14 +32,12 @@ function loadMoved(): Moved {
 export default function CookTab({
     meals,
     week,
-    onWeek,
     onPlanner,
     onOpenMeal,
 }: {
     meals: Meal[]
     /** The week's Monday. */
     week: string
-    onWeek: (monday: string) => void
     onPlanner: () => void
     onOpenMeal: (id: string) => void
 }) {
@@ -93,15 +90,12 @@ export default function CookTab({
     const over = daysAhead(week, today) === null
 
     return (
-        <div className="max-w-5xl">
-            <PageHero title="Cook the week" />
-            <div className="mt-6 sm:mt-8">
-                <WeekPicker week={week} onWeek={onWeek} />
-            </div>
+        <div>
+            <PageHero eyebrow={sorted.length ? `${sorted.length} ${sorted.length === 1 ? 'meal' : 'meals'} still to eat` : 'One big cook'} title="Cook" />
 
             {session && (
                 <NextBlock
-                    className="mt-6"
+                    className="mt-6 sm:mt-8"
                     label="Still cooking"
                     meta={session.from === week ? undefined : formatWeekRange(session.from, addDays(session.from, 6))}
                     title={`${doneCount} of ${session.plan.steps.length} steps done`}
@@ -141,17 +135,28 @@ export default function CookTab({
             ) : (
                 <>
                     {plan && !session && (
-                        <NextBlock
-                            className="mt-6"
-                            label={`${cook.length} ${cook.length === 1 ? 'meal' : 'meals'}, ${plan.boxes} ${plan.boxes === 1 ? 'box' : 'boxes'}`}
-                            title={`About ${roughTime(plan.total)}`}
-                            body={`Start to finish, with about ${roughTime(plan.hands)} of it hands-on.`}
-                            actions={
-                                <NextAction primary onClick={start}>
-                                    Start cooking
-                                </NextAction>
-                            }
-                        />
+                        <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-2">
+                            <NextBlock
+                                label="Ready to cook"
+                                title={`About ${roughTime(plan.total)}`}
+                                body="Start to finish, one step at a time."
+                                actions={
+                                    <NextAction primary onClick={start}>
+                                        Start cooking
+                                    </NextAction>
+                                }
+                            />
+                            <div className="content-center">
+                                <FigureStrip
+                                    cols={3}
+                                    figures={[
+                                        { label: 'Meals', value: cook.length },
+                                        { label: 'Boxes', value: plan.boxes },
+                                        { label: 'Hands-on', value: roughTime(plan.hands) },
+                                    ]}
+                                />
+                            </div>
+                        </div>
                     )}
 
                     {cook.length > 0 && <MealRows title="Cook now" rows={cook} colour={colour} action="Make on the day" onMove={(id) => move(id, 'day')} />}
@@ -178,7 +183,7 @@ export default function CookTab({
                     )}
 
                     {plan && (
-                        <section className="mt-12">
+                        <section className="mt-10 sm:mt-12">
                             <SectionTitle>Every step</SectionTitle>
                             <p className="mt-2 text-[14px] text-neutral-600">You’ll need {plan.kit.join(', ')}.</p>
                             <RunningOrder plan={plan} colour={colour} />
@@ -223,9 +228,9 @@ function MealRows({
     colour?: (meal: string) => string
 }) {
     return (
-        <section className="mt-8">
-            <SectionTitle size="md">{title}</SectionTitle>
-            <ul className="mt-3 flex flex-col gap-1.5">
+        <section className="mt-10 sm:mt-12">
+            <SectionTitle>{title}</SectionTitle>
+            <ul className="mt-5 grid gap-1.5 lg:grid-cols-2">
                 {rows.map((p) => (
                     <li key={p.meal._id} className="flex min-h-[64px] items-stretch gap-4 bg-[#f4f4f4] pr-2">
                         <span

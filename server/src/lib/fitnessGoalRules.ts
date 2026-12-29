@@ -1,4 +1,5 @@
 import { Types } from 'mongoose'
+import { isGoalTier } from '@adminlife/shared'
 import {
     COACH_PACES,
     COACH_TIERS,
@@ -80,6 +81,8 @@ export function readFields(body: Record<string, unknown>): Record<string, unknow
         const v = date(body[key])
         if (v !== undefined) f[key] = v
     }
+    if (body.goalTier === null) f.goalTier = undefined
+    else if (isGoalTier(body.goalTier)) f.goalTier = body.goalTier
     if (typeof body.needsScan === 'boolean') f.needsScan = body.needsScan
     if (Array.isArray(body.checkpoints)) f.checkpoints = readCheckpoints(body.checkpoints)
     if (body.servedBy && typeof body.servedBy === 'object') f.servedBy = readServedBy(body.servedBy as Record<string, unknown>)

@@ -9,6 +9,7 @@ import type { BlockView } from '../blocks/read'
 import type { CalendarRead } from '../calendar/read'
 import type { BodyLogView } from '../body/read'
 import type { GoalsView } from '../goals/read'
+import type { TierGroup } from '../goals/tiers'
 import type { PersonalBestsView } from '../logs/read'
 import type { SavingsTargetsView } from '../savings/read'
 import type { WeeklyReviewView } from '../review/read'
@@ -65,8 +66,8 @@ export interface ApiClient {
     getBodyLog(q: { start: string; end: string }): Promise<BodyLogView>
     saveBodyLog(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 
-    /** Every goal in both models, in due order; `status` and `dueBefore` narrow it. */
-    getGoals(q: { status?: string; dueBefore?: string }): Promise<GoalsView>
+    /** Every goal in both models, in due order; `status`, `dueBefore` and `tier` narrow it. */
+    getGoals(q: { status?: string; dueBefore?: string; tier?: TierGroup }): Promise<GoalsView>
     saveGoals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
     deleteGoals(input: unknown, opts: { dryRun: boolean }): Promise<ApplyResult<Record<string, unknown>>>
 }

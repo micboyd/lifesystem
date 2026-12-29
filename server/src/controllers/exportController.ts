@@ -1,5 +1,5 @@
 import { Response } from 'express'
-import { ApiError, MAX_BODY_LOG_DAYS, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
+import { ApiError, MAX_BODY_LOG_DAYS, MAX_CALENDAR_DAYS, MAX_FITNESS_PLANNER_DAYS, MAX_PLANNER_DAYS, MONTH_RE, TIER_ORDER, addDays, isRealDate, type MealSlot } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import { readFinanceMonth } from '../imports/finance'
 import { readFitnessLibrary, readFitnessPlanner } from '../imports/fitness'
@@ -138,11 +138,12 @@ export function windowRead<T>(max: number, read: (userId: string, q: { start: st
 /** GET /api/export/body-log?start=&end= */
 export const exportBodyLog = windowRead(MAX_BODY_LOG_DAYS, (userId, q) => readBodyLog(userId, q))
 
-/** GET /api/export/goals?status=&due_before= — every goal, both models, judged; the Goals page reads it too. */
+/** GET /api/export/goals?status=&due_before=&tier= — every goal, both models, judged; the Goals page reads it too. */
 export async function exportGoals(req: AuthRequest, res: Response) {
     const status = typeof req.query.status === 'string' && ['active', 'completed', 'abandoned'].includes(req.query.status) ? req.query.status : undefined
     const dueBefore = typeof req.query.due_before === 'string' && isRealDate(req.query.due_before) ? req.query.due_before : undefined
-    res.json({ message: 'OK', data: await readGoals(req.userId!, { status, dueBefore }) })
+    const tier = TIER_ORDER.find((t) => t === req.query.tier)
+    res.json({ message: 'OK', data: await readGoals(req.userId!, { status, dueBefore, tier }) })
 }
 
 /** GET /api/export/training-plans?plan=&schedule=1 */

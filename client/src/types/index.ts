@@ -1,6 +1,7 @@
 // Types the shared judging code reads live in @adminlife/shared, so the page and the MCP agree.
 export * from '@adminlife/shared/judging/types'
 import type { PlanLoad } from '@adminlife/shared/judging/trainingPlans'
+import type { GoalTier } from '@adminlife/shared/goals/tiers'
 import type { GoalMeasure, ServedBy, MacroGoals, MealType, Macros, SessionPhase, FitnessPlanKind, FitnessPlanPart, StarlingSpendItem, NutritionPhaseKind, GoalMode, AdaptiveSettings, MacroPolicy, PhaseGoal, AdjustmentSource, TargetStrategy } from '@adminlife/shared/judging/types'
 export interface WeatherLocation {
     /** Display name, e.g. "Glasgow". */
@@ -533,6 +534,8 @@ export interface Goal {
     /** A number to reach (£ raised, app users); progress comes from the latest entry. */
     measure?: GoalMeasure
     servedBy?: ServedBy
+    /** How much it matters to the year, chosen by hand; none is a supporting goal. */
+    goalTier?: GoalTier | null
     createdAt: string
     updatedAt: string
 }

@@ -1,6 +1,6 @@
 import { LEVEL_LABELS, LevelBadge } from './WorkoutLevel'
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { type Figure, AreaRow, ArrowButton, BarButton, TextTabs, DoneTick, FigureStrip, LoadBar, NextAction, NextBlock, PageHero, RowText, Tag, TickBox } from './Blok'
+import { type Figure, AreaRow, BarButton, TextTabs, DoneTick, FigureStrip, LoadBar, NextAction, NextBlock, PageHero, RowText, Tag, TickBox } from './Blok'
 import Spinner from './Spinner'
 import Button from './Button'
 import Input from './Input'
@@ -105,7 +105,6 @@ import {
 import { eventsClashingWith, eventsInTrainingSlot, partOf } from '../lib/fitnessClash'
 import { findOverloads, findFreeSlot, OVERLOAD_AT, type Overload, type SlotLimit } from '../lib/overload'
 import {
-    relativeWeekLabel,
     useMediaQuery,
     LARGE_QUERY,
     WeekBoardScroller,
@@ -469,9 +468,16 @@ function findFreeSlotAround(
 const DEFAULT_PART: FitnessPlanPart = 'evening'
 
 export default function FitnessWeeklyPlanner({
+    week,
+    onWeek,
     startOn,
     onIdeas,
 }: {
+    /** The week on show: its Monday. Picked in the page's week bar. */
+    week: string
+    /** A swipe went into another week (its Monday). */
+    onWeek: (monday: string) => void
+    /** The day to open on: a plan just applied opens on its first session. */
     startOn?: string
     /** Open Coach's ideas for the next 7 days. */
     onIdeas?: () => void
@@ -479,11 +485,15 @@ export default function FitnessWeeklyPlanner({
     // Wide screens always get the full-width week board; smaller ones a day feed
     // (one day at a time on a phone).
     const board = useMediaQuery(LARGE_QUERY)
-    // The anchor is any day inside the week on show; the week's Monday is derived
-    // from it. Planning is week by week — one calendar week at a time. `startOn`
-    // opens on a different week — applying a plan whose first session is next
-    // month should land there, not on an empty view of this week.
-    const [anchor, setAnchor] = useState(() => startOn ?? todayKey())
+    // The day picked in the week on show. One from another week doesn't count:
+    // it starts again on today, or that week's Monday.
+    const [picked, setPicked] = useState(() => startOn ?? todayKey())
+    const isThisWeek = mondayOf(todayKey()) === week
+    const anchor = mondayOf(picked) === week ? picked : isThisWeek ? todayKey() : week
+    const setAnchor = (date: string) => {
+        setPicked(date)
+        if (mondayOf(date) !== week) onWeek(mondayOf(date))
+    }
     const [workouts, setWorkouts] = useState<Workout[]>([])
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [exercises, setExercises] = useState<Exercise[]>([])
@@ -694,10 +704,7 @@ export default function FitnessWeeklyPlanner({
     }
 
     // The week to fetch — and to tally totals over. Planning is week by week.
-    const range = useMemo(() => {
-        const start = mondayOf(anchor)
-        return { start, end: addDays(start, 6) }
-    }, [anchor])
+    const range = useMemo(() => ({ start: week, end: addDays(week, 6) }), [week])
 
     // Weigh-ins around the week, for its body-weight figure.
     useEffect(() => {
@@ -882,10 +889,6 @@ export default function FitnessWeeklyPlanner({
             active = false
         }
     }, [showLastWeek, board, range.start])
-
-    function step(dir: -1 | 1) {
-        setAnchor((a) => addDays(mondayOf(a), dir * 7))
-    }
 
     async function handleAdd(
         date: string,
@@ -1332,18 +1335,14 @@ export default function FitnessWeeklyPlanner({
 
     return (
         <div className="flex flex-col gap-6">
-            <WeekHero3
-                weekStart={range.start}
-                today={today}
-                rangeLabel={rangeLabel}
+            <PlannerHead
                 weekNote={weekNote}
                 menu={weekMenu}
                 done={entries.filter(isDone).length}
                 total={entries.filter((e) => !e.skipped || isDone(e)).length}
-                onStep={step}
-                onPick={setAnchor}
-                onAdd={() => setPicker({ date: anchor >= today || mondayOf(today) !== range.start ? anchor : today, part: DEFAULT_PART })}
-                onIdeas={onIdeas}
+                onAdd={() => setPicker({ date: anchor >= today || !isThisWeek ? anchor : today, part: DEFAULT_PART })}
+                // The ideas are for the next 7 days, so they only belong to this week.
+                onIdeas={isThisWeek ? onIdeas : undefined}
                 onEditFlag={() => setFlagTarget({ scope: 'week', date: range.start })}
             />
 
@@ -1354,7 +1353,7 @@ export default function FitnessWeeklyPlanner({
                     ) : (
                         <NextBlock
                             label={entries.length ? 'All done' : 'Nothing planned'}
-                            title={entries.length ? 'Nothing left this week' : 'An empty week'}
+                            title={entries.length ? 'Nothing left to do' : 'An empty week'}
                             body={entries.length ? 'Every planned session is done or skipped.' : 'Add a session, or copy last week in one go.'}
                             actions={<NextAction primary onClick={() => setPicker({ date: anchor, part: DEFAULT_PART })}>Add session</NextAction>}
                         />
@@ -1410,7 +1409,7 @@ export default function FitnessWeeklyPlanner({
                         <section aria-labelledby="plan-week" className="mt-4">
                             <div className="mb-3.5 flex items-end justify-between gap-4">
                                 <h2 id="plan-week" className="text-[30px] font-normal leading-[1.1] tracking-[-0.025em]">
-                                    {formatWeekLong(range.start, range.end)}
+                                    Day by day
                                 </h2>
                                 <button
                                     type="button"
@@ -1418,7 +1417,7 @@ export default function FitnessWeeklyPlanner({
                                     onClick={() => setShowLastWeek((v) => !v)}
                                     className="label-caps mb-1 text-[10px] text-neutral-600 hover:text-neutral-900"
                                 >
-                                    {showLastWeek ? 'Hide last week' : 'Show last week'}
+                                    {showLastWeek ? 'Hide the week before' : 'Show the week before'}
                                 </button>
                             </div>
                             <DayPanels
@@ -1441,7 +1440,7 @@ export default function FitnessWeeklyPlanner({
                         {showLastWeek && (
                             <section aria-labelledby="plan-last-week" className="mt-8">
                                 <h2 id="plan-last-week" className="mb-3.5 text-[20px] font-normal leading-[1.1] tracking-[-0.02em] text-neutral-400">
-                                    Last week · {formatWeekLong(addDays(range.start, -7), addDays(range.start, -1))}
+                                    The week before · {formatWeekLong(addDays(range.start, -7), addDays(range.start, -1))}
                                 </h2>
                                 {lastWeek?.start === addDays(range.start, -7) ? (
                                     // A shadow: greyed, and nothing in it can be clicked or dragged.
@@ -3460,57 +3459,41 @@ function liveMinutes(dayEntries: FitnessPlanEntry[], isDone: (e: FitnessPlanEntr
     return dayEntries.filter((e) => !(e.skipped && !isDone(e))).reduce((s, e) => s + entryMinutes(e), 0)
 }
 
-/** The page head: which week, its title, and the week's actions. */
-function WeekHero3({
-    weekStart,
-    today,
-    rangeLabel,
+/** The page head: the week's flag, how much is done, and its actions. The week itself is in the bar above. */
+function PlannerHead({
     weekNote,
     menu,
     done,
     total,
-    onStep,
-    onPick,
     onAdd,
     onIdeas,
     onEditFlag,
 }: {
-    weekStart: string
-    today: string
-    rangeLabel: string
     weekNote: FitnessPlanNote | null
     menu: MenuEntry[]
     done: number
     total: number
-    onStep: (dir: -1 | 1) => void
-    onPick: (date: string) => void
     onAdd: () => void
     onIdeas?: () => void
     onEditFlag: () => void
 }) {
-    const isThisWeek = mondayOf(today) === weekStart
-    const eyebrow = (
-        <span className="flex flex-wrap items-center gap-x-3">
-            {weekNote && (
-                <button type="button" onClick={onEditFlag} className="inline-flex items-center gap-2 hover:text-neutral-900">
-                    <span className={`h-2.5 w-2.5 ${FLAG_TONE[weekNote.color].dot}`} aria-hidden="true" />
-                    {weekNote.label || 'Flagged week'}
-                </button>
-            )}
-            <span>{isThisWeek ? rangeLabel : relativeWeekLabel(weekStart, mondayOf(today))}</span>
-        </span>
-    )
     return (
         <div className="flex flex-col gap-3">
             <PageHero
-                eyebrow={eyebrow}
-                title={isThisWeek ? 'This week' : rangeLabel}
+                eyebrow={
+                    weekNote ? (
+                        <button type="button" onClick={onEditFlag} className="inline-flex items-center gap-2 hover:text-neutral-900">
+                            <span className={`h-2.5 w-2.5 ${FLAG_TONE[weekNote.color].dot}`} aria-hidden="true" />
+                            {weekNote.label || 'Flagged week'}
+                        </button>
+                    ) : (
+                        'Training'
+                    )
+                }
+                title="Planner"
                 meta={total > 0 ? `${done} of ${total} done` : undefined}
                 actions={
                     <>
-                        {!isThisWeek && <BarButton onClick={() => onPick(today)}>This week</BarButton>}
-                        <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
-                        <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
                         {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
                         <HeroMenu items={menu} />
                         <BarButton solid onClick={onAdd}>
@@ -3519,23 +3502,10 @@ function WeekHero3({
                     </>
                 }
             />
-            {/* Phones: step weeks from under the title. */}
+            {/* Phones: the hero's buttons are hidden, so these go under the title. */}
             <div className="-mt-1 flex items-center gap-1.5 sm:hidden">
-                <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
-                <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
-                {!isThisWeek && (
-                    <button
-                        type="button"
-                        onClick={() => onPick(today)}
-                        className="ml-1 h-11 px-1 text-[14px] text-neutral-900 underline underline-offset-4"
-                    >
-                        Back to this week
-                    </button>
-                )}
-                <span className="ml-auto flex items-center gap-1.5">
-                    {onIdeas && isThisWeek && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
-                    <HeroMenu items={menu} />
-                </span>
+                {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
+                <HeroMenu items={menu} />
             </div>
         </div>
     )

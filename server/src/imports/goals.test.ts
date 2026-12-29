@@ -117,6 +117,105 @@ describe('save_goals', () => {
         await FitnessGoal.create({ user: userId, kind: 'frequency', perWeek: 3, weeks: 4, name: 'Three a week', startDate: '2027-01-01' })
         const r = await applySaveGoals(ctx, { goals: [{ name: 'Three a week', notes: 'x' }] }, { dryRun: true }, deps)
         expect(r.errors[0].message).toMatch(/edit it in the app/)
+        const mixed = await applySaveGoals(ctx, { goals: [{ name: 'Three a week', notes: 'x', tier: 'stretch' }] }, { dryRun: true }, deps)
+        expect(mixed.ok).toBe(false)
+    })
+})
+
+describe('goal tiers', () => {
+    const money = { name: 'Raise £1,000', due: '2027-09-30', track: { type: 'number', unit: '£', start: 0, target: 1000 } }
+    const save = (goals: unknown[], dryRun = false) => applySaveGoals(ctx, { goals }, { dryRun }, deps)
+    const tiers = async () => Object.fromEntries((await readGoals(userId, { today })).goals.map((g) => [g.name, g.tier]))
+    const pullUps = (name: string, more = {}) => FitnessGoal.create({ user: userId, kind: 'reps', exercise: 'Pull-up', reps: 5, name, startDate: '2027-01-01', ...more })
+
+    it('sets, keeps and clears a tier on both models', async () => {
+        await save([{ ...half, tier: 'half_year' }, { ...money, tier: 'full_year' }])
+        expect(await tiers()).toEqual({ [half.name]: 'half_year', [money.name]: 'full_year' })
+
+        await save([{ name: half.name, notes: 'x' }, { name: money.name, notes: 'x' }])
+        expect(await tiers()).toEqual({ [half.name]: 'half_year', [money.name]: 'full_year' })
+
+        const dry = await save([{ name: half.name, tier: 'stretch' }], true)
+        expect(dry.changes).toHaveLength(1)
+        expect(dry.changes[0]).toMatchObject({ before: { goalTier: 'half_year' }, after: { goalTier: 'stretch' } })
+        expect((await tiers())[half.name]).toBe('half_year')
+
+        const cleared = await save([{ name: half.name, tier: null }, { name: money.name, tier: null }])
+        expect(cleared.changes[0]).toMatchObject({ after: { goalTier: null } })
+        expect(await tiers()).toEqual({ [half.name]: null, [money.name]: null })
+        expect(await FitnessGoal.countDocuments({ goalTier: { $exists: true } })).toBe(0)
+        expect(await Goal.countDocuments({ goalTier: { $exists: true } })).toBe(0)
+    })
+
+    it('refuses a tier that isn’t one', async () => {
+        expect((await save([{ ...half, tier: 'quarter' }], true)).ok).toBe(false)
+        await expect(pullUps('Bad', { goalTier: 'quarter' })).rejects.toThrow()
+        await expect(Goal.create({ user: userId, title: 'Bad', goalTier: 'quarter' })).rejects.toThrow()
+    })
+
+    it('reads goals saved before tiers as supporting, without rewriting them', async () => {
+        await pullUps('Old fitness')
+        await Goal.create({ user: userId, title: 'Old life' })
+        const before = await snapshot()
+        expect(await tiers()).toEqual({ 'Old fitness': null, 'Old life': null })
+        expect((await save([{ name: 'Old life', tier: null }])).changes).toHaveLength(0)
+        expect(await snapshot()).toBe(before)
+    })
+
+    it('filters by tier, with supporting for none', async () => {
+        await save([{ ...half, tier: 'half_year' }, money])
+        const names = async (tier: 'half_year' | 'stretch' | 'supporting') => (await readGoals(userId, { today, tier })).goals.map((g) => g.name)
+        expect(await names('half_year')).toEqual([half.name])
+        expect(await names('supporting')).toEqual([money.name])
+        expect(await names('stretch')).toEqual([])
+    })
+
+    it('tiers an older kind, and leaves a Coach goal’s level alone', async () => {
+        await FitnessGoal.create({ user: userId, kind: 'coach', area: 'sleep', areaTitle: 'Sleep', tier: 'Good', name: 'Sleep: Good', startDate: '2027-01-01' })
+        const r = await save([{ name: 'Sleep: Good', tier: 'half_year' }])
+        expect(r.ok).toBe(true)
+        expect(await FitnessGoal.findOne().lean()).toMatchObject({ tier: 'Good', goalTier: 'half_year' })
+        expect(await tiers()).toEqual({ 'Sleep: Good': 'half_year' })
+    })
+
+    it('doesn’t change how a goal is judged', async () => {
+        await save([half, money])
+        const judged = async () => (await readGoals(userId, { today })).goals.map((g) => ({ ...g, tier: null }))
+        const before = await judged()
+        await save([{ name: half.name, tier: 'stretch' }, { name: money.name, tier: 'full_year' }])
+        expect(await judged()).toEqual(before)
+    })
+
+    describe('the limit of 2', () => {
+        beforeEach(async () => {
+            await save([{ ...half, tier: 'half_year' }, { ...money, tier: 'half_year' }])
+        })
+        const third = { name: 'Third', track: { type: 'milestones' } }
+
+        it('warns on a third across both models, in the dry run and for real, and still saves', async () => {
+            const dry = await save([{ ...third, tier: 'half_year' }], true)
+            expect(dry.ok).toBe(true)
+            expect(dry.warnings).toHaveLength(1)
+            expect(dry.warnings[0]).toMatch(/3 active half-year goals/)
+            const real = await save([{ ...third, tier: 'half_year' }])
+            expect(real.warnings).toHaveLength(1)
+            expect((await tiers()).Third).toBe('half_year')
+            // A later edit that leaves the tier alone doesn't nag.
+            expect((await save([{ name: 'Third', notes: 'x' }])).warnings).toEqual([])
+        })
+
+        it('says nothing at 2, for another tier, for stretch, or for a swap in one call', async () => {
+            expect((await save([{ ...third, tier: 'full_year' }], true)).warnings).toEqual([])
+            await save(['a', 'b', 'c'].map((name) => ({ name, track: { type: 'milestones' }, tier: 'stretch' })))
+            expect((await save([{ ...third, tier: 'stretch' }], true)).warnings).toEqual([])
+            expect((await save([{ ...third, tier: 'half_year' }, { name: half.name, tier: null }], true)).warnings).toEqual([])
+        })
+
+        it('counts only active goals, and warns when one is made active again', async () => {
+            await save([{ name: money.name, status: 'completed' }])
+            expect((await save([{ ...third, tier: 'half_year' }])).warnings).toEqual([])
+            expect((await save([{ name: money.name, status: 'active' }], true)).warnings).toHaveLength(1)
+        })
     })
 })
 

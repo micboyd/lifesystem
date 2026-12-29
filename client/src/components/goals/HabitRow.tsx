@@ -14,6 +14,8 @@ interface HabitRowProps {
     busy: boolean
     onToggle: () => void
     menu: MenuEntry[]
+    /** The goals it feeds, where the row isn't already under one. */
+    feeds?: string[]
 }
 
 /**
@@ -21,7 +23,7 @@ interface HabitRowProps {
  * strip is the point — a slipping habit shows as gaps before it shows anywhere
  * else.
  */
-export default function HabitRow({ habit, done, days, today, busy, onToggle, menu }: HabitRowProps) {
+export default function HabitRow({ habit, done, days, today, busy, onToggle, menu, feeds = [] }: HabitRowProps) {
     const doneToday = done?.has(today) ?? false
     const streak = streakFor(done, today)
 
@@ -46,6 +48,7 @@ export default function HabitRow({ habit, done, days, today, busy, onToggle, men
 
             <div className="min-w-0 flex-1">
                 <p className={`truncate font-medium ${doneToday ? 'text-neutral-600 line-through decoration-neutral-400' : 'text-neutral-900'}`}>{habit.name}</p>
+                {feeds.length > 0 && <p className="truncate text-[13px] text-neutral-600">For {feeds.join(', ')}</p>}
                 <div className="mt-1.5 flex items-center gap-3">
                     <div className="flex gap-1" aria-label="Last 14 days">
                         {days.map((d, i) => (

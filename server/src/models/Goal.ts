@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose'
+import { GOAL_TIERS, type GoalTier } from '@adminlife/shared'
 import { servedBySchema, type IServedBy } from './FitnessGoal'
 
 export const GOAL_STATUSES = ['active', 'completed', 'abandoned'] as const
@@ -51,6 +52,8 @@ export interface IGoal extends Document {
     startDate?: string
     measure?: IGoalMeasure
     servedBy?: IServedBy
+    /** How much it matters to the year, chosen by hand; none is a supporting goal. */
+    goalTier?: GoalTier
     createdAt: Date
     updatedAt: Date
 }
@@ -103,6 +106,7 @@ const goalSchema = new Schema<IGoal>(
         startDate: { type: String },
         measure: { type: measureSchema, default: undefined },
         servedBy: { type: servedBySchema, default: undefined },
+        goalTier: { type: String, enum: GOAL_TIERS },
     },
     { timestamps: true }
 )

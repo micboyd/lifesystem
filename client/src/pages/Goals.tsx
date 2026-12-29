@@ -1,4 +1,4 @@
-import { BarButton, FigureStrip, PageHero } from '../components/Blok'
+import { BarButton, FigureStrip, PageHero, SectionTitle } from '../components/Blok'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Container from '../components/Container'
@@ -8,34 +8,34 @@ import Tabs from '../components/Tabs'
 import EmptyState from '../components/EmptyState'
 import ConfirmModal from '../components/ConfirmModal'
 import DropdownMenu, { type MenuEntry } from '../components/DropdownMenu'
-import SystemCard from '../components/goals/SystemCard'
 import HabitRow from '../components/goals/HabitRow'
 import HabitModal from '../components/goals/HabitModal'
 import AddLine from '../components/goals/AddLine'
-import AllGoalsList from '../components/goals/AllGoalsList'
+import TieredGoals from '../components/goals/TieredGoals'
+import TierField from '../components/goals/TierField'
+import { useActiveGoals } from '../components/goals/useActiveGoals'
 import FitnessGoals from '../components/fitnessGoals/FitnessGoals'
 import { useGoalsData } from '../components/goals/useGoalsData'
 import { MoreTrigger, SectionLabel } from '../components/goals/ui'
 import { createGoal } from '../services/goals'
 import { iconForHabit } from '../lib/habitIcons'
 import { GOALS_TABS, goalsTab, type GoalsTab } from '../lib/goalLinks'
-import { buildSystems, lastDays, streakFor } from '../lib/habitSystem'
+import { goalsFedBy, lastDays, streakFor } from '../lib/habitSystem'
+import type { GoalTier } from '@adminlife/shared/goals/tiers'
 import type { Goal, HabitDef } from '../types'
 
 const DOT_DAYS = 14
 const TAB_LABEL: Record<GoalsTab, string> = {
     active: 'Active',
     fitness: 'Fitness',
-    date: 'By date',
     done: 'Done',
 }
 
 type Confirm = { kind: 'goal'; goal: Goal } | { kind: 'habit'; habit: HabitDef }
 
 /**
- * Habits and the goals they build toward, as systems: each goal sits beside the
- * daily habits that feed it, and today's ticks happen right there in the row.
- * Fitness goals have a tab of their own, judged from the logs. The tab is in the URL.
+ * Every active goal, life and fitness, by tier, then the daily habits that feed
+ * them, ticked right there in the row. Fitness goals also have a tab of their own, judged from the logs. The tab is in the URL.
  */
 export default function Goals() {
     const navigate = useNavigate()
@@ -51,26 +51,29 @@ export default function Goals() {
     } | null>(null)
     const [confirm, setConfirm] = useState<Confirm | null>(null)
     const newGoalRef = useRef<HTMLInputElement>(null)
+    const [newTier, setNewTier] = useState<GoalTier | null>(null)
 
     const days = useMemo(() => lastDays(today, DOT_DAYS), [today])
-    const systems = useMemo(() => buildSystems(goals, habits), [goals, habits])
     const activeHabits = habits.filter((h) => h.active)
     const doneToday = activeHabits.filter((h) => done.get(h._id)?.has(today)).length
     const bestStreak = Math.max(0, ...activeHabits.map((h) => streakFor(done.get(h._id), today)))
-    const activeGoals = goals.filter((g) => g.status === 'active')
+    // Read again when a life goal changes here, or on coming back from the Fitness tab.
+    const all = useActiveGoals(goals, tab !== 'fitness')
+    const goalCount = all.goals?.length ?? null
     const finishedGoals = goals.filter((g) => g.status !== 'active')
     const archivedHabits = habits.filter((h) => !h.active)
     const open = (g: Goal) => navigate(`/goals/${g._id}`)
 
-    /** A new goal starts as just a title; everything else is filled in on its page. */
+    /** A new goal starts as a title and a tier; everything else is filled in on its page. */
     async function addGoal(title: string) {
-        const created = await createGoal({ title, progressMode: 'manual' })
+        const created = await createGoal({ title, progressMode: 'manual', goalTier: newTier })
         data.setGoals((prev) => [created, ...prev])
         open(created)
     }
 
-    function startNewGoal() {
+    function startNewGoal(tier: GoalTier | null = null) {
         setTab('active')
+        setNewTier(tier)
         // The box is only there on the Active tab; wait a frame for it.
         requestAnimationFrame(() => {
             newGoalRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -168,7 +171,7 @@ export default function Goals() {
             <BarButton onClick={() => setHabitEditor({ habit: null, presetGoalIds: [] })}>
                 New habit
             </BarButton>
-            <BarButton solid onClick={startNewGoal}>
+            <BarButton solid onClick={() => startNewGoal()}>
                 New goal
             </BarButton>
         </>
@@ -177,7 +180,7 @@ export default function Goals() {
     return (
         <Container as="main" className="py-10">
             <PageHero
-                eyebrow={`${activeGoals.length} active ${activeGoals.length === 1 ? 'goal' : 'goals'} · ${activeHabits.length} ${activeHabits.length === 1 ? 'habit' : 'habits'}`}
+                eyebrow={`${goalCount === null ? '' : `${goalCount} active ${goalCount === 1 ? 'goal' : 'goals'} · `}${activeHabits.length} ${activeHabits.length === 1 ? 'habit' : 'habits'}`}
                 title="Goals and habits"
                 actions={tab === 'fitness' ? undefined : actions}
             />
@@ -222,7 +225,7 @@ export default function Goals() {
                                     },
                                     {
                                         label: 'Goals',
-                                        value: String(activeGoals.length),
+                                        value: goalCount === null ? '—' : String(goalCount),
                                         note: 'In progress',
                                     },
                                 ]}
@@ -232,55 +235,61 @@ export default function Goals() {
 
                     {tab === 'active' ? (
                         <>
-                            <div className="mb-8 max-w-3xl">
+                            {all.failed && !all.goals ? (
+                                <EmptyState
+                                    icon="fa-solid fa-triangle-exclamation"
+                                    title="Couldn’t load your goals"
+                                    description="Try again in a moment."
+                                />
+                            ) : !all.goals ? (
+                                <div className="grid place-items-center py-16">
+                                    <Spinner />
+                                </div>
+                            ) : (
+                                <TieredGoals
+                                    goals={all.goals}
+                                    menuFor={(g) => {
+                                        const own = goals.find((x) => x._id === g.id)
+                                        return own ? goalMenu(own) : []
+                                    }}
+                                    onAddGoal={startNewGoal}
+                                    onChanged={all.reload}
+                                />
+                            )}
+                            <div className="mt-8 max-w-3xl">
                                 <AddLine
                                     placeholder="Add a goal…"
                                     onAdd={addGoal}
                                     inputRef={newGoalRef}
                                 />
-                                <p className="mt-2 hidden text-[12px] text-neutral-500 sm:block">
-                                    Enter to add it and open its page, where milestones, habits and
-                                    the date go.
-                                </p>
-                            </div>
-                            {systems.length === 0 ? (
-                                <EmptyState
-                                    icon="fa-solid fa-diagram-project"
-                                    title="Nothing set up yet"
-                                    description="Start with a goal above and the daily habits that get you there, or just a habit."
+                                <TierField
+                                    value={newTier}
+                                    onChange={setNewTier}
+                                    goal={{ name: 'the new one', active: true }}
+                                    className="mt-3 sm:max-w-sm"
                                 />
-                            ) : (
-                                <div className="flex flex-col gap-5">
-                                    {systems.map(({ goal, habits: own }) => (
-                                        <SystemCard
-                                            key={goal?._id ?? 'standalone'}
-                                            goal={goal}
-                                            today={today}
-                                            habitCount={own.length}
-                                            onOpenGoal={goal ? () => open(goal) : undefined}
-                                            onAddHabit={() =>
-                                                setHabitEditor({
-                                                    habit: null,
-                                                    presetGoalIds: goal ? [goal._id] : [],
-                                                })
-                                            }
-                                            goalMenu={goal ? goalMenu(goal) : undefined}
-                                        >
-                                            {own.map((h) => (
-                                                <HabitRow
-                                                    key={h._id}
-                                                    habit={h}
-                                                    done={done.get(h._id)}
-                                                    days={days}
-                                                    today={today}
-                                                    busy={busy.has(h._id)}
-                                                    onToggle={() => data.toggle(h)}
-                                                    menu={habitMenu(h)}
-                                                />
-                                            ))}
-                                        </SystemCard>
-                                    ))}
-                                </div>
+                            </div>
+                            {activeHabits.length > 0 && (
+                                <section aria-labelledby="daily-habits" className="mt-12">
+                                    <div className="mb-3.5">
+                                        <SectionTitle id="daily-habits">Daily habits</SectionTitle>
+                                    </div>
+                                    <div className="flex flex-col gap-1 bg-[#f4f4f4] p-1.5">
+                                        {activeHabits.map((h) => (
+                                            <HabitRow
+                                                key={h._id}
+                                                habit={h}
+                                                feeds={goalsFedBy(h._id, goals)}
+                                                done={done.get(h._id)}
+                                                days={days}
+                                                today={today}
+                                                busy={busy.has(h._id)}
+                                                onToggle={() => data.toggle(h)}
+                                                menu={habitMenu(h)}
+                                            />
+                                        ))}
+                                    </div>
+                                </section>
                             )}
                         </>
                     ) : tab === 'fitness' ? (
@@ -289,13 +298,6 @@ export default function Goals() {
                             // Drop the goal from the URL, so a refresh doesn't open it again.
                             onDrawerClosed={() => params.has('goal') && setTab('fitness', true)}
                         />
-                    ) : tab === 'date' ? (
-                        <>
-                            <p className="mb-4 max-w-3xl text-[13px] text-neutral-600">
-                                Every goal, life and fitness, soonest due first.
-                            </p>
-                            <AllGoalsList />
-                        </>
                     ) : (
                         <DoneTab
                             goals={finishedGoals}

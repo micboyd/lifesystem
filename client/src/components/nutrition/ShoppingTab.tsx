@@ -2,17 +2,18 @@ import { useEffect, useMemo, useState } from 'react'
 import Input from '../Input'
 import EmptyState from '../EmptyState'
 import Spinner from '../Spinner'
-import { Bar, BarButton, DoneTick, PageHero } from '../Blok'
+import { Bar, BarButton, DoneTick, FigureStrip, NextAction, NextBlock, PageHero, SectionTitle } from '../Blok'
 import PackSizes from './PackSizes'
-import WeekPicker from './WeekPicker'
 import { useShopping } from './useShopping'
 import { useWeekEntries } from './useWeekEntries'
 import { deletePackSize, listPackSizes, savePackSize } from '../../services/packSizes'
-import { byAisle, lineAmount, packAmount, shoppingLines, type PackSize, type ShoppingLine } from '../../lib/shopping'
+import { byAisle, twoColumns, lineAmount, packAmount, shoppingLines, type PackSize, type ShoppingLine } from '../../lib/shopping'
 import { daysAhead, weekFood } from '../../lib/weekFood'
 import { todayKey } from '../../lib/calendar'
 import { useToast } from '../../context/ToastContext'
 import type { Meal } from '../../types'
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
 const LINK = 'min-h-11 text-[14px] text-neutral-600 underline underline-offset-4 hover:text-neutral-900'
 
@@ -24,7 +25,6 @@ const LINK = 'min-h-11 text-[14px] text-neutral-600 underline underline-offset-4
 export default function ShoppingTab({
     meals,
     week,
-    onWeek,
     onPlanner,
     onCook,
     onOpenMeal,
@@ -32,7 +32,6 @@ export default function ShoppingTab({
     meals: Meal[]
     /** The week's Monday. */
     week: string
-    onWeek: (monday: string) => void
     onPlanner: () => void
     onCook: () => void
     /** Open a meal in the Meals tab, at this many portions. */
@@ -76,16 +75,14 @@ export default function ShoppingTab({
     const lines = useMemo(() => (shop.list ? shoppingLines(food.meals, shop.list.items, shop.list.got) : []), [food, shop.list])
     const aisles = useMemo(() => byAisle(lines), [lines])
     const left = lines.filter((l) => !l.done).length
+    const portions = food.meals.reduce((n, m) => n + m.dates.length, 0)
     const over = daysAhead(week, today) === null
     const failed = plan.failed || shop.failed
     const ready = !!plan.entries && !!shop.list
 
     return (
-        <div className="max-w-3xl">
-            <PageHero title="Shopping list" />
-            <div className="mt-6 sm:mt-8">
-                <WeekPicker week={week} onWeek={onWeek} />
-            </div>
+        <div>
+            <PageHero eyebrow={portions ? `For ${count(food.meals.length, 'meal')}` : 'Food to buy'} title="Shopping list" />
 
             {failed ? (
                 <EmptyState
@@ -119,10 +116,40 @@ export default function ShoppingTab({
                         />
                     )}
 
-                    {lines.length > 0 && (
-                        <div className="sticky top-14 z-10 lg:top-18 -mx-1 bg-canvas px-1 pb-3 pt-5">
+                    {/* While you shop on a phone the list comes first, so this waits until it's all done. */}
+                    {food.meals.length > 0 && lines.length > 0 && (
+                        <div className={`mt-6 gap-6 sm:mt-8 lg:grid lg:grid-cols-2 ${left === 0 ? 'grid' : 'hidden'}`}>
+                            <NextBlock
+                                label={left === 0 ? 'All done' : 'Shopping'}
+                                title={left === 0 ? 'You’ve got everything' : `${left} left to get`}
+                                body={left === 0 ? 'Next, cook it.' : 'Tap a line once it’s sorted.'}
+                                actions={
+                                    <>
+                                        <NextAction primary={left === 0} onClick={onCook}>
+                                            Cook the week
+                                        </NextAction>
+                                        <NextAction onClick={() => setSizing(true)}>Pack sizes</NextAction>
+                                    </>
+                                }
+                            />
+                            <div className="hidden content-center lg:grid">
+                                <FigureStrip
+                                    cols={3}
+                                    figures={[
+                                        { label: 'Sorted', value: lines.length - left, unit: `of ${lines.length}`, pct: ((lines.length - left) / lines.length) * 100, color: '#111111' },
+                                        { label: 'Meals', value: food.meals.length },
+                                        { label: 'Portions', value: portions },
+                                    ]}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Phones: how far you've got, in view all the way round the shop. */}
+                    {left > 0 && (
+                        <div className="sticky top-[calc(8rem+env(safe-area-inset-top))] z-10 -mx-1 bg-canvas px-1 pb-3 pt-5 lg:hidden">
                             <p className="flex items-baseline justify-between gap-4 text-[15px] text-neutral-900" aria-live="polite">
-                                <span>{left === 0 ? 'All done' : `${left} left to get`}</span>
+                                <span>{left} left to get</span>
                                 <span className="text-[13px] tabular-nums text-neutral-600">
                                     {lines.length - left} of {lines.length}
                                 </span>
@@ -131,25 +158,27 @@ export default function ShoppingTab({
                         </div>
                     )}
 
-                    {left === 0 && food.meals.length > 0 && (
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-4 bg-[#f4f4f4] px-5 py-4">
-                            <p className="flex items-center gap-2.5 text-[15px]">
-                                <DoneTick size={18} /> You’ve got everything.
-                            </p>
-                            <BarButton solid onClick={onCook}>
-                                Cook the week
-                            </BarButton>
+                    {aisles.length > 0 && (
+                        <div className="lg:mt-12">
+                            <div className="hidden lg:block">
+                                <SectionTitle>Aisle by aisle</SectionTitle>
+                            </div>
+                            <div className="gap-x-6 lg:mt-1 lg:grid lg:grid-cols-2 lg:items-start">
+                                {twoColumns(aisles).map((column, i) => (
+                                    <div key={i} className="min-w-0">
+                                        {column.map((a) => (
+                                            // Keyed by week too, so an aisle opened in one week isn't open in the next.
+                                            <AisleSection key={`${week}${a.aisle}`} title={a.aisle} lines={a.lines} sizes={sizes} onTick={shop.tick} onRemove={shop.remove} />
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     )}
 
-                    {aisles.map((a) => (
-                        // Keyed by week too, so an aisle opened in one week isn't open in the next.
-                        <AisleSection key={`${week}${a.aisle}`} title={a.aisle} lines={a.lines} sizes={sizes} onTick={shop.tick} onRemove={shop.remove} />
-                    ))}
-
                     {!over && (
                         <form
-                            className="mt-8 flex items-center gap-2"
+                            className="mt-8 flex items-center gap-2 lg:mt-10 lg:max-w-[calc(50%-0.75rem)]"
                             onSubmit={(e) => {
                                 e.preventDefault()
                                 const name = text.trim()
@@ -184,13 +213,13 @@ export default function ShoppingTab({
                                     {showMeals ? 'Hide the meals' : `What it’s for (${food.meals.length} ${food.meals.length === 1 ? 'meal' : 'meals'})`}
                                 </button>
                             )}
-                            <button type="button" onClick={() => setSizing(true)} className={LINK}>
+                            <button type="button" onClick={() => setSizing(true)} className={`${LINK} ${food.meals.length > 0 ? 'lg:hidden' : ''}`}>
                                 Pack sizes
                             </button>
                         </div>
                     )}
                     {showMeals && (
-                        <ul className="mt-2 divide-y divide-[#ededed] border-y border-[#ededed]">
+                        <ul className="mt-2 divide-y divide-[#ededed] border-y border-[#ededed] lg:max-w-[calc(50%-0.75rem)]">
                             {food.meals.map(({ meal, dates }) => (
                                 <li key={meal._id}>
                                     <button

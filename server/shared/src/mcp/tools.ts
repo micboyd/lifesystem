@@ -9,6 +9,7 @@ import { EditBlocksInput } from '../blocks/schema'
 import { EditCalendarEventsInput, EditCalendarsInput } from '../calendar/schema'
 import { MAX_BODY_LOG_DAYS, SaveBodyLogInput } from '../body/schema'
 import { DeleteGoalsInput, GOAL_STATUSES, SaveGoalsInput } from '../goals/schema'
+import { TIER_ORDER } from '../goals/tiers'
 import { GetPersonalBestsInput, SaveFitnessLogsInput } from '../logs/schema'
 import { SaveSavingsTargetInput } from '../savings/schema'
 import { GetWeeklyReviewInput } from '../review/schema'
@@ -104,6 +105,11 @@ const dryRun = z.boolean().default(true).describe('true (default): preview only.
 
 const writeHints: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 
+const TIER_RULE =
+    'Every goal has a tier the user chooses by hand: half_year and full_year are the few that define the year (aim ' +
+    'for 2 active of each, life and fitness together), stretch is a bonus, and null is a supporting goal. Never ' +
+    'work a tier out from the due date. A tier doesn’t change how a goal is judged.'
+
 export const getWeeklyReview = define({
     name: 'get_weekly_review',
     title: 'Read the weekly review',
@@ -112,10 +118,13 @@ export const getWeeklyReview = define({
         'any other day last week. Training (sessions done, skipped, missed, extra), food (calories, protein, meals, ' +
         'the average day, the balance) and body (weigh-ins, latest weight and body fat, rate against the Plan), each ' +
         'scored with the week before; every active goal as done, on_track, at_risk, missed or no_data with a ' +
-        'one-sentence reason and its next checkpoint; every day of the next 14 with training, events, goal dates ' +
+        'one-sentence reason, its tier and its next checkpoint, in tier order; every day of the next 14 with training, events, goal dates ' +
         'and Plan or phase changes; drinking (calendar events marked as drinking) this month and last; sleep from ' +
         'the watch; everyday spending against the week before; and the suggested focus. Read it before a weekly ' +
-        'check-in.',
+        'check-in.\n\n' +
+        TIER_RULE +
+        ' Lead with half-year and full-year goals. A stretch goal at risk or missed is not a problem to fix, and is ' +
+        'never the week’s focus.',
     scope: 'read',
     inputSchema: GetWeeklyReviewInput.shape,
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -820,15 +829,17 @@ export const getGoals = define({
         'far, its checkpoints or milestones (met, missed, next or upcoming), what serves it, and a verdict: done, ' +
         'on_track, at_risk (a checkpoint passed unmet, or the trend misses the next one), missed or no_data (too ' +
         'little logged to judge), with the reason in one sentence. Fitness goals are judged from the logs the same ' +
-        'way the app’s Goals page judges them.',
+        'way the app’s Goals page judges them.\n\n' +
+        TIER_RULE,
     scope: 'read',
     inputSchema: {
         status: z.enum(GOAL_STATUSES).optional().describe('Only goals with this status. Defaults to every goal.'),
         due_before: DateString.optional().describe('Only goals due on or before this day.'),
+        tier: z.enum(TIER_ORDER).optional().describe('Only goals of this tier; supporting is goals with no tier.'),
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
     async run(api, input) {
-        return { result: await api.getGoals({ status: input.status, dueBefore: input.due_before }) }
+        return { result: await api.getGoals({ status: input.status, dueBefore: input.due_before, tier: input.tier }) }
     },
 })
 
@@ -842,7 +853,11 @@ export const saveGoals = define({
         'milestones. An edit changes only the fields sent; checkpoints and served_by, when sent, replace the list. A ' +
         'checkpoint with a number is judged from the logs; one without is ticked by hand. log adds dated entries to ' +
         'number goals (the running total that day). tick ticks or unticks a checkpoint or milestone. The older kinds ' +
-        '(frequency, total, restingHr, coach) are read only here: edit them in the app.\n\n' +
+        '(frequency, total, restingHr, coach) are read only here, except their tier: edit them in the app.\n\n' +
+        TIER_RULE +
+        ' Set one only when the user says so; null clears it and leaving it out keeps it. The dry run shows a tier ' +
+        'change as goalTier, and warns when it makes more than 2 active half-year or full-year goals: tell the user, ' +
+        'but it still saves.\n\n' +
         DRY_RUN_RULE,
     scope: 'write',
     inputSchema: {

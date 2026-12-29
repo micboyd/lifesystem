@@ -92,7 +92,8 @@ beforeEach(async () => {
         { dryRun: false },
         deps
     )
-})
+    // The first run also builds every collection's indexes.
+}, 60_000)
 
 describe('get_weekly_review', () => {
     it('covers training, food, body, goals, the next 14 days, drinking, sleep and the focus', async () => {
@@ -131,5 +132,41 @@ describe('get_weekly_review', () => {
     it('on a Sunday reviews the week ending today', async () => {
         const v = await readWeeklyReview(userId, { today: '2027-03-07' })
         expect(v.week).toEqual({ start: '2027-03-01', end: '2027-03-07', ends_today: true })
+    })
+
+    it('gives every goal’s tier, in tier order', async () => {
+        const add = (name: string, tier?: string) => ({ name, track: { type: 'milestones' }, ...(tier ? { tier } : {}) })
+        await applySaveGoals(ctx, { goals: [add('Bonus', 'stretch'), add('Year', 'full_year'), add('Half', 'half_year')] }, { dryRun: false }, deps)
+        const v = await readWeeklyReview(userId, { today })
+        expect(v.goals.map((g) => [g.name, g.tier])).toEqual([
+            ['Half', 'half_year'],
+            ['Year', 'full_year'],
+            ['Bonus', 'stretch'],
+            ['Raise £1,000', null],
+        ])
+    })
+
+    it('a stretch goal keeps its true verdict and never becomes the focus', async () => {
+        const before = await readWeeklyReview(userId, { today })
+        await applySaveGoals(
+            ctx,
+            {
+                goals: [
+                    { name: 'Raise £1,000', tier: 'stretch' },
+                    { name: 'Missed bonus', start: '2027-01-01', due: '2027-03-05', tier: 'stretch', track: { type: 'number', unit: 'users', start: 0, target: 50 } },
+                ],
+            },
+            { dryRun: false },
+            deps
+        )
+        const v = await readWeeklyReview(userId, { today })
+        expect(v.goals.find((g) => g.name === 'Raise £1,000')!.verdict).toBe('at_risk')
+        expect(v.goals.find((g) => g.name === 'Missed bonus')!.verdict).toBe('missed')
+        expect(v.focus).toEqual(before.focus)
+        // Nor when a goal is all there is to pick from.
+        await Promise.all([FitnessPlanEntry, WorkoutLog, MealPlanEntry, NutritionPhase, WeightLog, GarminDay].map((m) => (m as unknown as typeof AuditLog).collection.deleteMany({})))
+        const bare = await readWeeklyReview(userId, { today })
+        expect(bare.goals).toHaveLength(2)
+        expect(JSON.stringify(bare.focus)).not.toMatch(/Raise|Missed bonus/)
     })
 })

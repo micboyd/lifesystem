@@ -9,6 +9,7 @@ import { loadAhead, loadGoals, loadPastEvents, loadSpend, loadWatchDays } from '
 import { VERDICT } from '../components/goals/verdict'
 import { goalLink } from '../lib/goalLinks'
 import type { GoalView } from '@adminlife/shared/goals/read'
+import { byTier, goalsAtRisk } from '@adminlife/shared/goals/tiers'
 import { useLoaded, type Loaded } from '../components/review/useLoaded'
 import { useMoneyHidden } from '../components/useMoneyHidden'
 import { useInvalidate } from '../context/DataSyncContext'
@@ -496,13 +497,14 @@ function AheadContent({
 /** How far ahead "due next" looks: the same two weeks get_weekly_review gives. */
 const DUE_DAYS = 14
 
-/** Goals at risk or missed, with why, then the goal dates and checkpoints of the next two weeks. */
+/** Goals at risk or missed, with why, stretch goals on their own as a bonus, then the goal dates and checkpoints of the next two weeks. All in tier order. */
 function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: string }) {
     if (goals.status === 'loading') return <Loading />
     if (goals.status === 'failed')
         return <Alert variant="danger">Couldn’t load your goals. Please try again shortly.</Alert>
 
-    const atRisk = goals.data.filter((g) => g.verdict === 'at_risk' || g.verdict === 'missed')
+    const atRisk = goalsAtRisk(goals.data)
+    const stretch = goals.data.filter((g) => g.tier === 'stretch')
     const until = addDays(today, DUE_DAYS - 1)
     const due = goals.data
         .flatMap((g) => [
@@ -511,7 +513,7 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
                 .filter((c) => c.state !== 'met' && c.due >= today && c.due <= until)
                 .map((c) => ({ id: `${g.id}-${c.due}-${c.label}`, date: c.due, title: c.target && !c.target.startsWith(c.label) ? `${c.label}: ${c.target}` : c.label, goal: g })),
         ])
-        .sort((a, b) => a.date.localeCompare(b.date))
+        .sort((a, b) => byTier(a.goal, b.goal) || a.date.localeCompare(b.date))
 
     if (goals.data.length === 0)
         return <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">No active goals.</p>
@@ -520,19 +522,19 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
             <div className="flex flex-col gap-1.5">
                 <h3 className="text-[13px] font-medium text-neutral-700">At risk</h3>
                 {atRisk.length === 0 ? (
-                    <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">Nothing at risk. Every goal is on track or waiting on data.</p>
+                    <p className="bg-[#f7f7f7] px-5 py-5 text-neutral-600">Nothing at risk.</p>
                 ) : (
-                    atRisk.map((g) => (
-                        <AreaRow key={g.id} color={COLOR.plain} to={goalLink(g)} cols="grid-cols-[5px_minmax(0,1fr)_auto]">
-                            <span className="py-3">
-                                <span className="block font-medium leading-snug">{g.name}</span>
-                                <span className="block text-[13px] leading-snug text-neutral-600">{g.reason}</span>
-                            </span>
-                            <Tag tone={VERDICT[g.verdict].tone}>{VERDICT[g.verdict].label}</Tag>
-                        </AreaRow>
-                    ))
+                    atRisk.map((g) => <VerdictRow key={g.id} goal={g} />)
                 )}
             </div>
+            {stretch.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                    <h3 className="text-[13px] font-medium text-neutral-700">Stretch, a bonus</h3>
+                    {stretch.map((g) => (
+                        <VerdictRow key={g.id} goal={g} />
+                    ))}
+                </div>
+            )}
             <div className="flex flex-col gap-1.5">
                 <h3 className="text-[13px] font-medium text-neutral-700">Due in the next two weeks</h3>
                 {due.length === 0 ? (
@@ -547,5 +549,17 @@ function GoalsContent({ goals, today }: { goals: Loaded<GoalView[]>; today: stri
                 )}
             </div>
         </div>
+    )
+}
+
+function VerdictRow({ goal }: { goal: GoalView }) {
+    return (
+        <AreaRow color={COLOR.plain} to={goalLink(goal)} cols="grid-cols-[5px_minmax(0,1fr)_auto]">
+            <span className="py-3">
+                <span className="block font-medium leading-snug">{goal.name}</span>
+                <span className="block text-[13px] leading-snug text-neutral-600">{goal.reason}</span>
+            </span>
+            <Tag tone={VERDICT[goal.verdict].tone}>{VERDICT[goal.verdict].label}</Tag>
+        </AreaRow>
     )
 }

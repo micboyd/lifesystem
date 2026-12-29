@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import ModuleLayout from '../components/ModuleLayout'
 import { useSearchParams } from 'react-router-dom'
 import Spinner from '../components/Spinner'
-import NutritionPlanner, { mondayOf } from '../components/nutrition/NutritionPlanner'
+import NutritionPlanner from '../components/nutrition/NutritionPlanner'
 import MealLibrary from '../components/nutrition/MealLibrary'
 import PhasesTab from '../components/nutrition/PhasesTab'
 import ShoppingTab from '../components/nutrition/ShoppingTab'
 import CookTab from '../components/nutrition/CookTab'
+import WeekBar from '../components/planner/WeekBar'
 import { useAuth } from '../context/AuthContext'
 import { listMeals } from '../services/meals'
 import { todayKey } from '../lib/calendar'
@@ -37,8 +38,8 @@ const ICONS: Record<NutritionTab, string> = {
 export default function Nutrition() {
     const { user } = useAuth()
     const [searchParams, setSearchParams] = useSearchParams()
-    const thisMonday = mondayOf(todayKey())
-    const { tab, week } = nutritionPlace(searchParams, todayKey(), mondayOf)
+    const today = todayKey()
+    const { tab, week } = nutritionPlace(searchParams, today)
 
     // `?tab=plans&plan=<id>` is how the Timeline page hands off a nutrition
     // plan to edit (the old `phase` name still works). Read once on arrival;
@@ -47,13 +48,13 @@ export default function Nutrition() {
     const clearOpenPhase = useCallback(() => setOpenPhaseId(null), [])
 
     // Where we are now, for callbacks that mustn't change each time the URL does.
-    const place = useRef({ tab, week, thisMonday, setSearchParams })
+    const place = useRef({ tab, week, today, setSearchParams })
     useEffect(() => {
-        place.current = { tab, week, thisMonday, setSearchParams }
+        place.current = { tab, week, today, setSearchParams }
     })
     const setWeek = useCallback((monday: string) => {
         const now = place.current
-        if (monday !== now.week) now.setSearchParams(nutritionParams({ tab: now.tab, week: monday }, now.thisMonday), { replace: true })
+        if (monday !== now.week) now.setSearchParams(nutritionParams({ tab: now.tab, week: monday }, now.today), { replace: true })
     }, [])
 
     // A meal handed over from another tab, opened once Meals shows. Meals
@@ -64,7 +65,7 @@ export default function Nutrition() {
     const clearOpenMeal = useCallback(() => setOpenMealId(null), [])
     const goTo = (t: NutritionTab, back: NutritionTab | null = null) => {
         setBackTo(back)
-        if (t !== tab) setSearchParams(nutritionParams({ tab: t, week }, thisMonday))
+        if (t !== tab) setSearchParams(nutritionParams({ tab: t, week }, today))
         window.scrollTo(0, 0)
     }
     /** `portions`: what the recipe's counter starts at (the Shopping list's count). */
@@ -87,6 +88,7 @@ export default function Nutrition() {
             sectionsLabel="Nutrition"
             sections={NUTRITION_TABS.map((t) => ({ label: LABELS[t], icon: ICONS[t], active: t === tab, onClick: () => goTo(t) }))}
         >
+            {(tab === 'planner' || tab === 'shopping' || tab === 'cook') && <WeekBar week={week} onWeek={setWeek} />}
             <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
                 {loading && tab !== 'plans' ? (
                     <div className="grid place-items-center py-16">
@@ -107,13 +109,12 @@ export default function Nutrition() {
                     <ShoppingTab
                         meals={meals}
                         week={week}
-                        onWeek={setWeek}
                         onPlanner={() => goTo('planner')}
                         onCook={() => goTo('cook')}
                         onOpenMeal={(id, portions) => openMeal(id, 'shopping', portions)}
                     />
                 ) : tab === 'cook' ? (
-                    <CookTab meals={meals} week={week} onWeek={setWeek} onPlanner={() => goTo('planner')} onOpenMeal={(id) => openMeal(id, 'cook')} />
+                    <CookTab meals={meals} week={week} onPlanner={() => goTo('planner')} onOpenMeal={(id) => openMeal(id, 'cook')} />
                 ) : tab === 'meals' ? (
                     <MealLibrary
                         meals={meals}

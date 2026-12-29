@@ -1,4 +1,4 @@
-import { judging, type WeeklyReviewView } from '@adminlife/shared'
+import { byTier, judging, type WeeklyReviewView } from '@adminlife/shared'
 import WorkoutLog from '../models/WorkoutLog'
 import ConditioningLog from '../models/ConditioningLog'
 import MealPlanEntry from '../models/MealPlanEntry'
@@ -118,7 +118,8 @@ export async function readWeeklyReview(userId: string, q: { today?: string } = {
             dayOf(d).events.push({ title: e.title, ...(e.time ? { time: e.time } : {}), all_day: e.allDay, ...(e.alcohol ? { drinking: true as const } : {}) })
         }
     }
-    for (const g of goals.goals) {
+    const tiered = [...goals.goals].sort(byTier)
+    for (const g of tiered) {
         if (g.due && inAhead(g.due)) dayOf(g.due).goals.push(`${g.name}: ${g.on_date ? 'race day' : 'due'}`)
         for (const c of g.checkpoints) if (inAhead(c.due) && c.state !== 'met') dayOf(c.due).goals.push(`${g.name}: checkpoint ${c.label}${c.target ? ` (${c.target})` : ''}`)
     }
@@ -174,11 +175,12 @@ export async function readWeeklyReview(userId: string, q: { today?: string } = {
                 : {}),
             rate: { actual_kg_per_week: actual, intended_kg_per_week: intended, status: j.weightTrend.rateStatus(actual, intended ?? undefined) },
         },
-        goals: goals.goals.map((g) => {
+        goals: tiered.map((g) => {
             const next = g.checkpoints.find((c) => c.state === 'next') ?? g.checkpoints.find((c) => c.state === 'upcoming')
             return {
                 id: g.id,
                 name: g.name,
+                tier: g.tier,
                 track: g.track,
                 verdict: g.verdict,
                 reason: g.reason,

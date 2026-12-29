@@ -1,4 +1,5 @@
 import type { GoalVerdict } from '../goals/read'
+import type { GoalTier } from '../goals/tiers'
 
 /** What get_weekly_review returns: the app's weekly review, plus goals, the next 14 days and drinking. */
 
@@ -44,9 +45,12 @@ export interface WeeklyReviewView {
         /** kg a week from the trend, signed; the Plan's intended rate; and how they compare. */
         rate: { actual_kg_per_week: number | null; intended_kg_per_week: number | null; status: string }
     }
+    /** Half year, full year, stretch, then supporting. */
     goals: {
         id: string
         name: string
+        /** null is a supporting goal. */
+        tier: GoalTier | null
         track: string
         verdict: GoalVerdict
         reason: string

@@ -12,9 +12,11 @@ import HabitRow from '../components/goals/HabitRow'
 import HabitModal from '../components/goals/HabitModal'
 import MilestoneList from '../components/goals/MilestoneList'
 import AddLine from '../components/goals/AddLine'
+import TierField from '../components/goals/TierField'
 import EntryDrawer from '../components/goals/EntryDrawer'
 import Input from '../components/Input'
 import { measureProgress } from '@adminlife/shared/judging/goals'
+import { readTier } from '@adminlife/shared/goals/tiers'
 import { formatDateShort } from '../lib/calendar'
 import { SectionLabel, deadlineLabel, deadlineTone } from '../components/goals/ui'
 import { useGoalsData } from '../components/goals/useGoalsData'
@@ -342,6 +344,12 @@ export default function GoalPage() {
                 </div>
 
                 <aside className="flex flex-col gap-12">
+                    <TierField
+                        key={`tier-${goal._id}`}
+                        value={readTier(goal.goalTier)}
+                        onChange={async (goalTier) => replaceGoal(await updateGoal(goal._id, { goalTier }))}
+                        goal={{ id: goal._id, name: goal.title, active: goal.status === 'active' }}
+                    />
                     <NumberPanel key={`num-${goal._id}`} goal={goal} onChange={replaceGoal} />
                     {!goal.measure && (
                         <ProgressPanel

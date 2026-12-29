@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DateString } from '../nutrition/schema'
+import { GOAL_TIERS } from './tiers'
 
 /**
  * Inputs for the goal tools. A goal is stored once, in one of two models: a
@@ -64,6 +65,11 @@ export const GoalInput = z.object({
     start: DateString.optional().describe('Logs from this day on count. New goals default to today.'),
     due: DateString.nullable().optional(),
     status: z.enum(GOAL_STATUSES).optional(),
+    tier: z
+        .enum(GOAL_TIERS)
+        .nullable()
+        .optional()
+        .describe('How much it matters, as the user chose it. null: a supporting goal. Leave it out to keep the current tier.'),
     notes: z.string().max(2000).nullable().optional(),
     served_by: ServedByInput.optional().describe('Replaces what serves the goal.'),
     checkpoints: z.array(CheckpointInput).max(50).optional().describe('Replaces the checkpoints. Life goals keep them as milestones.'),

@@ -34,8 +34,8 @@ Sending the same write again adds nothing.
 
 | Tool | Scope | Inputs | What it does |
 | --- | --- | --- | --- |
-| `get_goals` | read | `status?`, `due_before?` | Every goal, fitness and life, with its target, progress, checkpoints and a verdict (`done`, `on_track`, `at_risk`, `missed`, `no_data`) and its reason, judged as the Goals pages judge them. |
-| `save_goals` | write | `goals?` (name, `new_name?`, `start?`, `due?`, `status?`, `notes?`, `served_by?`, `checkpoints?`, `track?`), `log?`, `tick?` | Adds or edits goals. Tracks: `lift`, `reps`, `run` (with `on_date` for a race), `body` (kg and/or body fat, `needs_scan`), `number` and `milestones`. `log` records number-goal totals; `tick` ticks checkpoints by hand. |
+| `get_goals` | read | `status?`, `due_before?`, `tier?` | Every goal, fitness and life, with its tier, target, progress, checkpoints and a verdict (`done`, `on_track`, `at_risk`, `missed`, `no_data`) and its reason, judged as the Goals pages judge them. |
+| `save_goals` | write | `goals?` (name, `new_name?`, `start?`, `due?`, `status?`, `tier?`, `notes?`, `served_by?`, `checkpoints?`, `track?`), `log?`, `tick?` | Adds or edits goals. `tier` is `half_year`, `full_year` or `stretch`, chosen by the user; `null` clears it to a supporting goal, and a third active half-year or full-year goal warns but saves. Tracks: `lift`, `reps`, `run` (with `on_date` for a race), `body` (kg and/or body fat, `needs_scan`), `number` and `milestones`. `log` records number-goal totals; `tick` ticks checkpoints by hand. |
 | `delete_goals` | write, deletes | `goals` | Deletes goals by name or id, with their checkpoints and entries. The logs they read stay. |
 
 **Body**

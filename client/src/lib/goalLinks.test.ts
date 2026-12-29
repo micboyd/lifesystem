@@ -6,6 +6,8 @@ describe('goal links', () => {
         for (const t of GOALS_TABS) expect(goalsTab(t)).toBe(t)
         expect(goalsTab(null)).toBe('active')
         expect(goalsTab('nope')).toBe('active')
+        // By date was a tab of its own; Active lists every goal now.
+        expect(goalsTab('date')).toBe('active')
     })
 
     it('sends each kind of goal to its own place', () => {

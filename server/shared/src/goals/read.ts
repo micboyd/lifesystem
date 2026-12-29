@@ -1,4 +1,5 @@
 import type { GoalVerdict, CheckpointState } from '../judging/goals'
+import type { GoalTier } from './tiers'
 
 export type { GoalVerdict, CheckpointState }
 
@@ -11,6 +12,8 @@ export interface GoalView {
     /** lift, reps, run, body, number, milestones — or an older kind (frequency, total, restingHr, coach), edited in the app. */
     track: string
     status: 'active' | 'completed' | 'abandoned'
+    /** Chosen by hand; null is a supporting goal. */
+    tier: GoalTier | null
     start: string | null
     due: string | null
     /** Run goals: only a run on this day completes it. */

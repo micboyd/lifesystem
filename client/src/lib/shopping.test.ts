@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyKey, byAisle, lineAmount, lineKey, packAmount, packCount, packFor, packKey, shoppingLines, type PackSize } from './shopping'
+import { buyKey, byAisle, lineAmount, lineKey, packAmount, packCount, packFor, packKey, shoppingLines, type PackSize, twoColumns } from './shopping'
 import type { WeekMeal } from './weekFood'
 import type { Meal, MealIngredient } from '../types'
 
@@ -169,5 +169,18 @@ describe('buyKey', () => {
             expect(buyKey(name)).toBe(key)
             expect(buyKey(key)).toBe(key)
         }
+    })
+})
+
+describe('twoColumns', () => {
+    const aisles = (...sizes: number[]) => sizes.map((n, i) => ({ aisle: i, lines: Array(n).fill(0) }))
+    const split = (...sizes: number[]) => twoColumns(aisles(...sizes)).map((c) => c.map((a) => a.aisle))
+    it('evens out the columns and keeps shop order', () => {
+        expect(split(7, 1, 3, 8, 5)).toEqual([[0, 1, 2], [3, 4]])
+        expect(split(1, 1, 12)).toEqual([[0, 1], [2]])
+    })
+    it('copes with one aisle or none', () => {
+        expect(split(4)).toEqual([[0], []])
+        expect(split()).toEqual([[], []])
     })
 })

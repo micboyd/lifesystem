@@ -3,12 +3,16 @@ import {
     DeleteGoalsInput,
     SaveGoalsInput,
     judging,
+    readTier,
+    tierGroup,
+    tierWarning,
     type ApplyError,
     type ApplyResult,
     type Change,
     type GoalInputT,
     type GoalsView,
     type GoalView,
+    type TierGroup,
 } from '@adminlife/shared'
 import FitnessGoal from '../models/FitnessGoal'
 import Goal from '../models/Goal'
@@ -100,7 +104,7 @@ function checkpointsView(cps: judging.goals.JudgedCheckpoint[]): GoalView['check
 }
 
 /** Every goal, both models, judged as of `today`, in due order. */
-export async function readGoals(userId: string, q: { status?: string; dueBefore?: string; today?: string }): Promise<GoalsView> {
+export async function readGoals(userId: string, q: { status?: string; dueBefore?: string; tier?: TierGroup; today?: string }): Promise<GoalsView> {
     const today = q.today ?? ukToday()
     const l = await loadAll(userId)
     const starts = l.fitness.map((g) => String(g.startDate)).sort()
@@ -119,6 +123,7 @@ export async function readGoals(userId: string, q: { status?: string; dueBefore?
             name: nameOf('fitness', d, l.groups),
             track: String(d.kind),
             status: g.abandonedAt ? 'abandoned' : j.verdict === 'done' ? 'completed' : 'active',
+            tier: readTier(d.goalTier),
             start: g.startDate,
             due: g.deadline ?? g.onDate ?? null,
             ...(g.onDate ? { on_date: g.onDate } : {}),
@@ -156,6 +161,7 @@ export async function readGoals(userId: string, q: { status?: string; dueBefore?
                 name: g.title,
                 track: g.measure ? 'number' : 'milestones',
                 status: g.status,
+                tier: readTier(d.goalTier),
                 start: g.startDate ?? null,
                 due: g.targetDate ?? null,
                 target: j.target,
@@ -176,7 +182,9 @@ export async function readGoals(userId: string, q: { status?: string; dueBefore?
         }
     }
 
-    const filtered = views.filter((v) => (!q.status || v.status === q.status) && (!q.dueBefore || (v.due !== null && v.due <= q.dueBefore)))
+    const filtered = views.filter(
+        (v) => (!q.status || v.status === q.status) && (!q.dueBefore || (v.due !== null && v.due <= q.dueBefore)) && (!q.tier || tierGroup(v.tier) === q.tier)
+    )
     filtered.sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.name.localeCompare(b.name))
     return { today, goals: filtered }
 }
@@ -287,8 +295,10 @@ function planGoal(g: GoalInputT, path: string, held: Target | null, l: Loaded, t
         return null
     }
     if (!held && !g.track) return fail(`“${g.name}” is new, so it needs a track (lift, reps, run, body, number or milestones).`)
-    if (held && model === 'fitness' && !EDITABLE_KINDS.has(String(held.doc.kind)))
-        return fail(`“${held.name}” is a ${held.doc.kind} goal: edit it in the app.`)
+    // The older kinds are edited in the app, but any goal can take a tier.
+    const isTierOnly = g.tier !== undefined && Object.entries(g).every(([k, v]) => k === 'name' || k === 'tier' || v === undefined)
+    if (held && model === 'fitness' && !EDITABLE_KINDS.has(String(held.doc.kind)) && !isTierOnly)
+        return fail(`“${held.name}” is a ${held.doc.kind} goal: edit it in the app. Only its tier can be set here.`)
     if (g.track && trackModel(g.track.type) !== model)
         return fail(`“${held!.name}” is a ${model} goal and can’t become a ${g.track.type} goal: delete it and add it again.`)
 
@@ -377,11 +387,37 @@ function planGoal(g: GoalInputT, path: string, held: Target | null, l: Loaded, t
             warnings.push(`“${g.name}” is a life goal: its checkpoints keep a date, a label and a value, not kg, km or reps.`)
         if (next.targetDate && next.startDate && String(next.targetDate) < String(next.startDate)) return fail(`“${g.name}”: due is before start.`)
     }
+    if (g.tier !== undefined) set('goalTier', g.tier)
     if (g.served_by) {
         const sb = servedByFor(g.served_by, l, path, errors)
         set('servedBy', Object.keys(sb).length ? JSON.parse(JSON.stringify(sb)) : null)
     }
     return { model, held: held?.doc ?? null, next, key: String(next.name ?? next.title ?? g.name), path }
+}
+
+/** A goal's status once saved. A fitness goal's logs decide when nothing is set by hand, so its judged status stands. */
+function statusAfter(p: Pending, judged: Map<string, GoalView['status']>): GoalView['status'] {
+    if (p.model === 'life') return p.next.status as GoalView['status']
+    if (p.next.abandonedAt) return 'abandoned'
+    if (p.next.achievedAt) return 'completed'
+    const was = p.held && judged.get(sid(p.held._id))
+    // Reopening by hand takes off the "abandoned" or "completed" it was judged with.
+    return was === 'completed' && !p.held?.achievedAt ? 'completed' : 'active'
+}
+
+/** A note for each tier these edits take past its aim, counting active goals in both models. */
+async function tierWarnings(userId: string, pending: Pending[], today: string): Promise<string[]> {
+    if (!pending.some((p) => readTier(p.next.goalTier))) return []
+    const all = (await readGoals(userId, { today })).goals
+    const judged = new Map(all.map((g) => [g.id, g.status]))
+    const edited = new Set(pending.flatMap((p) => (p.held ? [sid(p.held._id)] : [])))
+    const after = pending.map((p) => ({ p, name: p.key, tier: readTier(p.next.goalTier), active: statusAfter(p, judged) === 'active' }))
+    // Only an edit that adds an active goal to a tier warns, not every later edit of a full one.
+    const joined = after.filter(({ p, tier, active }) => active && (!p.held || readTier(p.held.goalTier) !== tier || judged.get(sid(p.held._id)) !== 'active'))
+    const active = [...all.filter((g) => !edited.has(g.id) && g.status === 'active'), ...after.filter((a) => a.active)]
+    return [...new Set(joined.map((j) => j.tier))].flatMap(
+        (tier) => tierWarning(tier, active.filter((g) => g.tier === tier).map((g) => g.name)) ?? []
+    )
 }
 
 const SKIP = new Set(['_id', '__v', 'user', 'createdAt', 'updatedAt'])
@@ -477,6 +513,8 @@ export async function applySaveGoals(ctx: AuditContext, payload: unknown, opts: 
             hits[0].completed = t.done
         }
     })
+
+    warnings.push(...(await tierWarnings(ctx.userId, pending, today)))
 
     const changes: Change[] = []
     const writes: { p: Pending; set: Record<string, unknown>; unset: Record<string, 1> }[] = []

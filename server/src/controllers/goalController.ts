@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import { Types } from 'mongoose'
+import { isGoalTier } from '@adminlife/shared'
 import { AuthRequest } from '../middleware/auth'
 import Goal, {
     GOAL_STATUSES,
@@ -67,6 +68,7 @@ export async function createGoal(req: AuthRequest, res: Response) {
         linkedHabits: parseHabitIds(req.body.linkedHabits),
         startDate: isDateKey(req.body.startDate) ? req.body.startDate : undefined,
         measure: readMeasure(req.body.measure) ?? undefined,
+        goalTier: isGoalTier(req.body.goalTier) ? req.body.goalTier : undefined,
         servedBy: req.body.servedBy && typeof req.body.servedBy === 'object' ? readServedBy(req.body.servedBy) : undefined,
     })
     res.status(201).json({ message: 'Created', data: await serialize(goal, req.userId!) })
@@ -90,6 +92,8 @@ export async function updateGoal(req: AuthRequest, res: Response) {
         fields.linkedHabits = parseHabitIds(req.body.linkedHabits)
     if (isDateKey(req.body.startDate)) fields.startDate = req.body.startDate
     if (req.body.startDate === null || req.body.startDate === '') fields.startDate = undefined
+    if (req.body.goalTier === null) fields.goalTier = undefined
+    else if (isGoalTier(req.body.goalTier)) fields.goalTier = req.body.goalTier
     if (req.body.servedBy === null) fields.servedBy = undefined
     else if (req.body.servedBy && typeof req.body.servedBy === 'object') fields.servedBy = readServedBy(req.body.servedBy)
     if (req.body.measure !== undefined) {

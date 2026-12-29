@@ -126,6 +126,7 @@ export function httpApi(opts: HttpApiOptions): ApiClientFactory {
                 const params = new URLSearchParams()
                 if (q.status) params.set('status', q.status)
                 if (q.dueBefore) params.set('due_before', q.dueBefore)
+                if (q.tier) params.set('tier', q.tier)
                 return read<GoalsView>(`/export/goals${params.size ? `?${params}` : ''}`)
             },
             saveGoals: (input, { dryRun }) => write('/goals/apply', input, dryRun),

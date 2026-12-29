@@ -26,6 +26,8 @@ import {
     type FitnessGoalInput,
 } from '../../services/fitnessGoals'
 import { STATUS_COLOR, statusTag, type GoalView } from './FitnessGoals'
+import TierField from '../goals/TierField'
+import { readTier, type GoalTier } from '@adminlife/shared/goals/tiers'
 import { TIER_STYLE } from '../coach/tierStyle'
 import type { StageState } from '../../lib/coachGoals'
 import type {
@@ -136,6 +138,7 @@ interface Draft {
     onDate: string | null
     checkpoints: CheckpointDraft[]
     areas: string
+    goalTier: GoalTier | null
 }
 
 interface CheckpointDraft {
@@ -203,6 +206,7 @@ function draftOf(goal: FitnessGoal | null): Draft {
             doneAt: c.doneAt ?? undefined,
         })),
         areas: (goal?.servedBy?.areas ?? []).join(', '),
+        goalTier: readTier(goal?.goalTier),
     }
 }
 
@@ -241,6 +245,7 @@ function toInput(d: Draft): FitnessGoalInput | string {
         notes: d.notes.trim(),
         checkpoints: checkpoints.sort((a, b) => a.due.localeCompare(b.due)),
         servedBy: { areas },
+        goalTier: d.goalTier,
     }
     switch (d.kind) {
         case 'lift':
@@ -736,6 +741,7 @@ function GoalForm({
                         name: goal.name ?? '',
                         notes: goal.notes ?? '',
                         deadline: goal.deadline ?? null,
+                        goalTier: readTier(goal.goalTier),
                     })
             // Plans linked by Claude ride along unchanged; the form edits only the areas.
             const linked = {
@@ -768,6 +774,16 @@ function GoalForm({
                 onChange={(v) => set('kind', v as FitnessGoalKind)}
                 options={KIND_OPTIONS.map((k) => ({ value: k.value, label: k.label }))}
                 hint={kind.hint}
+            />
+
+            <TierField
+                value={d.goalTier}
+                onChange={(t) => set('goalTier', t)}
+                goal={{
+                    id: goal?._id,
+                    name: d.name.trim() || autoName || 'the new one',
+                    active: !goal?.achievedAt && !goal?.abandonedAt,
+                }}
             />
 
             {(d.kind === 'lift' || d.kind === 'reps') && (

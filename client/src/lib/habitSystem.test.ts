@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { buildSystems, completedDates, lastDays, linkChange, streakFor } from './habitSystem'
-import type { Goal, HabitDef, HabitLog } from '../types'
-
-function habit(id: string, active = true): HabitDef {
-    return { _id: id, name: id, order: 0, active, createdAt: '', updatedAt: '' }
-}
+import { completedDates, goalsFedBy, lastDays, linkChange, streakFor } from './habitSystem'
+import type { Goal, HabitLog } from '../types'
 
 function goal(id: string, linkedHabits: string[], extra: Partial<Goal> = {}): Goal {
     return {
@@ -56,31 +52,17 @@ describe('lastDays', () => {
     })
 })
 
-describe('buildSystems', () => {
-    it('groups habits under their goals, soonest deadline first', () => {
-        const systems = buildSystems(
-            [goal('later', ['a'], { targetDate: '2027-01-01' }), goal('sooner', ['b'], { targetDate: '2026-11-01' })],
-            [habit('a'), habit('b')]
-        )
-        expect(systems.map((s) => s.goal?._id)).toEqual(['sooner', 'later'])
-    })
-
-    it('puts unlinked habits in a trailing standalone group', () => {
-        const systems = buildSystems([goal('g', ['a'])], [habit('a'), habit('b')])
-        expect(systems[systems.length - 1]).toEqual({ goal: null, habits: [habit('b')] })
-    })
-
-    it('shows a habit under every goal it feeds', () => {
-        const systems = buildSystems([goal('x', ['a']), goal('y', ['a'])], [habit('a')])
-        expect(systems.map((s) => s.habits.length)).toEqual([1, 1])
-    })
-
-    it('leaves out finished goals, archived habits and dangling links', () => {
-        const systems = buildSystems(
-            [goal('done', ['a'], { status: 'completed' }), goal('live', ['a', 'gone', 'old'])],
-            [habit('a'), habit('old', false)]
-        )
-        expect(systems).toEqual([{ goal: goal('live', ['a', 'gone', 'old']), habits: [habit('a')] }])
+describe('goalsFedBy', () => {
+    it('names every active goal a habit feeds, soonest deadline first', () => {
+        const goals = [
+            goal('later', ['a'], { targetDate: '2027-01-01' }),
+            goal('undated', ['a']),
+            goal('sooner', ['a', 'b'], { targetDate: '2026-11-01' }),
+            goal('done', ['a'], { status: 'completed' }),
+        ]
+        expect(goalsFedBy('a', goals)).toEqual(['sooner', 'later', 'undated'])
+        expect(goalsFedBy('b', goals)).toEqual(['sooner'])
+        expect(goalsFedBy('c', goals)).toEqual([])
     })
 })
 

@@ -1,5 +1,6 @@
 import api from './api'
 import type { GoalsView } from '@adminlife/shared/goals/read'
+import type { GoalTier } from '@adminlife/shared/goals/tiers'
 import type { ApiResponse, Goal, GoalMeasure, ServedBy } from '../types'
 
 export interface GoalInput {
@@ -13,6 +14,8 @@ export interface GoalInput {
     startDate?: string
     measure?: Pick<GoalMeasure, 'unit' | 'start' | 'target'> | null
     servedBy?: ServedBy | null
+    /** null clears it: a supporting goal. */
+    goalTier?: GoalTier | null
 }
 
 export async function listGoals(): Promise<Goal[]> {

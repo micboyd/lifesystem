@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose'
+import { GOAL_TIERS, type GoalTier } from '@adminlife/shared'
 
 /**
  * What a fitness goal measures. Each kind reads one kind of record the app
@@ -136,6 +137,8 @@ export interface IFitnessGoal extends Document {
     servedBy?: IServedBy
     /** YYYY-MM-DD — set when the goal is dropped. */
     abandonedAt?: string | null
+    /** How much it matters to the year, chosen by hand; none is a supporting goal. Not the Coach level, `tier`. */
+    goalTier?: GoalTier
     createdAt: Date
     updatedAt: Date
 }
@@ -188,6 +191,7 @@ const fitnessGoalSchema = new Schema<IFitnessGoal>(
         checkpoints: { type: [checkpointSchema], default: undefined },
         servedBy: { type: servedBySchema, default: undefined },
         abandonedAt: { type: String, default: undefined, match: /^\d{4}-\d{2}-\d{2}$/ },
+        goalTier: { type: String, enum: GOAL_TIERS },
     },
     { timestamps: true }
 )

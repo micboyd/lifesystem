@@ -9,12 +9,15 @@ import PlanLibrary from '../components/PlanLibrary'
 import WorkoutsLog from '../components/WorkoutsLog'
 import ConditioningSessionsLog from '../components/ConditioningSessionsLog'
 import ConditioningRecords from '../components/conditioning/ConditioningRecords'
+import WeekBar from '../components/planner/WeekBar'
 import FitnessWeeklyPlanner from '../components/FitnessWeeklyPlanner'
 import FitnessCoach, { type CoachView } from '../components/coach/FitnessCoach'
 import CoachWeekDrawer from '../components/coach/CoachWeekDrawer'
 import BodyMetrics from '../components/BodyMetrics'
 import FitnessExportCenter from '../components/FitnessExportCenter'
 import { FITNESS_TABS, fitnessParams, fitnessPlace, type FitnessTab } from '../lib/fitnessNav'
+import { todayKey } from '../lib/calendar'
+import { weekFromUrl, weekToUrl } from '../lib/weekInUrl'
 import { FITNESS_GOALS, isOldFitnessGoalsLink } from '../lib/goalLinks'
 
 const TAB_META: Record<FitnessTab, { label: string; icon: string }> = {
@@ -46,26 +49,37 @@ const HISTORY_VIEWS = [
 export default function Fitness() {
     const [searchParams, setSearchParams] = useSearchParams()
     const { tab, view } = fitnessPlace(searchParams.get('tab'), searchParams.get('view'))
+    const today = todayKey()
+    // The planner's week. The other tabs aren't about one, so it's only in the planner's URL.
+    const week = weekFromUrl(searchParams.get('week'), today)
+    const [lastWeek, setLastWeek] = useState(week)
+    const setWeek = (monday: string) => {
+        setLastWeek(monday)
+        setSearchParams(weekToUrl(monday, today), { replace: true })
+    }
     // The view each tab was left on, so coming back to it doesn't start over.
     const [lastView, setLastView] = useState<Partial<Record<FitnessTab, string>>>({})
     const [exportOpen, setExportOpen] = useState(false)
     const [ideasOpen, setIdeasOpen] = useState(false)
-    // Set when applying a plan sends us to the planner, so it opens on the week
-    // the plan actually starts rather than on this one. Cleared as soon as the
-    // user picks a tab themselves, so the planner goes back to opening on today.
+    // Set when applying a plan sends us to the planner, so it opens on the day
+    // the plan starts. Cleared as soon as the user picks a tab themselves.
     const [plannerStart, setPlannerStart] = useState<string | null>(null)
 
     const go = useCallback(
-        (to: FitnessTab, toView = '') => {
+        (to: FitnessTab, toView = '', toWeek?: string) => {
             setLastView((prev) => ({ ...prev, [tab]: view, [to]: toView }))
-            setSearchParams(fitnessParams({ tab: to, view: toView }))
+            if (toWeek) setLastWeek(toWeek)
+            setSearchParams({
+                ...fitnessParams({ tab: to, view: toView }),
+                ...(to === 'planner' ? weekToUrl(toWeek ?? lastWeek, todayKey()) : {}),
+            })
         },
-        [tab, view, setSearchParams]
+        [tab, view, lastWeek, setSearchParams]
     )
     const openPlanner = (startOn: string | null = null) => {
         setIdeasOpen(false)
         setPlannerStart(startOn)
-        go('planner')
+        go('planner', '', weekFromUrl(startOn, today))
     }
 
     if (isOldFitnessGoalsLink(searchParams.get('tab'), searchParams.get('view')))
@@ -110,11 +124,12 @@ export default function Fitness() {
                 },
             }))}
         >
+            {tab === 'planner' && <WeekBar week={week} onWeek={setWeek} />}
             <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
                 {tab === 'planner' && (
-                    // Keyed so a fresh week request remounts the planner on it.
                     <FitnessWeeklyPlanner
-                        key={plannerStart ?? 'today'}
+                        week={week}
+                        onWeek={setWeek}
                         startOn={plannerStart ?? undefined}
                         onIdeas={() => setIdeasOpen(true)}
                     />

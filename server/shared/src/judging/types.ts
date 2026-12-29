@@ -1,3 +1,5 @@
+import type { GoalTier } from '../goals/tiers'
+
 /** How a body-fat reading was taken: a DEXA or similar scan, smart scales, or an estimate. */
 export const BODY_FAT_METHODS = ['scan', 'scale', 'estimate'] as const
 export type BodyFatMethod = (typeof BODY_FAT_METHODS)[number]
@@ -719,6 +721,8 @@ export interface FitnessGoal {
     servedBy?: ServedBy
     /** Set when the goal was dropped. */
     abandonedAt?: string | null
+    /** How much it matters to the year, chosen by hand; none is a supporting goal. Not the Coach level, `tier`. */
+    goalTier?: GoalTier | null
     createdAt: string
     updatedAt: string
 }

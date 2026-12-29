@@ -1,14 +1,5 @@
 import { addDays } from './calendar'
-import type { Goal, HabitDef, HabitLog } from '../types'
-
-/**
- * A goal and the habits that build toward it. `goal` is null for the habits
- * that stand on their own — routines kept for their own sake.
- */
-export interface HabitSystem {
-    goal: Goal | null
-    habits: HabitDef[]
-}
+import type { Goal, HabitLog } from '../types'
 
 /** Dates each habit was completed on, keyed by habit id. */
 export function completedDates(logs: HabitLog[]): Map<string, Set<string>> {
@@ -42,31 +33,12 @@ export function lastDays(today: string, n: number): string[] {
     return Array.from({ length: n }, (_, i) => addDays(today, i - n + 1))
 }
 
-/**
- * Group active habits under the active goals they feed, soonest deadline first.
- * A habit linked to two goals appears in both; one linked to none lands in the
- * trailing standalone group, which is left off when it would be empty.
- */
-export function buildSystems(goals: Goal[], habits: HabitDef[]): HabitSystem[] {
-    const live = habits.filter((h) => h.active)
-    const byId = new Map(live.map((h) => [h._id, h]))
-    const active = goals
-        .filter((g) => g.status === 'active')
+/** The active goals a habit feeds, by title, soonest deadline first. */
+export function goalsFedBy(habitId: string, goals: Goal[]): string[] {
+    return goals
+        .filter((g) => g.status === 'active' && g.linkedHabits.includes(habitId))
         .sort((a, b) => (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999'))
-
-    const linked = new Set<string>()
-    const systems: HabitSystem[] = active.map((goal) => {
-        const own = goal.linkedHabits.flatMap((id) => {
-            const h = byId.get(id)
-            return h ? [h] : []
-        })
-        own.forEach((h) => linked.add(h._id))
-        return { goal, habits: own }
-    })
-
-    const standalone = live.filter((h) => !linked.has(h._id))
-    if (standalone.length > 0) systems.push({ goal: null, habits: standalone })
-    return systems
+        .map((g) => g.title)
 }
 
 /**

@@ -223,3 +223,19 @@ export function packAmount(l: Pick<ShoppingLine, 'name' | 'grams'>, sizes: PackS
     const n = packCount(l.grams, s.grams)
     return `≈ ${n} ${unitPlural(s.unit, n)}`
 }
+
+/**
+ * The aisles in two columns of about the same length, still in shop order: down
+ * the first, then the second. Goes by every line, ticked or not, so ticking
+ * never moves an aisle across.
+ */
+export function twoColumns<T extends { lines: unknown[] }>(aisles: T[]): [T[], T[]] {
+    // A heading takes about as much room as a line.
+    const size = (some: T[]) => some.reduce((n, a) => n + a.lines.length + 1, 0)
+    let cut = aisles.length
+    for (let i = aisles.length - 1; i > 0; i--) {
+        const longest = (at: number) => Math.max(size(aisles.slice(0, at)), size(aisles.slice(at)))
+        if (longest(i) < longest(cut)) cut = i
+    }
+    return [aisles.slice(0, cut), aisles.slice(cut)]
+}

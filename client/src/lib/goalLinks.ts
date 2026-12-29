@@ -4,7 +4,7 @@
  * `&goal=<id>`. A life goal has a page of its own.
  */
 
-export const GOALS_TABS = ['active', 'fitness', 'date', 'done'] as const
+export const GOALS_TABS = ['active', 'fitness', 'done'] as const
 export type GoalsTab = (typeof GOALS_TABS)[number]
 
 export const FITNESS_GOALS = '/goals?tab=fitness'

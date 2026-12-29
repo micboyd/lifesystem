@@ -25,7 +25,7 @@ const NEW_CATEGORY = 'Cycling'
 const RULES: [RegExp, string][] = [
     [/recovery|sauna/i, 'Recovery'],
     [/hill walk/i, 'Aerobic'],
-    [/club training|match day|field sprints/i, 'Rugby'],
+    [/club training|match day|^field\b/i, 'Rugby'],
     [/cycl|\bbike\b/i, 'Cycling'],
     [/treadmill|outdoor/i, 'Running'],
 ]

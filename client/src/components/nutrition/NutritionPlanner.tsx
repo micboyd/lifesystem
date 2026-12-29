@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import Input from '../Input'
 import {
-    ArrowButton,
     BarButton,
     DoneTick,
     FigureStrip,
@@ -31,7 +30,6 @@ import {
     dayCardId,
     isWide,
     scrollToDay,
-    relativeWeekLabel,
     useDaySlider,
     DayPeek,
     useMediaQuery,
@@ -74,7 +72,6 @@ import { listNutritionPhases } from '../../services/nutritionPhases'
 import { listEvents } from '../../services/events'
 import {
     addDays,
-    formatWeekLong,
     formatWeekRange,
     parseDateKey,
     todayKey,
@@ -91,7 +88,7 @@ import { AddDrawer, type AddTarget } from './AddDrawer'
 import { QuickAddDrawer } from './QuickAddDrawer'
 import { DayEventPill, MealEventsSheet, SlotEventTag } from './MealEventParts'
 import { eventsInMealSlot, eventsOverMeals, mealClashes } from '../../lib/mealEvents'
-import { dayTotals, weekAverage, weekMacros } from '../../lib/dayTotals'
+import { dayTotals, weekMacros } from '../../lib/dayTotals'
 import type {
     FitnessPlanEntry,
     DailyEnergy,
@@ -107,7 +104,7 @@ import type {
 
 /**
  * The nutrition week planner, built from the same parts as the Fitness one and
- * laid out the same way: a week hero with the day strip, a sticky edit bar,
+ * laid out the same way: a hero, the day strip, a sticky edit bar,
  * and a card per day split into breakfast, lunch, dinner and snacks. Wide
  * screens get the seven days side by side; phones one day at a time.
  *
@@ -193,10 +190,10 @@ export default function NutritionPlanner({
     week,
     onWeek,
 }: {
-    /** The week to open on (its Monday) — this week if left out. */
-    week?: string
-    /** The week on show changed (its Monday), so the Shopping list and Cook can follow. */
-    onWeek?: (monday: string) => void
+    /** The week on show: its Monday. Picked in Nutrition's week bar. */
+    week: string
+    /** A swipe went into another week (its Monday). */
+    onWeek: (monday: string) => void
     /** A meal was saved to the library from here — reload it. */
     onMealsChanged?: () => void
     /** Open the Shopping list tab. */
@@ -211,8 +208,16 @@ export default function NutritionPlanner({
     // Wide screens get the full-width week board; smaller ones a day feed (one
     // day at a time on a phone).
     const board = useMediaQuery(LARGE_QUERY)
-    // Any day inside the week on show; the week's Monday is derived from it.
-    const [anchor, setAnchor] = useState(() => (week && week !== mondayOf(todayKey()) ? week : todayKey()))
+    const today = todayKey()
+    const isThisWeek = mondayOf(today) === week
+    // The day picked in the week on show. One from another week doesn't count:
+    // it starts again on today, or that week's Monday.
+    const [picked, setPicked] = useState(today)
+    const anchor = mondayOf(picked) === week ? picked : isThisWeek ? today : week
+    const setAnchor = (date: string) => {
+        setPicked(date)
+        if (mondayOf(date) !== week) onWeek(mondayOf(date))
+    }
     const [entries, setEntries] = useState<MealPlanEntry[]>([])
     const [energy, setEnergy] = useState<DailyEnergy[]>([])
     const [phases, setPhases] = useState<NutritionPhase[]>([])
@@ -248,17 +253,10 @@ export default function NutritionPlanner({
     // The day whose calendar events are open in the sheet.
     const [eventsDate, setEventsDate] = useState<string | null>(null)
 
-    const today = todayKey()
     const toast = useToast()
     const undoDelete = useUndoDelete()
 
-    const range = useMemo(() => {
-        const start = mondayOf(anchor)
-        return { start, end: addDays(start, 6) }
-    }, [anchor])
-    useEffect(() => {
-        onWeek?.(range.start)
-    }, [range.start, onWeek])
+    const range = useMemo(() => ({ start: week, end: addDays(week, 6) }), [week])
 
     // Garmin fills in the last week's calories out in the background; the
     // week's figures reload when it has.
@@ -330,16 +328,11 @@ export default function NutritionPlanner({
             }),
         [entries, range.start, today, goalsFor]
     )
-    const average = useMemo(() => weekAverage(weekDays), [weekDays])
     const macros = useMemo(() => weekMacros(weekDays), [weekDays])
 
     // Keep an open detail drawer in step with the row it was opened from.
     const detailEntry = detail ? (entries.find((e) => e._id === detail._id) ?? null) : null
     const mealsById = useMemo(() => new Map(meals.map((m) => [m._id, m])), [meals])
-
-    function step(dir: -1 | 1) {
-        setAnchor((a) => addDays(mondayOf(a), dir * 7))
-    }
 
     async function handleAdd(
         date: string,
@@ -676,10 +669,13 @@ export default function NutritionPlanner({
     }
 
     const todayGoals = goalsFor(today)
+    // The Plan and its targets for the week on show, not always today's.
+    const targetDay = isThisWeek ? today : range.start
+    const targets = goalsFor(targetDay)
     const heroEyebrow = [
-        phases.find((p) => today >= p.startDate && today <= p.endDate)?.name,
-        todayGoals?.calories ? `${kcal(todayGoals.calories)} kcal` : null,
-        todayGoals?.protein ? `${fmt(todayGoals.protein)} g protein` : null,
+        phases.find((p) => targetDay >= p.startDate && targetDay <= p.endDate)?.name,
+        targets?.calories ? `${kcal(targets.calories)} kcal` : null,
+        targets?.protein ? `${fmt(targets.protein)} g protein` : null,
     ]
         .filter(Boolean)
         .join(' · ')
@@ -699,6 +695,11 @@ export default function NutritionPlanner({
                   goals: todayGoals,
               }
     const addNext = () => {
+        // In another week, onto the day you've got open there.
+        if (!isThisWeek) {
+            setPicker({ date: anchor, slot: 'dinner', eaten: anchor <= today })
+            return
+        }
         const n = nextMeal(entries, today)
         setPicker({
             date: n?.entry.date ?? today,
@@ -706,7 +707,6 @@ export default function NutritionPlanner({
             eaten: (n?.entry.date ?? today) <= today,
         })
     }
-    const isThisWeek = mondayOf(today) === range.start
     // Cooking is for meals still ahead, so past weeks don't offer it.
     const canCook = entries.some((e) => clearable(e) && !e.away && e.date >= today && e.date >= range.start && e.date <= range.end)
     const weekMenu: MenuEntry[] = [
@@ -738,42 +738,16 @@ export default function NutritionPlanner({
 
     return (
         <div>
-            {/* Laid out like the fitness planner: dates over the title, the week's arrows beside it. */}
             <PageHero
-                eyebrow={
-                    board
-                        ? [formatWeekRange(range.start, range.end), heroEyebrow]
-                              .filter(Boolean)
-                              .join(' · ')
-                        : heroEyebrow || 'Meals and macros'
-                }
-                title={
-                    relativeWeekLabel(range.start, mondayOf(today)) ||
-                    formatWeekRange(range.start, range.end)
-                }
+                eyebrow={heroEyebrow || 'Meals and macros'}
+                title="Planner"
                 meta={
-                    todayGoals?.calories
+                    isThisWeek && todayGoals?.calories
                         ? `${kcal(todayNumbers.totals.plan.calories)} of ${kcal(todayGoals.calories)} kcal`
                         : undefined
                 }
                 actions={
                     <>
-                        {board && (
-                            <span className="mr-2 flex items-center gap-2">
-                                {!isThisWeek && (
-                                    <BarButton onClick={() => setAnchor(today)}>
-                                        This week
-                                    </BarButton>
-                                )}
-                                <ArrowButton
-                                    dir="prev"
-                                    label="Previous week"
-                                    onClick={() => step(-1)}
-                                />
-                                <ArrowButton dir="next" label="Next week" onClick={() => step(1)} />
-                                <HeroMenu items={weekMenu} />
-                            </span>
-                        )}
                         {onShopping && <BarButton onClick={onShopping}>Shopping list</BarButton>}
                         {canCook && onCook && <BarButton onClick={onCook}>Cook the week</BarButton>}
                         <BarButton solid onClick={addNext}>
@@ -783,7 +757,8 @@ export default function NutritionPlanner({
                 }
             />
 
-            {!loading && (
+            {/* What's next and today's figures belong to this week, so they only show in it. */}
+            {!loading && isThisWeek && (
                 <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-2">
                     <NextMealBlock
                         entries={entries}
@@ -806,29 +781,19 @@ export default function NutritionPlanner({
                 </div>
             )}
 
-            <div className="mt-10 flex flex-col gap-5 sm:mt-12">
-                {board ? (
-                    <SectionTitle>{formatWeekLong(range.start, range.end)}</SectionTitle>
-                ) : (
-                    <NutritionWeekHero
+            <div className={`flex flex-col gap-5 ${isThisWeek ? 'mt-10 sm:mt-12' : 'mt-6 sm:mt-8'}`}>
+                <div className="flex items-center justify-between gap-4">
+                    <SectionTitle>Day by day</SectionTitle>
+                    <HeroMenu items={weekMenu} />
+                </div>
+                {!board && (
+                    <WeekDays
                         weekStart={range.start}
                         selected={anchor}
                         today={today}
-                        rangeLabel={formatWeekRange(range.start, range.end)}
                         entries={entries}
                         ready={!loading}
-                        onStep={step}
                         onSelect={selectDay}
-                        onPick={setAnchor}
-                        board={board}
-                        average={average}
-                        eyebrow={(() => {
-                            const g = goalsFor(today)
-                            return g?.calories
-                                ? `${kcal(g.calories)} kcal${g.protein ? ` and ${fmt(g.protein)} g protein` : ''} a day`
-                                : undefined
-                        })()}
-                        menu={weekMenu}
                     />
                 )}
 
@@ -855,7 +820,7 @@ export default function NutritionPlanner({
                 )}
 
                 {!loading && (
-                    <section aria-label="This week's macros" className="bg-[#f7f7f7] px-4">
+                    <section aria-label="The week's macros" className="bg-[#f7f7f7] px-4">
                         <button
                             type="button"
                             aria-expanded={weekOpen}
@@ -863,7 +828,7 @@ export default function NutritionPlanner({
                             className="flex min-h-11 w-full items-center justify-between gap-4 py-3 text-left"
                         >
                             <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-600">
-                                This week’s macros
+                                The week’s macros
                             </span>
                             <i
                                 className={`fa-solid fa-chevron-down text-xs text-neutral-500 transition-transform duration-300 ${weekOpen ? 'rotate-180' : ''}`}
@@ -1133,109 +1098,45 @@ function slotsIn(entries: MealPlanEntry[]): MealType[] {
     return MEAL_TYPES.filter((s) => present.has(s))
 }
 
-/**
- * The top of the planner: which week it is, how much of it has been eaten,
- * and a strip of the seven days — the day switcher on a phone and a
- * jump-to-day on wider screens.
- */
-function NutritionWeekHero({
+/** The seven days, to pick from on a phone. */
+function WeekDays({
     weekStart,
     selected,
     today,
-    rangeLabel,
     entries,
     ready,
-    onStep,
     onSelect,
-    onPick,
-    board,
-    average,
-    menu,
-    eyebrow,
 }: {
-    /** The daily target, in words, for the line above the title. */
-    eyebrow?: string
-    /** The week's options: copy, paste, clear. */
-    menu: MenuEntry[]
-    /** The average day against the average target (lib/dayTotals). */
-    average: ReturnType<typeof weekAverage>
     weekStart: string
     selected: string
     today: string
-    rangeLabel: string
     entries: MealPlanEntry[]
     ready: boolean
-    onStep: (dir: -1 | 1) => void
     onSelect: (date: string) => void
-    onPick: (date: string) => void
-    board: boolean
 }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-    const planned = entries.filter((e) => !e.extra)
-    const eaten = planned.filter(isEaten).length
-    const isThisWeek = mondayOf(today) === weekStart
-
-    const facts = [
-        rangeLabel,
-        ready && planned.length > 0 && `${eaten} of ${planned.length} eaten`,
-        ready &&
-            average &&
-            `${kcal(average.calories)}${
-                average.target ? ` / ${kcal(average.target)}` : ''
-            } kcal a day`,
-        ready && entries.length === 0 && 'nothing planned yet',
-    ].filter(Boolean)
-
-    void facts
     return (
-        <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:items-end sm:gap-x-8 sm:gap-y-4">
-                <div className="min-w-0">
-                    {/* Phones get the short range so the arrows fit on the same row. */}
-                    <SectionTitle>
-                        <span className="sm:hidden">{rangeLabel}</span>
-                        <span className="hidden sm:inline">
-                            {formatWeekLong(weekStart, addDays(weekStart, 6))}
-                        </span>
-                    </SectionTitle>
-                    {eyebrow && <span className="sr-only">{eyebrow}</span>}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    {!isThisWeek && (
-                        <BarButton onClick={() => onPick(today)}>
-                            This week
-                        </BarButton>
-                    )}
-                    <ArrowButton dir="prev" label="Previous week" onClick={() => onStep(-1)} />
-                    <ArrowButton dir="next" label="Next week" onClick={() => onStep(1)} />
-                    <HeroMenu items={menu} />
-                </div>
-            </div>
-
-            {!board && (
-                <DayStrip>
-                    {days.map((date) => {
-                        const dayEntries = entries.filter((e) => e.date === date)
-                        const dayPlanned = dayEntries.filter((e) => !e.extra)
-                        return (
-                            <DayPill
-                                key={date}
-                                date={date}
-                                active={date === selected}
-                                isToday={date === today}
-                                dots={
-                                    ready ? slotsIn(dayPlanned).map((s) => CATEGORY[s].solid) : []
-                                }
-                                allDone={
-                                    ready && dayPlanned.length > 0 && dayPlanned.every(isEaten)
-                                }
-                                onClick={() => onSelect(date)}
-                            />
-                        )
-                    })}
-                </DayStrip>
-            )}
-        </div>
+        <DayStrip>
+            {days.map((date) => {
+                const dayEntries = entries.filter((e) => e.date === date)
+                const dayPlanned = dayEntries.filter((e) => !e.extra)
+                return (
+                    <DayPill
+                        key={date}
+                        date={date}
+                        active={date === selected}
+                        isToday={date === today}
+                        dots={
+                            ready ? slotsIn(dayPlanned).map((s) => CATEGORY[s].solid) : []
+                        }
+                        allDone={
+                            ready && dayPlanned.length > 0 && dayPlanned.every(isEaten)
+                        }
+                        onClick={() => onSelect(date)}
+                    />
+                )
+            })}
+        </DayStrip>
     )
 }
 

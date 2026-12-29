@@ -645,7 +645,7 @@ export function DayCardShell({
     return (
         <section
             id={id}
-            className={`relative scroll-mt-32 flex-col rounded-2xl bg-white ${
+            className={`relative scroll-mt-40 flex-col rounded-2xl bg-white ${
  compact ? 'gap-3 p-4' : 'gap-4 p-4 sm:p-5'
  } ${
  isToday ? 'ring-2 ring-coral-400' : ''
