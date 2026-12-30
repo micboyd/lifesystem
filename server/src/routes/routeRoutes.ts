@@ -11,6 +11,7 @@ import {
     deleteRoute,
     plotPreview,
     savePlotted,
+    createPlottedRun,
 } from '../controllers/routeController'
 
 const router = Router()
@@ -22,6 +23,7 @@ router.get('/', listRoutes)
 router.post('/generate', generate)
 router.post('/plot', plotPreview)
 router.post('/plotted', savePlotted)
+router.post('/run', createPlottedRun)
 router.put('/:id/choose', choose)
 router.put('/:id/unchoose', unchoose)
 router.post('/:id/report', report)

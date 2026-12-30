@@ -20,8 +20,11 @@ function local(origin: LatLng) {
     return (p: LatLng) => ({ x: (p.lng - origin.lng) * kx, y: (p.lat - origin.lat) * ky })
 }
 
-/** Nearest point on each segment whose start lies in [fromM, toM]. */
-function nearestIn(coords: RouteCoord[], cum: number[], p: LatLng, fromM: number, toM: number): Snap | null {
+/**
+ * Nearest point on each segment whose start lies in [fromM, toM]. Laps pass the same
+ * spot again and again, equally close each time; the pass nearest `lastM` wins.
+ */
+function nearestIn(coords: RouteCoord[], cum: number[], p: LatLng, fromM: number, toM: number, lastM = 0): Snap | null {
     const xy = local(p)
     let best: Snap | null = null
     for (let i = 0; i < coords.length - 1; i++) {
@@ -33,7 +36,9 @@ function nearestIn(coords: RouteCoord[], cum: number[], p: LatLng, fromM: number
         const len2 = dx * dx + dy * dy
         const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, (-a.x * dx - a.y * dy) / len2))
         const off = Math.hypot(a.x + dx * t, a.y + dy * t)
-        if (!best || off < best.offM) best = { atM: cum[i] + (cum[i + 1] - cum[i]) * t, offM: off }
+        const atM = cum[i] + (cum[i + 1] - cum[i]) * t
+        const tied = best && Math.abs(off - best.offM) < 0.01
+        if (!best || (tied ? Math.abs(atM - lastM) < Math.abs(best.atM - lastM) : off < best.offM)) best = { atM, offM: off }
     }
     return best
 }
@@ -52,7 +57,7 @@ export const OFF_ROUTE_M = 40
  */
 export function snapToRoute(coords: RouteCoord[], cum: number[], p: LatLng, lastM: number): Snap | null {
     if (coords.length < 2) return null
-    const near = nearestIn(coords, cum, p, lastM - BEHIND_M, lastM + AHEAD_M)
+    const near = nearestIn(coords, cum, p, lastM - BEHIND_M, lastM + AHEAD_M, lastM)
     if (near && near.offM <= OFF_ROUTE_M) return near
     const any = nearestIn(coords, cum, p, -Infinity, Infinity)
     if (!near) return any

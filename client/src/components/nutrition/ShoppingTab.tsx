@@ -364,8 +364,9 @@ function AisleSection({
 /** Tap anywhere on it once it's in the trolley, or already in the cupboard. It stays put, so the next one's where you left it. */
 function Line({ line: l, pack, onTick, onRemove }: { line: ShoppingLine; pack: string; onTick: () => void; onRemove: (id: string) => void }) {
     const weight = lineAmount(l)
-    // How many to pick up matters more than the weight, when it's known.
-    const [main, sub] = pack ? [pack, weight] : [weight, '']
+    // How many to pick up matters more than the weight, when it's known. For
+    // spices and oils you only look whether there's some, so neither shows.
+    const [main, sub] = l.aisle === 'Check you have' && !l.item ? ['', ''] : pack ? [pack, weight] : [weight, '']
     const more = l.more && 'more'
     const item = l.item
     return (

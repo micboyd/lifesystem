@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cumulative } from './routeTrack'
+import { cumulative, pointAt } from './routeTrack'
 import { bearing, formatClock, formatPace, openingText, recentPace, snapToRoute, travelHeading, type Fix } from './routeProgress'
 
 // A straight 1 km leg east, then back again — an out-and-back over the same ground.
@@ -80,5 +80,21 @@ describe('travelHeading', () => {
     })
     it('reads north as 0', () => {
         expect(bearing({ lat: 51, lng: 0 }, { lat: 51.01, lng: 0 })).toBeCloseTo(0, 5)
+    })
+})
+
+describe('laps', () => {
+    it('moves on to the next lap rather than back to the first', () => {
+        // A 120 m square, three times round.
+        const d = 30 / 111_195
+        const corners = [[0, 0], [d, 0], [d, d], [0, d]]
+        const coords = [...corners, ...corners, ...corners, [0, 0]]
+        const cum = cumulative(coords)
+        let at = 0
+        for (let m = 5; m < 355; m += 10) {
+            const p = pointAt(coords, cum, m)
+            at = snapToRoute(coords, cum, p, at)!.atM
+            expect(Math.abs(at - m)).toBeLessThan(1)
+        }
     })
 })

@@ -9,6 +9,7 @@ import {
     GARMIN_RUNS_LINKED,
     garminError,
     getEntryRun,
+    getLogRun,
     getGarminStatus,
     linkEntryRun,
     unlinkEntryRun,
@@ -17,6 +18,7 @@ import {
     type GarminRunCandidate,
 } from '../../services/garmin'
 import { listRoutes } from '../../services/routes'
+import { routeInUse } from '../../lib/plotRun'
 import type { FitnessPlanEntry } from '../../types'
 import { todayKey } from '../../lib/calendar'
 import { STEP_TYPE_LABEL, stepEnd, stepPace, formatPace } from '../../lib/garminSteps'
@@ -146,7 +148,7 @@ export default function GarminRunPanel({
     }
 
     if (phase.kind === 'hidden' || phase.kind === 'loading') return null
-    if (phase.kind === 'run') return <RunView run={phase.run} entry={entry} onUnlink={unlink} unlinking={busy === 'unlink'} />
+    if (phase.kind === 'run') return <RunView run={phase.run} sessionId={entry.session?._id} entryId={entry._id} onUnlink={unlink} unlinking={busy === 'unlink'} />
 
     return (
         <div className={`flex flex-col gap-3 px-4 py-3.5 ${framed ? 'rounded-xl border border-neutral-200' : ''}`}>
@@ -206,6 +208,26 @@ export default function GarminRunPanel({
     )
 }
 
+/**
+ * The run kept with a logged session that's no longer on the plan. Read only:
+ * linking and unlinking go through a planned entry.
+ */
+export function GarminLogRun({ logId, sessionId }: { logId: string; sessionId?: string }) {
+    const [found, setFound] = useState<{ logId: string; run: GarminRun | null } | null>(null)
+    useEffect(() => {
+        let live = true
+        getLogRun(logId)
+            .then((run) => live && setFound({ logId, run }))
+            .catch(() => {})
+        return () => {
+            live = false
+        }
+    }, [logId])
+
+    const run = found?.logId === logId ? found.run : null
+    return run && <RunView run={run} sessionId={sessionId} entryId={run.entry} />
+}
+
 const LINKED_BY: Record<NonNullable<GarminRun['linkedBy']>, string> = {
     workout: 'Matched by its workout',
     day: 'Matched as the day’s run',
@@ -222,14 +244,18 @@ const ZONE_TONE = ['bg-neutral-300', 'bg-sky-400', 'bg-emerald-500', 'bg-amber-5
 
 function RunView({
     run,
-    entry,
+    sessionId,
+    entryId,
     onUnlink,
-    unlinking,
+    unlinking = false,
 }: {
     run: GarminRun
-    entry: FitnessPlanEntry
-    onUnlink: () => void
-    unlinking: boolean
+    sessionId?: string
+    /** The planned entry it was the run for, whose chosen route is drawn under it. */
+    entryId: string | null
+    /** Offers "Not this run" when given. */
+    onUnlink?: () => void
+    unlinking?: boolean
 }) {
     const s = run.summary
     const [more, setMore] = useState(false)
@@ -237,17 +263,16 @@ function RunView({
     const [plannedRoute, setPlannedRoute] = useState<number[][] | null>(null)
 
     // The route chosen for this entry, drawn under the run as done.
-    const sessionId = entry.session?._id
     useEffect(() => {
         if (!sessionId || run.track.length < 2) return
         let live = true
         listRoutes(sessionId)
-            .then((rs) => live && setPlannedRoute(rs.find((r) => r.chosenFor.includes(entry._id))?.coords ?? null))
+            .then((rs) => live && setPlannedRoute(routeInUse(rs, entryId)?.coords ?? null))
             .catch(() => {})
         return () => {
             live = false
         }
-    }, [sessionId, entry._id, run.track.length])
+    }, [sessionId, entryId, run.track.length])
 
     const { rows, split } = useMemo(() => runRows(run), [run])
     const score = paceScore(rows)
@@ -416,9 +441,11 @@ function RunView({
                     <i className="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true" />
                     Open in Garmin Connect
                 </a>
-                <Button variant="ghost" size="sm" icon="fa-solid fa-link-slash" onClick={onUnlink} disabled={unlinking}>
-                    {unlinking ? 'Unlinking…' : 'Not this run'}
-                </Button>
+                {onUnlink && (
+                    <Button variant="ghost" size="sm" icon="fa-solid fa-link-slash" onClick={onUnlink} disabled={unlinking}>
+                        {unlinking ? 'Unlinking…' : 'Not this run'}
+                    </Button>
+                )}
             </div>
         </section>
     )

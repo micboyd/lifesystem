@@ -134,7 +134,7 @@ const MEASURES: Record<string, Measure> = {
 export default function GarminTrendsPanel({ history }: { history: ReturnType<typeof useGarminHistory> }) {
     const today = todayKey()
     const { days, sync, status, failed, startError, restart } = history
-    const [rangeDays, setRangeDays] = useState<Range['days']>(365)
+    const [rangeDays, setRangeDays] = useState<Range['days']>(28)
     const [calories, setCalories] = useState<'kcal' | 'activeKcal'>('kcal')
 
     const earliest = days?.[0]?.date ?? null

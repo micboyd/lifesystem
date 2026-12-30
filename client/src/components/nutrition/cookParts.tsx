@@ -20,6 +20,16 @@ export function stepTitle(s: CookStep): string {
     return [JOB[s.kind], who].filter(Boolean).join(' · ')
 }
 
+/** What doing these together means, over the top of them. */
+export function togetherLabel(go: CookStep[]): string {
+    const all = go.length === 2 ? 'both' : `all ${go.length}`
+    if (go[0].kind === 'out') return `Do these together: ${all} are ready at about the same time.`
+    const mins = [...new Set(go.map((s) => s.passive?.mins))]
+    const timers = mins.length === 1 ? 'One timer does for ' + all + '.' : `Set a timer for each: they take ${[...mins].sort((a, b) => a! - b!).join(' and ')} min.`
+    const how = go[0].after ? `take ${all} out, see to each one, then put them back in at the same time.` : `get ${all} ready, then put them in the oven at the same time.`
+    return `Do these together: ${how} ${timers}`
+}
+
 /** A small square of a meal's colour, always next to its name. */
 export function Swatch({ colour }: { colour: string }) {
     return <span aria-hidden="true" className="inline-block h-2.5 w-2.5 shrink-0" style={{ background: colour }} />

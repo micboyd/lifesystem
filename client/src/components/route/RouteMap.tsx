@@ -59,11 +59,17 @@ const LOCATE_TEXT: Partial<Record<Locate, string>> = {
 const pill = (text: string, bg: string, fg = '#fff') =>
     `<div style="display:grid;place-items:center;height:100%;border-radius:999px;background:${bg};color:${fg};font:600 11px/1 Geist,system-ui,sans-serif;box-shadow:0 0 0 2px #fff,0 1px 3px rgba(0,0,0,.3)">${text}</div>`
 
+// Drawn 12 px, but 26 px to take hold of.
+const HANDLE = `<div style="display:grid;place-items:center;height:100%"><div style="width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid ${CORAL};box-sizing:border-box;box-shadow:0 1px 3px rgba(0,0,0,.35)"></div></div>`
+
 export interface StepMarker {
     atM: number
     kind: StepKind
     label: string
 }
+
+// One shared empty list, so leaving `steps` out doesn't redraw the map on every render.
+const NO_STEPS: StepMarker[] = []
 
 /** A place the route has to pass (or finish at), shown with or without a route drawn. */
 export interface MapWaypoint {
@@ -72,6 +78,8 @@ export interface MapWaypoint {
     /** What the pin says: "1", "2", "F". */
     mark: string
     label?: string
+    /** A small handle on the line rather than a numbered pin — for lines with many points. */
+    small?: boolean
 }
 
 export default function RouteMap({
@@ -83,9 +91,11 @@ export default function RouteMap({
     fill = false,
     fitKey,
     fitPadding,
+    centre,
+    quickTaps = false,
     onMoveStart,
     onMoveWaypoint,
-    steps = [],
+    steps = NO_STEPS,
     planned = null,
     hoverM,
     onHover,
@@ -106,6 +116,11 @@ export default function RouteMap({
     fitKey?: number
     /** Room to leave for whatever floats over the map when fitting to `fitKey`. */
     fitPadding?: { topLeft: [number, number]; bottomRight: [number, number] }
+    /** Where an empty map opens. Only moves the view while nothing is drawn. */
+    centre?: LatLng | null
+    /** Points are tapped in quickly, so a double tap adds two rather than zooming in,
+     *  and tapping a pin adds a point there (back to the start, or back the same way). */
+    quickTaps?: boolean
     /** Set: the start pin can be dragged. */
     onMoveStart?: (p: LatLng) => void
     /** Set: waypoint pins can be dragged. */
@@ -232,12 +247,20 @@ export default function RouteMap({
         drawArrows.current = () => {}
         hoverMarker.current = null
         bounds.current = null
+        const tapPin = (marker: L.Marker) => {
+            if (quickTaps)
+                marker.on('click', () => {
+                    const at = marker.getLatLng()
+                    pickRef.current?.({ lat: at.lat, lng: at.lng })
+                })
+            return marker
+        }
         const dragStart = (marker: L.Marker) => {
             marker.on('dragend', () => {
                 const at = marker.getLatLng()
                 moveStartRef.current?.({ lat: at.lat, lng: at.lng })
             })
-            return marker
+            return tapPin(marker)
         }
         const plannedLine =
             planned && planned.length > 1
@@ -278,7 +301,7 @@ export default function RouteMap({
                 }).addTo(g)
             }
             for (const k of kmMarkers(coords, cum)) {
-                L.marker([k.lat, k.lng], { icon: dot(pill(String(k.km), '#fff', INK), 22), title: `${k.km} km`, keyboard: false }).addTo(g)
+                L.marker([k.lat, k.lng], { icon: dot(pill(String(k.km), '#fff', INK), 22), title: `${k.km} km`, keyboard: false, interactive: !quickTaps }).addTo(g)
             }
             // Chevrons every ~80 px on screen, kept clear of the km and run/walk markers.
             const clearOfM = [...kmMarkers(coords, cum).map((k) => k.km * 1000), ...steps.filter((s) => s.atM > 0).map((s) => s.atM)]
@@ -302,7 +325,7 @@ export default function RouteMap({
             const f = toLatLng(coords[coords.length - 1])
             // An out-and-back finishes where it started: one S/F marker, like a loop.
             const closed = loop || haversine(s, f) < 40
-            if (!closed && !waypoints?.some((w) => w.mark === 'F'))
+            if (!closed && !waypoints?.some((w) => w.mark === 'F' || w.small))
                 L.marker([f.lat, f.lng], { icon: dot(pill('F', INK), 26), title: 'Finish' }).addTo(g)
             dragStart(
                 L.marker([s.lat, s.lng], {
@@ -330,7 +353,7 @@ export default function RouteMap({
         }
         ;(waypoints ?? []).forEach((w, i) => {
             const marker = L.marker([w.lat, w.lng], {
-                icon: dot(pill(w.mark, w.mark === 'F' ? INK : BLUE), 26),
+                icon: dot(w.small ? HANDLE : pill(w.mark, w.mark === 'F' ? INK : BLUE), 26),
                 title: w.label ?? w.mark,
                 zIndexOffset: 900,
                 draggable: canDragWaypoints,
@@ -339,8 +362,9 @@ export default function RouteMap({
                 const at = marker.getLatLng()
                 moveWaypointRef.current?.(i, { lat: at.lat, lng: at.lng })
             })
+            tapPin(marker)
         })
-    }, [coords, loop, start, waypoints, steps, planned, autoFit, canDragStart, canDragWaypoints])
+    }, [coords, loop, start, waypoints, steps, planned, autoFit, canDragStart, canDragWaypoints, quickTaps])
 
     // Fit on request only. Runs after the draw above, so the bounds are this render's.
     useEffect(() => {
@@ -351,6 +375,16 @@ export default function RouteMap({
             maxZoom: 16,
         })
     }, [fitKey, fitPadding])
+
+    useEffect(() => {
+        if (!centre || !map.current || bounds.current) return
+        map.current.setView([centre.lat, centre.lng], 15)
+    }, [centre])
+
+    useEffect(() => {
+        if (quickTaps) map.current?.doubleClickZoom.disable()
+        else map.current?.doubleClickZoom.enable()
+    }, [quickTaps])
 
     // The point the chart is pointing at.
     useEffect(() => {

@@ -189,6 +189,11 @@ export async function getEntryRun(entryId: string): Promise<GarminRun | null> {
     return (await api.get<ApiResponse<GarminRun | null>>(`/garmin/activities/entry/${entryId}`)).data.data
 }
 
+/** The run linked to a conditioning log, whether or not its session is still on the plan. */
+export async function getLogRun(logId: string): Promise<GarminRun | null> {
+    return (await api.get<ApiResponse<GarminRun | null>>(`/garmin/activities/log/${logId}`)).data.data
+}
+
 export async function linkEntryRun(entryId: string, activityId: string): Promise<GarminRun> {
     const res = await api.post<ApiResponse<GarminRun>>(`/garmin/activities/entry/${entryId}/link`, { activityId })
     return res.data.data

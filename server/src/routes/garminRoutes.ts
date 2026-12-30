@@ -9,6 +9,7 @@ import {
     send,
     checkRuns,
     entryRun,
+    logRun,
     listRuns,
     linkRun,
     unlinkRun,
@@ -39,6 +40,7 @@ router.post('/entries/:id/send', send)
 router.get('/activities', listRuns)
 router.post('/activities/check', checkRuns)
 router.get('/activities/entry/:id', entryRun)
+router.get('/activities/log/:id', logRun)
 router.post('/activities/entry/:id/link', linkRun)
 router.post('/activities/entry/:id/unlink', unlinkRun)
 

@@ -1,19 +1,16 @@
-import { LevelInput, LevelTag } from './WorkoutLevel'
-import { FIELD_LABEL } from './fieldStyles'
-import { RepList } from './session/RepList'
+import { LevelTag } from './WorkoutLevel'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { MenuEntry } from './DropdownMenu'
-import PhaseHeading, { phaseSpan } from './PhaseHeading'
-import { BarButton, Segmented, Tag } from './Blok'
+import { BarButton, Tag } from './Blok'
 import { nextPlanned, sessionStatus, useConditioningWeek } from './conditioning/CondParts'
 import Button from './Button'
-import Input from './Input'
 import Library, { type LibraryCategory } from './Library'
 import { bulkDeleteSessions } from '../services/bulkDelete'
-import Textarea from './Textarea'
-import Select from './Select'
 import Drawer from './Drawer'
+import SessionEditor from './conditioning/SessionEditor'
 import ConditioningSessionDetail from './ConditioningSessionDetail'
+import PlotRun from './route/PlotRun'
+import SessionRoute from './route/SessionRoute'
 import ConditioningGroupsDrawer from './ConditioningGroupsDrawer'
 import { findGroup, GROUP_HEX, reloadGroups, useConditioningGroups } from '../lib/conditioningGroups'
 import ConditioningLogDrawer, { type ConditioningLogTarget } from './ConditioningLogDrawer'
@@ -21,8 +18,6 @@ import { listLogs as listConditioningLogs } from '../services/conditioningLogs'
 import { todayKey } from '../lib/calendar'
 import JsonImportPanel from './JsonImportPanel'
 import LibraryBackupDrawer from './LibraryBackupDrawer'
-import { SlotInputs } from './SessionPace'
-import { StepsInput, cleanSteps } from './session/SessionUI'
 import {
     listSessions,
     createSession,
@@ -31,17 +26,8 @@ import {
     importSessions,
     type ConditioningInput,
 } from '../services/conditioning'
-import { CONDITIONING_CATEGORIES, SESSION_PHASES } from '../types'
-import type {
-    ConditioningSession,
-    ConditioningCategory,
-    Phased,
-    SessionPart,
-    SessionPhase,
-    WorkoutLevel,
-    SessionDayRole,
-} from '../types'
-import { emptyPhases, mapPhases } from '../lib/phases'
+import { CONDITIONING_CATEGORIES } from '../types'
+import type { ConditioningSession } from '../types'
 
 // ─── Import template ──────────────────────────────────────────────────────────
 
@@ -166,9 +152,17 @@ export default function ConditioningLibrary({ header }: { header: (items: MenuEn
     const [loading, setLoading] = useState(true)
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
+    // The form for the drawer that asked for it, kept while it slides shut. A new
+    // key each time it opens, so it never starts from an abandoned edit.
+    const [editor, setEditor] = useState<{ key: number; session?: ConditioningSession } | null>(null)
+    function openEditor(session?: ConditioningSession) {
+        setEditor((e) => ({ key: (e?.key ?? 0) + 1, session }))
+        setDrawer(session ? { mode: 'edit', session } : { mode: 'create' })
+    }
     const [importing, setImporting] = useState(false)
     const [backupOpen, setBackupOpen] = useState(false)
     const [groupsOpen, setGroupsOpen] = useState(false)
+    const [plotting, setPlotting] = useState(false)
     const groups = useConditioningGroups()
     const week = useConditioningWeek()
     const next = nextPlanned(week.planned, week.logs)
@@ -217,17 +211,17 @@ export default function ConditioningLibrary({ header }: { header: (items: MenuEn
         })
     }
 
+    // Saving lands on the session itself, so you see what you made.
     async function handleAdd(fields: ConditioningInput) {
         const session = await createSession(fields)
         setSessions((prev) => [...prev, session])
+        setDrawer({ mode: 'view', session })
     }
 
     async function handleSave(id: string, fields: ConditioningInput) {
         const updated = await updateSession(id, fields)
         setSessions((prev) => prev.map((s) => (s._id === id ? updated : s)))
-        setDrawer((d) =>
-            d && d.mode === 'view' && d.session._id === id ? { mode: 'view', session: updated } : d
-        )
+        setDrawer({ mode: 'view', session: updated })
     }
 
     async function handleDelete(id: string) {
@@ -340,9 +334,18 @@ export default function ConditioningLibrary({ header }: { header: (items: MenuEn
             <Library
                 id="sessions"
                 action={
-                    <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
-                        New session
-                    </BarButton>
+                    <div className="flex w-full gap-2 sm:w-auto">
+                        <BarButton onClick={() => setPlotting(true)} className="flex-1 sm:flex-none">
+                            Plot a run
+                        </BarButton>
+                        <BarButton
+                            solid
+                            onClick={() => openEditor()}
+                            className="flex-1 sm:flex-none"
+                        >
+                            New session
+                        </BarButton>
+                    </div>
                 }
                 noun="session"
                 items={sessions}
@@ -365,9 +368,12 @@ export default function ConditioningLibrary({ header }: { header: (items: MenuEn
                     title: 'No sessions yet',
                     body: 'Add your first conditioning session to start building a library.',
                     actions: (
-                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
-                            New session
-                        </BarButton>
+                        <>
+                            <BarButton solid onClick={() => openEditor()}>
+                                New session
+                            </BarButton>
+                            <BarButton onClick={() => setPlotting(true)}>Plot a run</BarButton>
+                        </>
                     ),
                 }}
             />
@@ -375,7 +381,7 @@ export default function ConditioningLibrary({ header }: { header: (items: MenuEn
             <SessionViewDrawer
                 session={drawer?.mode === 'view' ? drawer.session : null}
                 onClose={() => setDrawer(null)}
-                onEdit={(session) => setDrawer({ mode: 'edit', session })}
+                onEdit={openEditor}
                 onDelete={handleDelete}
                 onStart={startSession}
             />
@@ -384,12 +390,27 @@ export default function ConditioningLibrary({ header }: { header: (items: MenuEn
 
             <ConditioningGroupsDrawer open={groupsOpen} onClose={() => setGroupsOpen(false)} />
 
-            <SessionFormDrawer
-                form={drawer?.mode === 'create' || drawer?.mode === 'edit' ? drawer : null}
-                onClose={() => setDrawer(null)}
-                onAdd={handleAdd}
-                onSave={handleSave}
-            />
+            {plotting && (
+                <PlotRun
+                    onClose={() => setPlotting(false)}
+                    onSaved={(session) => {
+                        setSessions((prev) => [...prev, session])
+                        setPlotting(false)
+                        setDrawer({ mode: 'view', session })
+                    }}
+                />
+            )}
+
+            {editor && (
+                <SessionEditor
+                    key={editor.key}
+                    open={drawer?.mode === 'create' || drawer?.mode === 'edit'}
+                    session={editor.session}
+                    library={sessions}
+                    onClose={() => setDrawer(editor.session ? { mode: 'view', session: editor.session } : null)}
+                    onSave={(fields) => (editor.session ? handleSave(editor.session._id, fields) : handleAdd(fields))}
+                />
+            )}
         </>
     )
 }
@@ -457,395 +478,12 @@ function SessionViewDrawer({
                 )
             }
         >
-            {s && <ConditioningSessionDetail session={s} overview />}
-        </Drawer>
-    )
-}
-
-// ─── Add / edit drawer ──────────────────────────────────────────────────────────
-
-type FormState = { mode: 'create' } | { mode: 'edit'; session: ConditioningSession }
-
-/** A part row carries a stable key for React list editing. */
-interface PartRow extends SessionPart {
-    key: string
-}
-
-let rowSeq = 0
-const nextKey = () => `row-${rowSeq++}`
-
-function SessionFormDrawer({
-    form,
-    onClose,
-    onAdd,
-    onSave,
-}: {
-    form: FormState | null
-    onClose: () => void
-    onAdd: (fields: ConditioningInput) => Promise<void>
-    onSave: (id: string, fields: ConditioningInput) => Promise<void>
-}) {
-    const [view, setView] = useState<FormState | null>(form)
-    useEffect(() => {
-        if (form) setView(form)
-    }, [form])
-
-    const editing = view?.mode === 'edit' ? view.session : undefined
-
-    const [name, setName] = useState('')
-    const [duration, setDuration] = useState('0')
-    const [category, setCategory] = useState<ConditioningCategory>('HIIT')
-    const groups = useConditioningGroups()
-    const [group, setGroup] = useState('')
-    const [purpose, setPurpose] = useState('')
-    const [level, setLevel] = useState<WorkoutLevel | null>(null)
-    const [dayRole, setDayRole] = useState<SessionDayRole | null>(null)
-    const [parts, setParts] = useState<Phased<PartRow>>(emptyPhases)
-    const [howToUse, setHowToUse] = useState('')
-    const [helpers, setHelpers] = useState('')
-    const [saving, setSaving] = useState(false)
-
-    // Reset all fields whenever the drawer opens for a different session.
-    useEffect(() => {
-        setName(editing?.name ?? '')
-        setDuration(editing?.duration != null ? String(editing.duration) : '0')
-        setCategory(editing?.category ?? 'HIIT')
-        setGroup(editing?.group ?? '')
-        setPurpose(editing?.purpose ?? '')
-        setLevel(editing?.level ?? null)
-        setDayRole(editing?.dayRole ?? null)
-        setParts(
-            editing
-                ? mapPhases(editing, (list) => list.map((p) => ({ ...p, key: nextKey() })))
-                : emptyPhases()
-        )
-        setHowToUse(editing?.howToUse ?? '')
-        setHelpers((editing?.helpers ?? []).join('\n'))
-        setSaving(false)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [view])
-
-    const valid = name.trim() !== ''
-
-    function num(s: string): number {
-        const n = Number(s)
-        return Number.isFinite(n) && n >= 0 ? n : 0
-    }
-
-    async function submit() {
-        if (!view || !valid) return
-        const fields: ConditioningInput = {
-            name: name.trim(),
-            duration: num(duration),
-            category,
-            group: group || null,
-            purpose: purpose.trim() || undefined,
-            level,
-            dayRole,
-            ...mapPhases(parts, (list) =>
-                list
-                    .map((p) => {
-                        const rounds = p.rounds && p.rounds >= 1 ? Math.floor(p.rounds) : undefined
-                        return {
-                            name: p.name.trim(),
-                            detail: p.detail?.trim() || undefined,
-                            rounds,
-                            roundLabel: rounds ? p.roundLabel?.trim() || undefined : undefined,
-                            // Preserve per-rep info/timing set via import (no form editor for it yet).
-                            roundDetails:
-                                rounds && p.roundDetails?.length ? p.roundDetails : undefined,
-                            roundSeconds:
-                                rounds && p.roundSeconds?.length ? p.roundSeconds : undefined,
-                            startAtSec: rounds ? p.startAtSec : undefined,
-                            startMin: p.startMin,
-                            endMin: p.endMin,
-                            steps: cleanSteps(p.steps),
-                            // Reps come from an import; the form keeps them as they are.
-                            reps: p.reps?.length ? p.reps : undefined,
-                        }
-                    })
-                    .filter((p) => p.name !== '')
-            ),
-            howToUse: howToUse.trim() || undefined,
-            helpers: helpers
-                .split('\n')
-                .map((l) => l.trim())
-                .filter(Boolean),
-        }
-        setSaving(true)
-        try {
-            if (view.mode === 'create') await onAdd(fields)
-            else await onSave(view.session._id, fields)
-            onClose()
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    return (
-        <Drawer
-            open={!!form}
-            onClose={onClose}
-            size="2xl"
-            title={view?.mode === 'edit' ? 'Edit session' : 'New session'}
-            footer={
-                <>
-                    <Button variant="ghost" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button onClick={submit} disabled={saving || !valid}>
-                        {saving ? 'Saving…' : view?.mode === 'edit' ? 'Save' : 'Add'}
-                    </Button>
-                </>
-            }
-        >
-            <div className="flex flex-col gap-5">
-                <Input
-                    label="Session name *"
-                    autoFocus
-                    placeholder="e.g. Extensive Tempo Runs"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                />
-
-                <div className="flex gap-3">
-                    <Input
-                        label="Duration (min) *"
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={duration}
-                        onChange={(e) => setDuration(e.target.value)}
-                        className="flex-1"
-                    />
-                    <Select
-                        label="Type *"
-                        value={category}
-                        onChange={(v) => setCategory(v as ConditioningCategory)}
-                        options={CONDITIONING_CATEGORIES.map((c) => ({ label: c, value: c }))}
-                        className="flex-1"
-                    />
-                </div>
-
-                {groups.length > 0 && (
-                    <Select
-                        label="Category"
-                        value={findGroup(groups, group) ? group : ''}
-                        onChange={setGroup}
-                        options={[
-                            { value: '', label: 'None' },
-                            ...groups.map((g) => ({ value: g._id, label: g.name })),
-                        ]}
-                    />
-                )}
-
-                <LevelInput value={level} onChange={setLevel} />
-
-                <div className="flex flex-col gap-1.5">
-                    <span className={FIELD_LABEL}>Day</span>
-                    <Segmented
-                        label="Day"
-                        value={dayRole ?? ''}
-                        onChange={(v) => setDayRole(v === '' ? null : v)}
-                        options={[
-                            { value: '', label: 'Training' },
-                            { value: 'match', label: 'Match' },
-                            { value: 'club', label: 'Club training' },
-                        ]}
-                    />
-                    <p className="text-[13px] text-neutral-500">
-                        A match or club training is always a hard day for a Plan that changes calories by training.
-                    </p>
-                </div>
-
-                <Textarea
-                    label="Purpose"
-                    rows={2}
-                    placeholder="e.g. Build aerobic base, support recovery, improve work capacity"
-                    value={purpose}
-                    onChange={(e) => setPurpose(e.target.value)}
-                />
-
-                {SESSION_PHASES.map((phase) => (
-                    <PartsEditor
-                        key={phase}
-                        phase={phase}
-                        rows={parts[phase]}
-                        onChange={(rows) => setParts((prev) => ({ ...prev, [phase]: rows }))}
-                    />
-                ))}
-
-                <Textarea
-                    label="Helpers"
-                    rows={3}
-                    placeholder={
-                        'Setup to lay out first, one per line, e.g.\nCones at 0, 5 and 10 m (5 m apart)\nStart line + turn line'
-                    }
-                    value={helpers}
-                    onChange={(e) => setHelpers(e.target.value)}
-                />
-
-                <Textarea
-                    label="How to use"
-                    rows={3}
-                    placeholder="When to run this session, pacing cues, progressions…"
-                    value={howToUse}
-                    onChange={(e) => setHowToUse(e.target.value)}
-                />
-            </div>
-        </Drawer>
-    )
-}
-
-// ─── Parts editor ───────────────────────────────────────────────────────────────
-
-const EMPTY_PHASE_HINT: Record<SessionPhase, string> = {
-    warmUp: 'No warm-up yet — easy movement to build up to the main session.',
-    main: 'No main session yet — the intervals, run or circuit itself.',
-    coolDown: 'No cool-down yet — easy movement to bring things back down.',
-}
-
-function PartsEditor({
-    phase,
-    rows,
-    onChange,
-}: {
-    phase: SessionPhase
-    rows: PartRow[]
-    onChange: (rows: PartRow[]) => void
-}) {
-    function update(key: string, patch: Partial<SessionPart>) {
-        onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
-    }
-    function remove(key: string) {
-        onChange(rows.filter((r) => r.key !== key))
-    }
-    function add() {
-        // A new part picks up where the last one's slot ends.
-        const after = rows[rows.length - 1]?.endMin
-        onChange([
-            ...rows,
-            {
-                key: nextKey(),
-                name: '',
-                detail: '',
-                ...(after !== undefined ? { startMin: after } : {}),
-            },
-        ])
-    }
-
-    return (
-        <div className="flex flex-col gap-2">
-            <PhaseHeading
-                phase={phase}
-                meta={phaseSpan(rows)}
-                right={
-                    <Button variant="ghost" size="sm" icon="fa-solid fa-plus" onClick={add}>
-                        Add part
-                    </Button>
-                }
-            />
-
-            {rows.length === 0 ? (
-                <p className="rounded-xl bg-[#f4f4f4] px-3 py-4 text-center text-xs text-neutral-500">
-                    {EMPTY_PHASE_HINT[phase]}
-                </p>
-            ) : (
-                <div className="flex flex-col gap-2">
-                    {rows.map((r, i) => (
-                        <div
-                            key={r.key}
-                            className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-3"
-                        >
-                            <div className="flex items-center gap-2">
-                                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-500">
-                                    {i + 1}
-                                </span>
-                                <Input
-                                    wrapperClassName="min-w-0 flex-1"
-                                    placeholder={
-                                        phase === 'main'
-                                            ? 'Part name (e.g. Intervals)'
-                                            : 'Part name (e.g. Easy jog)'
-                                    }
-                                    value={r.name}
-                                    onChange={(e) => update(r.key, { name: e.target.value })}
-                                />
-                                <button
-                                    type="button"
-                                    aria-label="Remove part"
-                                    onClick={() => remove(r.key)}
-                                    className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-red-600"
-                                >
-                                    <i className="fa-solid fa-xmark" />
-                                </button>
-                            </div>
-                            <Textarea
-                                className="resize-y" wrapperClassName="w-full"
-                                rows={2}
-                                placeholder="Details (sets, reps, distance, pace…)"
-                                value={r.detail ?? ''}
-                                onChange={(e) => update(r.key, { detail: e.target.value })}
-                            />
-
-                            {r.reps?.length ? (
-                                <div className="flex flex-col gap-1.5 pl-8">
-                                    <RepList part={r} />
-                                    <p className="text-xs text-neutral-500">
-                                        Reps come from the import — re-import the session to change them.
-                                    </p>
-                                </div>
-                            ) : (
-                                <StepsInput
-                                    steps={r.steps}
-                                    label={r.name || `part ${i + 1}`}
-                                    onChange={(steps) => update(r.key, { steps })}
-                                />
-                            )}
-
-                            <div className="pl-8">
-                                <SlotInputs
-                                    slot={r}
-                                    label={r.name || `part ${i + 1}`}
-                                    onChange={(s) =>
-                                        update(r.key, { startMin: s.startMin, endMin: s.endMin })
-                                    }
-                                />
-                            </div>
-
-                            {/* Optional interval counter — leave rounds blank for plain parts. */}
-                            {!r.reps?.length && (
-                            <div className="flex flex-wrap items-center gap-2 pl-8 text-xs text-neutral-500">
-                                <span className="font-medium">Tap-to-count</span>
-                                <Input
-                                    type="number"
-                                    min={1}
-                                    step={1}
-                                    wrapperClassName="w-16"
-                                    placeholder="6"
-                                    value={r.rounds ?? ''}
-                                    onChange={(e) =>
-                                        update(r.key, {
-                                            rounds: e.target.value
-                                                ? Number(e.target.value)
-                                                : undefined,
-                                        })
-                                    }
-                                />
-                                <span>rounds of</span>
-                                <Input
-                                    wrapperClassName="w-28"
-                                    placeholder="round"
-                                    disabled={!r.rounds}
-                                    value={r.roundLabel ?? ''}
-                                    onChange={(e) => update(r.key, { roundLabel: e.target.value })}
-                                />
-                            </div>
-                            )}
-                        </div>
-                    ))}
+            {s && (
+                <div className="flex flex-col gap-8">
+                    <SessionRoute key={s._id} sessionId={s._id} active={!!session} />
+                    <ConditioningSessionDetail session={s} overview />
                 </div>
             )}
-        </div>
+        </Drawer>
     )
 }

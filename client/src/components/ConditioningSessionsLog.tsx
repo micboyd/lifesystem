@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Button from './Button'
 import Input from './Input'
 import Textarea from './Textarea'
@@ -12,9 +12,15 @@ import Library, { type LibraryCategory } from './Library'
 import { BarButton } from './Blok'
 import { ConditioningFigures, usePlannedConditioning } from './conditioning/CondParts'
 import { bulkDeleteConditioningLogs } from '../services/bulkDelete'
-import { ConditioningSummary } from './ConditioningLogDrawer'
+import { ConditioningLogSummary } from './conditioning/ConditioningLogSummary'
+import ConditioningLogDrawer, { type ConditioningLogTarget } from './ConditioningLogDrawer'
+import { GarminLogRun } from './garmin/GarminRunPanel'
+import PlannedDetailDrawer from './planner/PlannedDetailDrawer'
+import { clearEntryProgress, planItemName, stepTicksKey } from './planner/entryParts'
+import { useToast } from '../context/ToastContext'
+import { rememberLocation } from '../lib/fitnessLocations'
+import { listPlanEntries, updatePlanEntry } from '../services/fitnessPlan'
 import { todayKey } from '../lib/calendar'
-import { formatLogDate } from '../lib/logFilters'
 import { listSessions } from '../services/conditioning'
 import {
     listLogs,
@@ -28,33 +34,14 @@ import type {
     ConditioningLog,
     ConditioningSession,
     ConditioningCategory,
-    RoundProgress,
-    Checkpoint,
+    Exercise,
+    FitnessPlanEntry,
 } from '../types'
-import { allInPhases } from '../lib/phases'
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
 function todayISO(): string {
     return todayKey()
-}
-
-const CATEGORY_META: Record<ConditioningCategory, string> = {
-    HIIT: 'bg-rose-50 text-rose-700 ring-rose-600/20',
-    Cardio: 'bg-sky-50 text-sky-700 ring-sky-600/20',
-    Endurance: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
-    Mobility: 'bg-amber-50 text-amber-700 ring-amber-600/20',
-    Recovery: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-}
-
-function CategoryChip({ category }: { category: ConditioningCategory }) {
-    return (
-        <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${CATEGORY_META[category]}`}
-        >
-            {category}
-        </span>
-    )
 }
 
 /** Logged sessions by type. */
@@ -70,7 +57,12 @@ type Drawered =
     | { mode: 'create' }
     | { mode: 'edit'; log: ConditioningLog }
     | { mode: 'view'; log: ConditioningLog }
+    /** A log whose session is on the plan: the planner's own drawer. */
+    | { mode: 'planned'; log: ConditioningLog; entry: FitnessPlanEntry }
     | null
+
+/** Only a strength workout needs the exercise names. */
+const NO_EXERCISES = new Map<string, Exercise>()
 
 /**
  * The Sessions view is a log of completed conditioning sessions. Each entry is
@@ -84,6 +76,10 @@ export default function ConditioningSessionsLog() {
     const [logs, setLogs] = useState<ConditioningLog[]>([])
     const [sessions, setSessions] = useState<ConditioningSession[]>([])
     const [drawer, setDrawer] = useState<Drawered>(null)
+    const [sessionTarget, setSessionTarget] = useState<ConditioningLogTarget | null>(null)
+    const toast = useToast()
+    /** The row last tapped, so a slower answer for an earlier one is dropped. */
+    const opening = useRef<string | null>(null)
     const week = usePlannedConditioning()
     const groups = useConditioningGroups()
     // Recovery is kept off the list until it's asked for. The figures above still count it.
@@ -106,6 +102,60 @@ export default function ConditioningSessionsLog() {
             })
             .finally(() => setLoading(false))
     }, [])
+
+    function reload() {
+        listLogs().then(setLogs).catch(() => {})
+    }
+
+    /**
+     * Open a log as the planner would: with the planned session it completed,
+     * matched by session and day like the planner's own ticks. One that isn't
+     * on the plan opens on its own.
+     */
+    async function open(log: ConditioningLog) {
+        opening.current = log._id
+        const entries = log.session ? await listPlanEntries(log.date, log.date).catch(() => []) : []
+        if (opening.current !== log._id) return
+        opening.current = null
+        const mine = entries.filter((e) => e.kind === 'conditioning' && e.session?._id === log.session)
+        const entry = mine.find((e) => !e.skipped) ?? mine[0]
+        setDrawer(entry ? { mode: 'planned', log, entry } : { mode: 'view', log })
+    }
+
+    /** Any other drawer opening calls off a row still being looked up. */
+    function show(next: Drawered) {
+        opening.current = null
+        setDrawer(next)
+    }
+
+    async function handleUnlog(entry: FitnessPlanEntry, logId: string) {
+        try {
+            await deleteLog(logId)
+        } catch {
+            toast.show('Could not undo that — please try again.', 'danger')
+            throw new Error('unlog failed')
+        }
+        clearEntryProgress(entry)
+        setLogs((prev) => prev.filter((l) => l._id !== logId))
+        show(null)
+        toast.show(`“${planItemName(entry) ?? 'Session'}” is no longer marked done.`, 'success')
+    }
+
+    async function handleLocation(entry: FitnessPlanEntry, location: string, upcoming = false) {
+        const place = (at: FitnessPlanEntry['location']) =>
+            setDrawer((d) => (d?.mode === 'planned' && d.entry._id === entry._id ? { ...d, entry: { ...d.entry, location: at } } : d))
+        place(location)
+        try {
+            await updatePlanEntry(entry._id, { location, ...(upcoming ? { locationUpcoming: true } : {}) })
+            rememberLocation(location)
+            if (upcoming) toast.show(`Every later “${planItemName(entry) ?? 'session'}” is there too.`, 'success')
+        } catch {
+            place(entry.location)
+            toast.show('Could not save that location — please try again.', 'danger')
+        }
+    }
+
+    const planned = drawer?.mode === 'planned' ? drawer : null
 
     async function handleAdd(fields: ConditioningLogInput) {
         const log = await createLog(fields)
@@ -148,7 +198,7 @@ export default function ConditioningSessionsLog() {
                 <Library
                     id="conditioningLogs"
                     action={
-                        <BarButton solid onClick={() => setDrawer({ mode: 'create' })} disabled={!loading && sessions.length === 0}>
+                        <BarButton solid onClick={() => show({ mode: 'create' })} disabled={!loading && sessions.length === 0}>
                             Log session
                         </BarButton>
                     }
@@ -167,7 +217,7 @@ export default function ConditioningSessionsLog() {
                         { head: 'Time', width: '80px', align: 'right', phone: true, render: (l) => (l.duration ? `${l.duration} min` : '–') },
                         { head: 'Effort', width: '80px', align: 'right', render: (l) => (l.rpe ? `${l.rpe} of 10` : '–') },
                     ]}
-                    onOpen={(log) => setDrawer({ mode: 'view', log })}
+                    onOpen={(log) => void open(log)}
                     onDelete={handleBulkDelete}
                     deleteNote="Any Garmin runs linked to them are let go, not deleted. This can’t be undone."
                     empty={
@@ -179,7 +229,7 @@ export default function ConditioningSessionsLog() {
                                   title: 'No sessions logged yet',
                                   body: 'Completed a conditioning session? Record it to build your history.',
                                   actions: (
-                                      <BarButton solid onClick={() => setDrawer({ mode: 'create' })}>
+                                      <BarButton solid onClick={() => show({ mode: 'create' })}>
                                           Log session
                                       </BarButton>
                                   ),
@@ -187,6 +237,54 @@ export default function ConditioningSessionsLog() {
                     }
                 />
             </div>
+
+            <PlannedDetailDrawer
+                entry={planned?.entry ?? null}
+                exercisesById={NO_EXERCISES}
+                done
+                doneLogId={planned?.log._id ?? null}
+                onClose={() => show(null)}
+                onUnlog={(entry) => (planned ? handleUnlog(entry, planned.log._id) : Promise.resolve())}
+                onLocation={handleLocation}
+                onRunLinked={reload}
+                extraItems={
+                    planned
+                        ? [
+                              {
+                                  label: 'Edit details',
+                                  icon: 'fa-solid fa-pen',
+                                  onClick: () => {
+                                      // As it stands now: a linked run may have changed it since it opened.
+                                      const log = logs.find((l) => l._id === planned.log._id) ?? planned.log
+                                      show({ mode: 'edit', log })
+                                  },
+                              },
+                          ]
+                        : []
+                }
+                onStartSession={(entry, logId, notes, rpe) => {
+                    if (!entry.session) return
+                    show(null)
+                    setSessionTarget({
+                        session: entry.session,
+                        date: entry.date,
+                        tapsKey: entry._id,
+                        stepsKey: stepTicksKey(entry)!,
+                        existingLogId: logId,
+                        notes,
+                        rpe,
+                        entryId: entry._id,
+                    })
+                }}
+            />
+
+            <ConditioningLogDrawer
+                target={sessionTarget}
+                onClose={() => {
+                    setSessionTarget(null)
+                    reload()
+                }}
+            />
 
             <LogViewDrawer
                 log={drawer?.mode === 'view' ? drawer.log : null}
@@ -200,7 +298,7 @@ export default function ConditioningSessionsLog() {
             />
 
             <LogFormDrawer
-                form={drawer?.mode === 'view' ? null : drawer}
+                form={drawer?.mode === 'create' || drawer?.mode === 'edit' ? drawer : null}
                 sessions={sessions}
                 onClose={() => setDrawer(null)}
                 onAdd={handleAdd}
@@ -216,153 +314,10 @@ function sortLogs(logs: ConditioningLog[]): ConditioningLog[] {
     )
 }
 
-/**
- * Completed-round tallies as chips — green once a part was finished. `hidden`
- * trails a "+N more" marker for the rounds a collapsed row is holding back.
- */
-function RoundChips({
-    rounds,
-    hidden = 0,
-    className = '',
-}: {
-    rounds: RoundProgress[]
-    hidden?: number
-    className?: string
-}) {
-    return (
-        <div className={`flex flex-wrap gap-1.5 ${className}`}>
-            {rounds.map((r, i) => {
-                const done = r.done >= r.target
-                return (
-                    <span
-                        key={i}
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
-                            done
-                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
-                                : 'bg-neutral-50 text-neutral-600 ring-neutral-300'
-                        }`}
-                    >
-                        <i
-                            className={`fa-solid ${done ? 'fa-check' : 'fa-repeat'} text-[9px]`}
-                            aria-hidden="true"
-                        />
-                        {r.name} {r.done}/{r.target}
-                    </span>
-                )
-            })}
-            {hidden > 0 && (
-                <span className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium text-neutral-500">
-                    +{hidden} more
-                </span>
-            )}
-        </div>
-    )
-}
-
 // ─── Log view drawer ────────────────────────────────────────────────────────────
 
 /**
- * The body of a logged session's recap — the day, minutes, effort and notes,
- * then the library session it came from with what was ticked off. Shared by
- * the Sessions log and the planner's drawer for a done session.
- */
-export function ConditioningLogSummary({
-    log,
-    session: source,
-    showDate = true,
-}: {
-    log: ConditioningLog
-    /** The library session behind the log, or null once it's been deleted. */
-    session: ConditioningSession | null
-    /** The day as a heading. Off where the drawer already says the day. */
-    showDate?: boolean
-}) {
-    // Map the snapshotted tallies back onto the session's parts by name, so the
-    // recap shows which reps were ticked off against each part.
-    const counts = useMemo(() => {
-        const out: Record<number, number> = {}
-        if (!source || !log.rounds) return out
-        allInPhases(source).forEach((part, i) => {
-            const hit = log.rounds!.find((r) => r.name === part.name)
-            if (hit) out[i] = hit.done
-        })
-        return out
-    }, [source, log])
-
-    const completedAt = source ? checkpointTimes(source, log.checkpoints) : undefined
-
-    return (
-        <div className="flex flex-col gap-7">
-            {/* Parts and minutes are in the summary's strip when the session is known;
-                the header adds only what the strip doesn't. */}
-            {(() => {
-                const sub = [
-                    ...(source ? [] : [`${log.duration} min`]),
-                    ...(log.rpe != null ? [`RPE ${log.rpe}`] : []),
-                ].join(' · ')
-                if (!showDate && !sub) return null
-                return (
-                    <header>
-                        {showDate && (
-                            <h3 className="text-2xl font-semibold tracking-[-0.02em] text-neutral-900">
-                                {formatLogDate(log.date, todayISO())}
-                            </h3>
-                        )}
-                        {sub && (
-                            <p className={`${showDate ? 'mt-1 ' : ''}text-sm text-neutral-500`}>{sub}</p>
-                        )}
-                    </header>
-                )
-            })()}
-
-            {source ? (
-                <ConditioningSummary
-                    session={source}
-                    completedAt={completedAt ?? {}}
-                    counts={counts}
-                    duration={log.duration}
-                    // A quick "Mark as done", or a watch run matched to it — the run
-                    // covers the whole plan, so every part counts as done.
-                    allDone={
-                        !!log.garminActivity ||
-                        !completedAt ||
-                        Object.keys(completedAt).length === 0
-                    }
-                />
-            ) : (
-                <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <CategoryChip category={log.category} />
-                    </div>
-                    {log.rounds && log.rounds.length > 0 && (
-                        <section>
-                            <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-600">
-                                Rounds completed
-                            </p>
-                            <RoundChips rounds={log.rounds} />
-                        </section>
-                    )}
-                    <p className="text-sm text-neutral-500">
-                        This session is no longer in your Session Library, so its parts,
-                        reps and pacing can&apos;t be shown.
-                    </p>
-                </div>
-            )}
-
-            {log.notes && (
-                <div className="flex flex-col gap-1.5">
-                    <p className="text-[13px] font-medium text-neutral-700">Notes</p>
-                    <p className="whitespace-pre-wrap rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-700">
-                        {log.notes}
-                    </p>
-                </div>
-            )}
-        </div>
-    )
-}
-
-/**
- * Read-only recap of one logged session: what was actually recorded (date,
+ * Read-only recap of a logged session that isn't on the plan: what was actually recorded (date,
  * minutes, effort, notes) followed by the library session it came from — warm-up,
  * parts, reps and cool-down — with the round counters showing what was ticked off.
  */
@@ -414,7 +369,12 @@ function LogViewDrawer({
                 )
             }
         >
-            {view && <ConditioningLogSummary log={view} session={source} />}
+            {view && (
+                <div className="flex flex-col gap-6">
+                    <ConditioningLogSummary log={view} session={source} />
+                    <GarminLogRun logId={view._id} sessionId={source?._id} />
+                </div>
+            )}
         </Drawer>
     )
 }
@@ -596,22 +556,4 @@ function LogFormDrawer({
             </div>
         </Drawer>
     )
-}
-
-/**
- * When each of the session's parts was completed (ms), by part index — read
- * from the log's snapshot, keeping only entries whose part still sits at the
- * same place under the same name (the session may have been edited since).
- */
-function checkpointTimes(
-    session: ConditioningSession,
-    checkpoints: Checkpoint[] | undefined
-): Record<number, number> | undefined {
-    if (!checkpoints?.length) return undefined
-    const parts = allInPhases(session)
-    const out: Record<number, number> = {}
-    checkpoints.forEach((c, i) => {
-        if (c.completedAt && parts[i]?.name === c.name) out[i] = Date.parse(c.completedAt)
-    })
-    return out
 }

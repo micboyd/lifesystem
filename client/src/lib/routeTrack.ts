@@ -30,6 +30,9 @@ export function cumulative(coords: RouteCoord[]): number[] {
     return out
 }
 
+/** Whether the line carries heights. One drawn by hand doesn't, so its climb is unknown, not 0. */
+export const hasElevation = (coords: RouteCoord[]): boolean => coords.some((c) => c[2] !== undefined)
+
 /** The point (and its elevation) `atM` metres along the route. */
 export function pointAt(coords: RouteCoord[], cum: number[], atM: number): { lat: number; lng: number; ele?: number } {
     if (coords.length === 0) return { lat: 0, lng: 0 }
@@ -194,12 +197,23 @@ export function placeArrows(
         let beside = false
         for (let j = 0; j < n - 1 && !beside; j++) {
             if (pc[j + 1] > d - near && pc[j] < d + near) continue
+            // Another lap, going the same way, needs no side of its own.
+            const sx = pts[j + 1].x - pts[j].x
+            const sy = pts[j + 1].y - pts[j].y
+            if (sx * dx + sy * dy > 0.7 * len * Math.hypot(sx, sy)) continue
             if (distToSeg(p, pts[j], pts[j + 1]) < overlapPx) beside = true
         }
         // Right of travel on screen (y down): (dx, dy) → (−dy, dx).
         const ox = beside ? (-dy / len) * besidePx : 0
         const oy = beside ? (dx / len) * besidePx : 0
-        out.push({ x: p.x + ox, y: p.y + oy, angle: (Math.atan2(dy, dx) * 180) / Math.PI, atM: p.m, beside })
+        const mark = { x: p.x + ox, y: p.y + oy, angle: (Math.atan2(dy, dx) * 180) / Math.PI, atM: p.m, beside }
+        // Laps go over the same ground the same way: one chevron there is enough.
+        const repeat = out.some(
+            (o) =>
+                Math.hypot(o.x - mark.x, o.y - mark.y) < spacing / 2 &&
+                Math.cos(((o.angle - mark.angle) * Math.PI) / 180) > 0.7
+        )
+        if (!repeat) out.push(mark)
     }
     return out
 }

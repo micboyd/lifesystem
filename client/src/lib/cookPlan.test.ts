@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_MEALS, BBQ, BOXED, busyWeek, CREAMY, EGGS, entry, FAJITA, GREEK, MOZZARELLA, THAI, TIKKA, YOGURT } from './__cookFixtures'
-import { bucketOf, buildCookPlan, defaultCookDay, minutesLeft, onTheGo, roughTime, sortMeals, type CookPlan, type KitCount } from './cookPlan'
+import { bucketOf, buildCookPlan, defaultCookDay, inOneGo, minutesLeft, onTheGo, roughTime, sortMeals, stepNumbers, type CookPlan, type KitCount } from './cookPlan'
 import { spoons, wholeOnes } from './cookMeasures'
 import type { Meal, MealPlanEntry } from '../types'
 import { minutesIn, parseMethod, prepClauses } from './cookRecipe'
@@ -237,11 +237,10 @@ describe('timing', () => {
         ])
         const toss = p.steps.find((s) => s.meals[0] === 'Greek lemon & feta chicken' && /^Toss/.test(s.text))!
         const roast = p.steps.find((s) => s.meals[0] === 'Greek lemon & feta chicken' && s.passive?.heat === 'oven')!
-        // As they're numbered on screen: getting everything out isn't one.
-        const numbered = p.steps.filter((s) => s.kind !== 'gather')
-        const n = numbered.indexOf(roast) + 1
+        const numbers = stepNumbers(p.steps)
+        const n = numbers.get(roast.id)
         expect(toss.text).toMatch(new RegExp(`Don’t put it in the oven yet: set it to one side until step ${n}\\.$`))
-        expect(roast.text).toMatch(new RegExp(`^Put the tray from step ${numbered.indexOf(toss) + 1} in the oven\\. Roast`))
+        expect(roast.text).toMatch(new RegExp(`^Put the tray from step ${numbers.get(toss.id)} in the oven\\. Roast`))
     })
 
     it('never has more in the oven than fits', () => {
@@ -263,6 +262,28 @@ describe('timing', () => {
 
     it('has nothing to say when nothing needs cooking', () => {
         expect(buildCookPlan(planned([entry(EGGS, '2026-12-28')]), { cookDay: SUN, shelves: 2 })).toBeNull()
+    })
+})
+
+describe('doubling up', () => {
+    const p = buildCookPlan(sortMeals([TIKKA, FAJITA].map((meal) => ({ meal, dates: times(6, () => '2026-12-28') }))), { cookDay: SUN, shelves: 2 })!
+    const pairs = inOneGo(p.steps).filter((go) => go.length > 1)
+
+    it('puts two trays in, stirs them and takes them out together', () => {
+        expect(pairs.map((go) => go.map((s) => s.kind))).toEqual([['cook', 'cook'], ['cook', 'cook'], ['out', 'out']])
+        for (const go of pairs) expect(new Set(go.map((s) => s.meals[0])).size).toBe(2)
+    })
+
+    it('counts them as one step', () => {
+        const numbers = stepNumbers(p.steps)
+        for (const go of pairs) expect(new Set(go.map((s) => numbers.get(s.id))).size).toBe(1)
+        expect(numbers.has('gather')).toBe(false)
+        expect(Math.max(...numbers.values())).toBe(p.steps.length - 1 - pairs.length)
+    })
+
+    it('leaves trays that can’t share the oven on their own', () => {
+        const one = buildCookPlan(sortMeals([TIKKA, FAJITA].map((meal) => ({ meal, dates: times(6, () => '2026-12-28') }))), { cookDay: SUN, shelves: 1 })!
+        expect(inOneGo(one.steps).every((go) => go.length === 1)).toBe(true)
     })
 })
 
@@ -428,7 +449,7 @@ describe('the pans and trays you have', () => {
     })
 
     it('uses a wait to wash up, without making it longer', () => {
-        const p = cook(three)
+        const p = cook([[THAI, 7], [CREAMY, 7]])
         const waits = p.steps.filter((s) => /^While you wait/.test(s.text))
         expect(waits.length).toBeGreaterThan(0)
         for (const s of waits) expect(p.steps[p.steps.indexOf(s) + 1].start).toBeGreaterThanOrEqual(s.start + s.hands)

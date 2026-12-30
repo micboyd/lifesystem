@@ -89,3 +89,17 @@ describe('placeArrows', () => {
         expect(placeArrows([{ x: 0, y: 0 }], [0])).toEqual([])
     })
 })
+
+it('keeps one set of chevrons on the line when a route is lapped', () => {
+    const lap = [
+        { x: 0, y: 0 },
+        { x: 400, y: 0 },
+        { x: 400, y: 400 },
+        { x: 0, y: 400 },
+    ]
+    const cumOf = (n: number) => Array.from({ length: n }, (_, i) => i * 400)
+    const once = placeArrows([...lap, lap[0]], cumOf(5))
+    const thrice = placeArrows([...lap, ...lap, ...lap, lap[0]], cumOf(13))
+    expect(thrice.every((m) => !m.beside)).toBe(true)
+    expect(thrice.length).toBeLessThan(once.length * 1.5)
+})

@@ -17,8 +17,10 @@ import {
     formatDiff,
     formatDuration,
     formatKm,
+    hasElevation,
     type LatLng,
 } from '../../lib/routeTrack'
+import { routeInUse } from '../../lib/plotRun'
 import { googleMapsUrl, MAPS_WARNING } from '../../lib/routeMaps'
 import { gpxFileName, routeGpx } from '../../lib/routeGpx'
 import { LIT_WARNING, needsLitCheck } from '../../lib/routeSafety'
@@ -174,7 +176,7 @@ export default function RouteDrawer({
                 setSettings(s)
                 setRoutes(list)
                 setMode(s.home ? 'home' : 'gps')
-                const chosen = list.find((r) => r.chosenFor.includes(entry._id))
+                const chosen = routeInUse(list, entry._id)
                 setViewId(chosen?._id ?? list[0]?._id ?? null)
             })
             .catch((err) => live && setFailure(routeFailure(err)))
@@ -196,7 +198,7 @@ export default function RouteDrawer({
     const targetM = override.trim() && overrideM > 0 ? overrideM : (planned?.totalM ?? null)
 
     const view = routes.find((r) => r._id === viewId) ?? null
-    const chosenId = e ? routes.find((r) => r.chosenFor.includes(e._id))?._id : undefined
+    const chosenId = e ? routeInUse(routes, e._id)?._id : undefined
 
     const start: LatLng | null =
         mode === 'home' ? (settings?.home ?? null) : mode === 'gps' ? gps : pin
@@ -946,7 +948,9 @@ export default function RouteDrawer({
                                             {
                                                 icon: 'fa-solid fa-mountain',
                                                 label: 'Up / down',
-                                                value: `↑${view.ascentM} ↓${view.descentM} m`,
+                                                value: hasElevation(view.coords)
+                                                    ? `↑${view.ascentM} ↓${view.descentM} m`
+                                                    : '—',
                                             },
                                             {
                                                 icon: 'fa-regular fa-clock',
@@ -957,7 +961,7 @@ export default function RouteDrawer({
                                             },
                                         ]}
                                     />
-                                    {view.openingM !== undefined && (
+                                    {view.openingM !== undefined && hasElevation(view.coords) && (
                                         <p
                                             className={`text-sm ${
                                                 view.startPref &&
@@ -1034,10 +1038,13 @@ export default function RouteDrawer({
                                                     : 'fa-regular fa-circle-check'
                                             }
                                             onClick={() => void choose(view)}
-                                            disabled={view.reported}
+                                            // The session's own route is the fallback, so there's nothing to unchoose.
+                                            disabled={view.reported || (view.attached && chosenId === view._id)}
                                         >
                                             {chosenId === view._id
-                                                ? 'Chosen — tap to unchoose'
+                                                ? view.attached
+                                                    ? 'This session’s route'
+                                                    : 'Chosen — tap to unchoose'
                                                 : 'Choose this route'}
                                         </Button>
                                         <Button
@@ -1118,7 +1125,7 @@ export default function RouteDrawer({
                                                         {formatKm(r.distanceM)}
                                                     </span>
                                                     <span className="tabular-nums opacity-70">
-                                                        ↑{r.ascentM} m
+                                                        {hasElevation(r.coords) && `↑${r.ascentM} m`}
                                                     </span>
                                                     <span className="opacity-70">
                                                         {ROUTE_KIND_LABEL[r.kind]}

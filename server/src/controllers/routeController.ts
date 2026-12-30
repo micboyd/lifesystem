@@ -18,6 +18,7 @@ import {
     type LatLng,
 } from '../lib/routeGeo'
 import { historyToPrune, START_PREFS, type StartPref } from '../lib/routeSelect'
+import { readGroup } from './conditioningGroupController'
 import { dailyLimit, recordCalls, usage, usedToday } from '../lib/routeUsage'
 
 /** Unchosen routes kept per session; chosen ones are always kept. */
@@ -326,6 +327,78 @@ export async function savePlotted(req: AuthRequest, res: Response) {
         plotted: true,
     })
     res.status(201).json({ message: 'Created', data: route })
+}
+
+/** Shortest run worth saving, and the longest line drawn by hand. */
+const MIN_RUN_M = 50
+const MAX_RUN_M = 200_000
+
+/**
+ * "Plot a run" in the conditioning library: a new session with one part, the run,
+ * and the line drawn on the map attached to it. The line is kept exactly as drawn —
+ * no routing, so no quota — and has no elevation.
+ */
+export async function createPlottedRun(req: AuthRequest, res: Response) {
+    const userId = req.userId!
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : ''
+    if (!name) {
+        res.status(400).json({ message: 'name is required' })
+        return
+    }
+    const minutes = Math.round(Number(req.body.duration))
+    if (!Number.isFinite(minutes) || minutes < 1) {
+        res.status(400).json({ message: 'duration must be at least 1 minute' })
+        return
+    }
+    const coords = readCoords(req.body.coords)
+    if (!coords) {
+        res.status(400).json({ message: 'The route line is missing or malformed.' })
+        return
+    }
+    const distanceM = Math.round(pathLength(coords))
+    if (distanceM < MIN_RUN_M || distanceM > MAX_RUN_M) {
+        res.status(400).json({
+            message: `A run has to be between ${MIN_RUN_M} m and ${MAX_RUN_M / 1000} km.`,
+        })
+        return
+    }
+    const kind: RunRouteKind = ROUTE_KINDS.includes(req.body.kind) ? req.body.kind : 'oneway'
+    const group = (await readGroup(userId, req.body.group)) ?? null
+    const last = await ConditioningSession.findOne({ user: userId }).sort({ order: -1 })
+
+    // The route goes in first: if the session then fails, nothing half-made shows in the library.
+    const sessionId = new Types.ObjectId()
+    await RunRoute.create({
+        user: userId,
+        session: sessionId,
+        kind,
+        coords,
+        targetM: 0,
+        distanceM,
+        seed: 0,
+        points: 0,
+        plotted: true,
+        attached: true,
+    })
+    const session = await ConditioningSession.create({
+        _id: sessionId,
+        user: userId,
+        name,
+        duration: minutes,
+        category: 'Cardio',
+        group,
+        // Worded the way the watch and the route sizing read a distance from a part.
+        main: [
+            {
+                name: 'Run',
+                detail: `${(distanceM / 1000).toFixed(2)} km continuous`,
+                startMin: 0,
+                endMin: minutes,
+            },
+        ],
+        order: last ? last.order + 1 : 0,
+    })
+    res.status(201).json({ message: 'Created', data: session })
 }
 
 /** Make a route the chosen one for a planned entry (and no other route). */

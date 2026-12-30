@@ -8,6 +8,7 @@ import type { StepMarker } from './RouteMap'
 import {
     cumulative,
     formatKm,
+    hasElevation,
     haversine,
     kmMarkers,
     placeArrows,
@@ -418,7 +419,8 @@ export default function LiveRouteMap({
             </div>
 
             <p className="text-xs leading-relaxed text-neutral-500">
-                {formatKm(route.distanceM)} · ↑{route.ascentM} m. Expand the map for live stats.
+                {formatKm(route.distanceM)}
+                {hasElevation(route.coords) && ` · ↑${route.ascentM} m`}. Expand the map for live stats.
                 Keep this screen open — phones stop GPS for web pages when the screen locks.
                 {wakeLockOk === false &&
                     " This browser can't keep the screen awake, so turn auto-lock off for the run."}

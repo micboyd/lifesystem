@@ -10,7 +10,28 @@ import { StepText, Swatch } from './cookParts'
  * week (CookSession): the ingredients first as a checklist, then one step at a
  * time in large type, with Back / Next where the thumb is. Swipe or arrow keys
  * move too, and the screen is kept awake while it's open.
+ *
+ * Or every step on one page, ticked off in any order (`view`). Whichever you
+ * used last is how it opens next time.
  */
+
+export type CookView = 'one' | 'all'
+const VIEW_KEY = 'nutrition.cookView'
+
+export function useCookView(): [CookView, (v: CookView) => void] {
+    const [view, setView] = useState<CookView>(() => (localStorage.getItem(VIEW_KEY) === 'all' ? 'all' : 'one'))
+    return [
+        view,
+        (v) => {
+            setView(v)
+            try {
+                localStorage.setItem(VIEW_KEY, v)
+            } catch {
+                // It still switches, it just won't be remembered.
+            }
+        },
+    ]
+}
 
 /** A panel that slides up over the steps, opened from a button in the header. */
 export interface CookSheet {
@@ -28,6 +49,8 @@ export default function CookScreen({
     aside,
     screenKey,
     progress,
+    view,
+    onView,
     sheets,
     strip,
     canGoBack,
@@ -47,6 +70,9 @@ export default function CookScreen({
     screenKey: string | number
     /** One segment per screen, true once reached. */
     progress: boolean[]
+    /** One step at a time, or all of them on a page. On one page there's no Back, and Next is the way out. */
+    view: CookView
+    onView: (v: CookView) => void
     sheets: CookSheet[]
     /** Under the progress bar: what's in the oven. */
     strip?: ReactNode
@@ -61,8 +87,9 @@ export default function CookScreen({
 }) {
     const awake = useWakeLock(true)
     const [sheet, setSheet] = useState<string | null>(null)
+    const all = view === 'all'
     const back = () => {
-        if (canGoBack) onBack()
+        if (canGoBack && !all) onBack()
     }
 
     const scroller = useRef<HTMLDivElement>(null)
@@ -80,9 +107,9 @@ export default function CookScreen({
 
     // Keys go to this screen first: a drawer underneath also closes on Escape,
     // and one press should only take one layer away.
-    const keys = useRef({ next: onNext, back, last, onClose, sheet })
+    const keys = useRef({ next: onNext, back, last: last || all, onClose, sheet })
     useEffect(() => {
-        keys.current = { next: onNext, back, last, onClose, sheet }
+        keys.current = { next: onNext, back, last: last || all, onClose, sheet }
     })
     useEffect(() => {
         function onKey(e: KeyboardEvent) {
@@ -118,7 +145,7 @@ export default function CookScreen({
         const dy = t.clientY - start.y
         if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
         if (dx > 0) back()
-        else if (!last) onNext()
+        else if (!last && !all) onNext()
     }
 
     return createPortal(
@@ -135,6 +162,13 @@ export default function CookScreen({
                     <p className="truncate text-[15px] font-medium text-neutral-900">{name}</p>
                 </div>
                 <div className="flex shrink-0 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => onView(all ? 'one' : 'all')}
+                        className="h-11 whitespace-nowrap bg-[#f4f4f4] px-3 text-[13px] font-medium text-neutral-900 hover:bg-[#e9e9e9] sm:px-4"
+                    >
+                        {all ? 'One step' : 'All steps'}
+                    </button>
                     {sheets.map((s) => (
                         <button
                             key={s.title}
@@ -167,9 +201,11 @@ export default function CookScreen({
 
             {/* Thumb bar. */}
             <div className="flex shrink-0 gap-3 border-t border-hairline px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
-                <BigButton variant="secondary" onClick={back} disabled={!canGoBack} icon="fa-solid fa-arrow-left">
-                    Back
-                </BigButton>
+                {!all && (
+                    <BigButton variant="secondary" onClick={back} disabled={!canGoBack} icon="fa-solid fa-arrow-left">
+                        Back
+                    </BigButton>
+                )}
                 <BigButton variant="primary" onClick={onNext} icon={last ? 'fa-solid fa-check' : 'fa-solid fa-arrow-right'} iconRight>
                     {nextLabel}
                 </BigButton>
@@ -240,6 +276,28 @@ export function StepScreen({ number, label, text, children }: { number: number; 
     )
 }
 
+/** The box a step is ticked off with on the all-steps page. */
+export function StepTick({ done, label, onToggle }: { done: boolean; label: string; onToggle: () => void }) {
+    return (
+        <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onToggle} className="grid h-11 w-11 shrink-0 place-items-center">
+            <TickBox done={done} />
+        </button>
+    )
+}
+
+function TickBox({ done }: { done: boolean }) {
+    return (
+        <span
+            className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors ${
+                done ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 bg-white'
+            }`}
+            aria-hidden="true"
+        >
+            {done && <i className="fa-solid fa-check text-[11px]" />}
+        </span>
+    )
+}
+
 /** What goes in and how much. With `onToggle`, each line ticks off. */
 export function Checklist({
     items,
@@ -247,6 +305,7 @@ export function Checklist({
     onToggle,
     colour,
     big = false,
+    namesOnly = false,
 }: {
     items: CookAmount[]
     ticked?: Set<number>
@@ -254,6 +313,8 @@ export function Checklist({
     /** Each meal's colour, shown beside its share. */
     colour?: (meal: string) => string
     big?: boolean
+    /** Just what to get out: how much comes with each step. */
+    namesOnly?: boolean
 }) {
     const row = `flex w-full items-center gap-4 px-4 text-left ${big ? 'min-h-[60px] py-3 text-[17px]' : 'min-h-[52px] py-2.5 text-[15px]'}`
     return (
@@ -263,19 +324,10 @@ export function Checklist({
                 const quiet = done ? 'text-neutral-400' : 'text-neutral-600'
                 const body = (
                     <>
-                        {onToggle && (
-                            <span
-                                className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors ${
-                                    done ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 bg-white'
-                                }`}
-                                aria-hidden="true"
-                            >
-                                {done && <i className="fa-solid fa-check text-[11px]" />}
-                            </span>
-                        )}
+                        {onToggle && <TickBox done={done} />}
                         <span className="min-w-0 flex-1">
                             <span className={`block leading-snug ${done ? 'text-neutral-400 line-through' : 'text-neutral-900'}`}>{i.name}</span>
-                            {i.handy && <span className={`mt-0.5 block text-[14px] leading-snug ${quiet}`}>{i.handy}</span>}
+                            {!namesOnly && i.handy && <span className={`mt-0.5 block text-[14px] leading-snug ${quiet}`}>{i.handy}</span>}
                             {i.shares?.map((s) => (
                                 <span key={s.meal} className={`mt-1 flex justify-between gap-4 text-[14px] leading-snug ${quiet}`}>
                                     <span className="flex min-w-0 items-baseline gap-2">
@@ -287,7 +339,7 @@ export function Checklist({
                             ))}
                             {i.split && <span className={`mt-0.5 block text-[13px] leading-snug ${quiet}`}>{i.split}</span>}
                         </span>
-                        <span className={`max-w-[45%] shrink-0 text-right tabular-nums ${quiet}`}>{i.amount}</span>
+                        {!namesOnly && <span className={`max-w-[45%] shrink-0 text-right tabular-nums ${quiet}`}>{i.amount}</span>}
                     </>
                 )
                 return (

@@ -8,16 +8,10 @@ import Pagination from './Pagination'
 import EmptyState from './EmptyState'
 import Drawer from './Drawer'
 import BottomSheet from './BottomSheet'
-import Textarea from './Textarea'
 import ConfirmModal from './ConfirmModal'
 import Modal from './Modal'
 import ContextMenu from './ContextMenu'
-import DropdownMenu, { type MenuEntry } from './DropdownMenu'
-import LineIcon from './LineIcon'
-import ConditioningSessionDetail from './ConditioningSessionDetail'
-import { clearTicks, useStepTicks, workoutStepsKey } from './session/SessionUI'
-import WorkoutDetail, { useLastWorkoutLog } from './session/WorkoutDetail'
-import { WorkoutLogSummary } from './WorkoutsLog'
+import { type MenuEntry } from './DropdownMenu'
 import { conditioningPayload } from './useConditioningLog'
 import { listWorkouts } from '../services/workouts'
 import { listSessions } from '../services/conditioning'
@@ -36,9 +30,6 @@ import {
     deleteLog as deleteConditioningLog,
 } from '../services/conditioningLogs'
 import ConditioningLogDrawer, { type ConditioningLogTarget } from './ConditioningLogDrawer'
-import RouteCard from './route/RouteCard'
-import { ConditioningLogSummary } from './ConditioningSessionsLog'
-import GarminSendPanel from './garmin/GarminSendPanel'
 import GarminWeekDrawer from './garmin/GarminWeekDrawer'
 import {
     checkGarminRunsQuietly,
@@ -49,9 +40,7 @@ import {
     type GarminEntryState,
     type GarminRunCheck,
 } from '../services/garmin'
-import GarminRunPanel from './garmin/GarminRunPanel'
-import { clearTaps, EMPTY_TAPS, minutesLabel } from '../lib/sessionPace'
-import { clearDraft } from '../lib/workoutLogDraft'
+import { EMPTY_TAPS, minutesLabel } from '../lib/sessionPace'
 import { seedFromLog } from '../lib/workoutLogEdit'
 import { useToast } from '../context/ToastContext'
 import { useUndoDelete } from '../context/UndoDeleteContext'
@@ -97,8 +86,6 @@ import {
     parseDateKey,
     formatWeekRange,
     formatWeekLong,
-    WEEKDAYS_LONG,
-    MONTHS,
     eventCoversSlot,
     eventCoversAllDay,
 } from '../lib/calendar'
@@ -117,31 +104,27 @@ import {
     CopyWeekDrawer,
 } from './planner/PlannerParts'
 import { EntryLocation, LocationPicker } from './planner/LocationParts'
+import PlannedDetailDrawer, { UndoDoneConfirm } from './planner/PlannedDetailDrawer'
+import {
+    clearEntryProgress,
+    entryMinutes,
+    KIND_META,
+    PART_META,
+    planItemName,
+    sessionKind,
+    shortDayLabel,
+    stepTicksKey,
+    useEntryGroup,
+} from './planner/entryParts'
 import { findLocation, rememberLocation, startingLocation, useFitnessLocations } from '../lib/fitnessLocations'
 import { DropGap, placeAt, usePlanDrag } from './planner/usePlanDrag'
 import { estimateWorkoutMinutes } from '../lib/phases'
 import { loadsOn, type PlanLoad } from '@adminlife/shared/judging/trainingPlans'
 import { listPlans } from '../services/plans'
 import { findGroup, useConditioningGroups } from '../lib/conditioningGroups'
-import type { ConditioningCategory, ConditioningGroup, DayStatus, TrainingPlan, WorkoutLevel } from '../types'
+import type { ConditioningCategory, DayStatus, TrainingPlan, WorkoutLevel } from '../types'
 
 // ─── Kind presentation ────────────────────────────────────────────────────────
-
-/** A conditioning entry's own category (Running, Rugby…), when its session has one. */
-function useEntryGroup(entry: FitnessPlanEntry): ConditioningGroup | undefined {
-    const groups = useConditioningGroups()
-    return entry.kind === 'conditioning' ? findGroup(groups, entry.session?.group) : undefined
-}
-
-/** What a conditioning entry is called on its line: its category, else its type. */
-function sessionKind(entry: FitnessPlanEntry, group?: ConditioningGroup): string {
-    return group?.name ?? entry.session?.category ?? ''
-}
-
-const KIND_META: Record<FitnessPlanKind, { label: string; noun: string; icon: string }> = {
-    workout: { label: 'Strength', noun: 'workout', icon: 'fa-solid fa-dumbbell' },
-    conditioning: { label: 'Conditioning', noun: 'session', icon: 'fa-solid fa-heart-pulse' },
-}
 
 /** A short lower-case description of a set of kinds, e.g. "strength" or "everything". */
 function kindsLabel(kinds: FitnessPlanKind[]): string {
@@ -193,13 +176,6 @@ const TYPE_TONE: Record<ConditioningCategory, { dot: string; block: string; icon
 function toneOf(entry: FitnessPlanEntry): { dot: string; block: string; icon: string } {
     const type = entry.kind === 'conditioning' ? entry.session?.category : undefined
     return (type && TYPE_TONE[type]) || KIND_TONE[entry.kind]
-}
-
-// The three slots each day splits into, with a label and icon for the header.
-const PART_META: Record<FitnessPlanPart, { label: string; icon: string }> = {
-    morning: { label: 'Morning', icon: 'fa-solid fa-sun' },
-    afternoon: { label: 'Afternoon', icon: 'fa-solid fa-cloud-sun' },
-    evening: { label: 'Evening', icon: 'fa-solid fa-moon' },
 }
 
 // ─── Flag presentation ─────────────────────────────────────────────────────────
@@ -269,11 +245,6 @@ function entryLevel(entry: FitnessPlanEntry): WorkoutLevel | null | undefined {
     return entry.kind === 'workout' ? entry.workout?.level : entry.session?.level
 }
 
-function planItemName(entry: FitnessPlanEntry): string | undefined {
-    if (entry.kind === 'workout') return entry.workout?.name
-    return entry.session?.name
-}
-
 // ─── Completion (done) tracking ────────────────────────────────────────────────
 
 /**
@@ -304,13 +275,6 @@ function mondayOf(date: string): string {
     const { year, month, day } = parseDateKey(date)
     const dow = new Date(year, month, day).getDay() // 0 Sun … 6 Sat
     return addDays(date, -((dow + 6) % 7))
-}
-
-/** "Mon 4 Aug" — a compact label for a single day. */
-function shortDayLabel(date: string): string {
-    const { year, month, day } = parseDateKey(date)
-    const wd = WEEKDAYS_LONG[new Date(year, month, day).getDay()].slice(0, 3)
-    return `${wd} ${day} ${MONTHS[month].slice(0, 3)}`
 }
 
 // ─── Calendar on the day ──────────────────────────────────────────────────────
@@ -667,12 +631,8 @@ export default function FitnessWeeklyPlanner({
             throw new Error('unlog failed')
         }
         clearDoneKey(entry.kind, libId, entry.date)
-        // Start over: nothing from the undone session stays ticked on this
-        // device — sub-list steps, a strength draft, conditioning presses.
-        const ticksKey = stepTicksKey(entry)
-        if (ticksKey) clearTicks(ticksKey)
-        if (entry.kind === 'workout' && entry.workout) clearDraft(entry.workout._id)
-        if (entry.kind === 'conditioning') clearTaps(entry._id)
+        // Start over: nothing from the undone session stays ticked on this device.
+        clearEntryProgress(entry)
         toast.show(`“${planItemName(entry) ?? 'Item'}” is no longer marked done.`, 'success')
     }
 
@@ -1763,41 +1723,6 @@ export default function FitnessWeeklyPlanner({
     )
 }
 
-/** "Mark as not done?" — un-ticking a session deletes the log it wrote. */
-function UndoDoneConfirm({
-    entry,
-    onConfirm,
-    onClose,
-}: {
-    entry: FitnessPlanEntry | null
-    onConfirm: () => void
-    onClose: () => void
-}) {
-    // Keep the last session's words while the modal closes.
-    const [shown, setShown] = useState(entry)
-    if (entry && entry !== shown) setShown(entry)
-    return (
-        <ConfirmModal
-            open={!!entry}
-            danger
-            title="Mark as not done?"
-            message={
-                <>
-                    The log this wrote to your{' '}
-                    <span className="font-semibold">{shown ? KIND_META[shown.kind].label : ''}</span>{' '}
-                    history on{' '}
-                    <span className="font-semibold">{shown ? shortDayLabel(shown.date) : ''}</span> will
-                    be deleted, along with anything recorded on it. The session stays in the plan and
-                    can be marked done again.
-                </>
-            }
-            confirmLabel="Mark as not done"
-            onConfirm={onConfirm}
-            onClose={onClose}
-        />
-    )
-}
-
 // ─── Clash modal ──────────────────────────────────────────────────────────────
 
 /**
@@ -2441,9 +2366,6 @@ const WorkDayContext = createContext<(date: string) => boolean>(() => false)
 
 
 
-/** Quick reasons offered when skipping a session. */
-const SKIP_SUGGESTIONS = ['Injured', 'Ill', 'Tired', 'Too busy', 'Travelling', 'Weather']
-
 /** How many library items the add drawer lays out at a time. */
 const PICKER_PAGE_SIZE = 10
 
@@ -2744,517 +2666,6 @@ function AddDrawer({
     )
 }
 
-// ─── Planned item detail drawer ────────────────────────────────────────────────
-
-/**
- * A planned item opened from its row: the full details of whichever library it
- * came from — a workout's exercises, or a conditioning session's parts — and
- * what can be done with it (start, mark done, skip, copy, remove). All detail
- * data rides along on the populated plan entry; only a workout's exercise
- * *names* need the exercises library (via `exercisesById`).
- */
-function PlannedDetailDrawer({
-    entry,
-    loads,
-    exercisesById,
-    done,
-    doneLogId,
-    onClose,
-    onMarkDone,
-    onUnlog,
-    onSkip,
-    onLocation,
-    onCopy,
-    onRemove,
-    onLogWeights,
-    onStartSession,
-    onGarminSent,
-    onRunLinked,
-    onMove,
-}: {
-    /** Open the move sheet for it. */
-    onMove: (entry: FitnessPlanEntry) => void
-    entry: FitnessPlanEntry | null
-    /** The training plan's loads for the entry's day, by exercise id. */
-    loads?: ReadonlyMap<string, PlanLoad>
-    exercisesById: Map<string, Exercise>
-    /** Whether this item already has a completion log on its day. */
-    done: boolean
-    /** The id of the log that completed it, when the tick can be undone. */
-    doneLogId: string | null
-    onClose: () => void
-    /** Log the item as it stands, dated to its day, so its row ticks. */
-    onMarkDone: (entry: FitnessPlanEntry) => Promise<void>
-    /** Delete the completion log behind a ticked item, so it counts as not done. */
-    onUnlog: (entry: FitnessPlanEntry) => Promise<void>
-    /** Skip the item (with an optional reason), or put a skipped one back on. */
-    onSkip: (entry: FitnessPlanEntry, skipped: boolean, reason?: string) => Promise<void>
-    /** Set where it's done — with `upcoming`, for every later one too. */
-    onLocation: (entry: FitnessPlanEntry, location: string, upcoming?: boolean) => Promise<void>
-    /** Copy it, to paste into another slot or day. */
-    onCopy: (entry: FitnessPlanEntry) => void
-    /** Take it off the plan. Any log it wrote stays in the history. */
-    onRemove: (id: string) => void
-    /** Open the per-set weight logger for a planned workout, dated to its day. */
-    onLogWeights: (workout: Workout, date: string, log?: WorkoutLog) => void
-    /** Open the session logger for a planned conditioning session — fresh, or
-     *  picking its log back up. */
-    onStartSession: (entry: FitnessPlanEntry, logId: string | null, notes?: string, rpe?: number) => void
-    /** A conditioning session went to Garmin, so its row can say so. */
-    onGarminSent: (entryId: string, state: GarminState) => void
-    /** A finished run from Garmin was linked, writing or attaching this log. */
-    onRunLinked: (entry: FitnessPlanEntry, logId: string) => void
-}) {
-    // Retain the last entry while the drawer animates closed.
-    const [view, setView] = useState<FitnessPlanEntry | null>(entry)
-    useEffect(() => {
-        if (entry) setView(entry)
-    }, [entry])
-
-    const [logging, setLogging] = useState(false)
-    // An undo of "Mark as done" awaiting confirmation — it deletes the log.
-    const [confirmUndo, setConfirmUndo] = useState(false)
-    // The skip form: open while a reason is being written, closed on each new item.
-    const [skipping, setSkipping] = useState(false)
-    const [skipReason, setSkipReason] = useState('')
-    const [skipFor, setSkipFor] = useState<string | null>(null)
-    if (entry && entry._id !== skipFor) {
-        setSkipFor(entry._id)
-        setSkipping(false)
-        setSkipReason('')
-    }
-
-    const e = view
-    const title = e ? (planItemName(e) ?? KIND_META[e.kind].label) : 'Details'
-    const isSession = !!e && e.kind === 'conditioning' && !!e.session
-    // Sub-list steps ticked off on this device, whatever the kind.
-    const steps = useStepTicks(stepTicksKey(e))
-    // The last time this workout was done before its planned day: the weights
-    // on each line and the "last done" note under the title.
-    const lastLog = useLastWorkoutLog(e?.kind === 'workout' ? e.workout?._id : null, e?.date)
-
-    // A done item reads as its log — the same read-out its category's log opens —
-    // rather than the plan. Fetched fresh on each open so edits made in the
-    // logger show; marking it not done drops back to the plan view.
-    // `done` drops to false as the drawer closes, so the log id is retained
-    // while it slides shut, like the entry is.
-    const [logId, setLogId] = useState<string | null>(null)
-    const nextLogId = entry ? (done ? doneLogId : null) : logId
-    if (nextLogId !== logId) setLogId(nextLogId)
-    const logKind = e?.kind
-    const [doneLog, setDoneLog] = useState<
-        { kind: 'workout'; log: WorkoutLog } | { kind: 'conditioning'; log: ConditioningLog } | null
-    >(null)
-    useEffect(() => {
-        if (!entry || !logId) return
-        let live = true
-        const load =
-            logKind === 'workout'
-                ? listWorkoutLogs().then((logs) => {
-                      const log = logs.find((l) => l._id === logId)
-                      return log ? { kind: 'workout' as const, log } : null
-                  })
-                : logKind === 'conditioning'
-                  ? listConditioningLogs().then((logs) => {
-                        const log = logs.find((l) => l._id === logId)
-                        return log ? { kind: 'conditioning' as const, log } : null
-                    })
-                  : Promise.resolve(null)
-        load.then((found) => {
-            if (live) setDoneLog(found)
-        }).catch(() => {})
-        return () => {
-            live = false
-        }
-    }, [entry, logId, logKind])
-    const showLog = !!logId && doneLog?.log._id === logId
-    const loadingLog = !!logId && !showLog
-
-    // Any planned item can be logged straight from the planner — "Mark as done"
-    // snapshots the library item into a completed record dated to the planned day,
-    // mirroring the Done buttons in each category's log.
-    const skipped = !!e && !done && e.skipped === true
-    const canMarkDone =
-        !!e &&
-        !done &&
-        !skipped &&
-        ((e.kind === 'workout' && !!e.workout) || (e.kind === 'conditioning' && !!e.session))
-
-    async function markDone() {
-        if (!e) return
-        setLogging(true)
-        try {
-            await onMarkDone(e)
-            onClose()
-        } catch {
-            // The planner has already said it failed.
-        } finally {
-            setLogging(false)
-        }
-    }
-
-    async function confirmSkip() {
-        if (!e) return
-        setLogging(true)
-        try {
-            await onSkip(e, true, skipReason)
-            setSkipping(false)
-            setSkipReason('')
-        } catch {
-            // The planner has already said it failed; keep the form open to retry.
-        } finally {
-            setLogging(false)
-        }
-    }
-
-    async function unskip() {
-        if (!e) return
-        setLogging(true)
-        try {
-            await onSkip(e, false)
-        } catch {
-            // Reported by the planner.
-        } finally {
-            setLogging(false)
-        }
-    }
-
-    // The other direction: a tick put on by mistake — an item marked done that
-    // wasn't, or a future day tapped early — is undone by deleting the log it
-    // wrote, which is what the tick is read from in the first place. The drawer
-    // stays open on the plan view, ready to start again.
-    async function undoDone() {
-        if (!e || !doneLogId) return
-        setLogging(true)
-        try {
-            await onUnlog(e)
-            // The planner forgot the device's ticks; forget the ones on show too.
-            steps.reset()
-        } catch {
-            // Reported by the planner.
-        } finally {
-            setLogging(false)
-        }
-    }
-
-    return (
-        <>
-            <Drawer
-                open={!!entry}
-                onClose={onClose}
-                size="3xl"
-                title={title}
-                eyebrow={
-                    e
-                        ? [
-                              KIND_META[e.kind].label,
-                              e.kind === 'workout' && e.workout ? `${e.workout.main.length} exercises` : null,
-                              entryMinutes(e) ? `${entryMinutes(e)} min` : null,
-                          ]
-                              .filter(Boolean)
-                              .join(' · ')
-                        : undefined
-                }
-                footer={
-                    skipping ? (
-                        <div className="flex w-full items-center justify-end gap-3">
-                            <Button
-                                variant="ghost"
-                                onClick={() => setSkipping(false)}
-                                disabled={logging}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                variant="danger"
-                                icon="fa-solid fa-ban"
-                                onClick={confirmSkip}
-                                disabled={logging}
-                            >
-                                {logging ? 'Saving…' : 'Skip session'}
-                            </Button>
-                        </div>
-                    ) : (
-                        e && (
-                            // One main action on the right, one beside it, the rest
-                            // behind More — so it stays on one row at phone width.
-                            <div className="flex w-full items-center gap-2">
-                                <DropdownMenu
-                                    align="left"
-                                    className="shrink-0"
-                                    items={[
-                                        ...(done && doneLogId
-                                            ? [
-                                                  {
-                                                      label: 'Mark as not done',
-                                                      icon: 'fa-solid fa-rotate-left',
-                                                      onClick: () => setConfirmUndo(true),
-                                                  },
-                                              ]
-                                            : []),
-                                        ...(!done ? [{ label: 'Move…', icon: 'fa-solid fa-arrows-up-down-left-right', onClick: () => onMove(e) }] : []),
-                                        { label: 'Copy', icon: 'fa-solid fa-copy', onClick: () => onCopy(e) },
-                                        ...(canMarkDone
-                                            ? [
-                                                  {
-                                                      label: 'Skip',
-                                                      icon: 'fa-solid fa-ban',
-                                                      onClick: () => {
-                                                          setSkipReason('')
-                                                          setSkipping(true)
-                                                      },
-                                                  },
-                                              ]
-                                            : []),
-                                        'divider' as const,
-                                        {
-                                            label: 'Remove from plan',
-                                            icon: 'fa-solid fa-trash-can',
-                                            danger: true,
-                                            onClick: () => onRemove(e._id),
-                                        },
-                                    ]}
-                                    trigger={
-                                        <button
-                                            type="button"
-                                            aria-label="More actions"
-                                            disabled={logging}
-                                            className="grid h-[52px] w-12 place-items-center bg-[#ededed] text-neutral-900 transition-colors hover:bg-[#e2e2e2] disabled:opacity-50 sm:h-11 sm:w-11"
-                                        >
-                                            <LineIcon name="more" className="h-4 w-4" />
-                                        </button>
-                                    }
-                                />
-                                <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-sm:[&>button]:h-[52px] max-sm:[&>button]:flex-1 max-sm:[&>button:last-child]:flex-[2]">
-                                    {skipped && (
-                                        <Button
-                                            variant="secondary"
-                                            icon="fa-solid fa-rotate-left"
-                                            onClick={unskip}
-                                            disabled={logging}
-                                        >
-                                            {logging ? 'Saving…' : 'Unskip'}
-                                        </Button>
-                                    )}
-                                    {canMarkDone && (
-                                        <Button variant="secondary" onClick={markDone} disabled={logging} className="sm:mr-auto">
-                                            {logging ? 'Logging…' : (
-                                                <>
-                                                    Log past<span className="hidden sm:inline">&nbsp;session</span>
-                                                </>
-                                            )}
-                                        </Button>
-                                    )}
-                                    {!skipped && (e.kind === 'workout' ? !!e.workout : isSession) && (
-                                        <Button
-                                            variant={done ? 'secondary' : 'primary'}
-                                            className="sm:grow-0"
-                                            disabled={logging || (done && loadingLog)}
-                                            onClick={() => {
-                                                if (e.kind === 'workout') {
-                                                    if (e.workout)
-                                                        onLogWeights(
-                                                            e.workout,
-                                                            e.date,
-                                                            done && doneLog?.kind === 'workout'
-                                                                ? doneLog.log
-                                                                : undefined
-                                                        )
-                                                    return
-                                                }
-                                                onStartSession(
-                                                    e,
-                                                    done ? doneLogId : null,
-                                                    doneLog?.kind === 'conditioning'
-                                                        ? doneLog.log.notes
-                                                        : undefined,
-                                                    doneLog?.kind === 'conditioning'
-                                                        ? doneLog.log.rpe
-                                                        : undefined
-                                                )
-                                            }}
-                                        >
-                                            {done ? (e.kind === 'workout' ? 'Edit log' : 'Open log') : 'Start session'}
-                                        </Button>
-                                    )}
-                                </div>
-                            </div>
-                        )
-                    )
-                }
-            >
-                {e && (
-                    <div className="flex flex-col gap-6">
-                        <PlannedMeta entry={e} done={done} lastDone={lastLog?.date ?? null} />
-                        <PlannedLocation key={e._id} entry={e} onChange={onLocation} />
-                        {skipping && (
-                            <div className="flex flex-col gap-3 bg-[#f7f7f7] p-4">
-                                <Textarea
-                                    label="Why are you skipping it?"
-                                    hint="Optional — it shows on the plan beside the no-entry sign."
-                                    rows={2}
-                                    maxLength={280}
-                                    autoFocus
-                                    value={skipReason}
-                                    onChange={(ev) => setSkipReason(ev.target.value)}
-                                    placeholder="e.g. Sore hamstring, rest instead"
-                                />
-                                <div className="flex flex-wrap gap-2">
-                                    {SKIP_SUGGESTIONS.map((r) => (
-                                        <button
-                                            key={r}
-                                            type="button"
-                                            onClick={() => setSkipReason(r)}
-                                            className={`h-9 px-3 text-[13px] transition-colors ${
-                                                skipReason === r ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-700 hover:text-neutral-900'
-                                            }`}
-                                        >
-                                            {r}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        {skipped && !skipping && (
-                            // The meta line's badge already says Skipped; this is the why.
-                            <p className="whitespace-pre-line bg-[#f7f7f7] px-4 py-3 text-neutral-600">
-                                {e.skipReason || 'No reason given.'}
-                            </p>
-                        )}
-                        {isSession && !done && !skipped && (
-                            // Getting ready: the watch, the route, and the run once
-                            // it's synced — one list, one row each.
-                            <div className="flex flex-col gap-1 [&>*]:bg-[#f7f7f7]">
-                                <GarminRunPanel entry={e} done={done} onLinked={(logId) => onRunLinked(e, logId)} />
-                                <GarminSendPanel entryId={e._id} onSent={onGarminSent} />
-                                <RouteCard entry={e} />
-                            </div>
-                        )}
-                        {showLog && doneLog ? (
-                            doneLog.kind === 'workout' ? (
-                                <WorkoutLogSummary log={doneLog.log} showDate={false} />
-                            ) : (
-                                <ConditioningLogSummary
-                                    log={doneLog.log}
-                                    session={e.session ?? null}
-                                    showDate={false}
-                                />
-                            )
-                        ) : loadingLog ? (
-                            <div className="grid place-items-center py-16">
-                                <Spinner />
-                            </div>
-                        ) : e.kind === 'workout' && e.workout ? (
-                            <WorkoutDetail
-                                workout={e.workout}
-                                exercisesById={exercisesById}
-                                packKey={e._id}
-                                stepTicks={steps.ticks}
-                                onToggleStep={steps.toggle}
-                                lastLog={lastLog}
-                                loads={loads}
-                            />
-                        ) : e.kind === 'conditioning' && e.session ? (
-                            <ConditioningSessionDetail session={e.session} overview stats={false} />
-                        ) : null}
-                        {isSession && done && (
-                            <GarminRunPanel
-                                entry={e}
-                                done={done}
-                                framed
-                                onLinked={(logId) => onRunLinked(e, logId)}
-                            />
-                        )}
-                    </div>
-                )}
-            </Drawer>
-
-            <UndoDoneConfirm
-                entry={confirmUndo ? e : null}
-                onConfirm={() => void undoDone()}
-                onClose={() => setConfirmUndo(false)}
-            />
-        </>
-    )
-}
-
-/**
- * Where the step ticks of a planned item are kept on the device. A workout's
- * are keyed by workout and day rather than plan entry, so the strength logger
- * (which only knows the workout and the day) picks up the same ticks.
- */
-function stepTicksKey(entry: FitnessPlanEntry | null): string | null {
-    if (!entry) return null
-    if (entry.kind === 'workout' && entry.workout)
-        return workoutStepsKey(entry.workout._id, entry.date)
-    return `entry:${entry._id}`
-}
-
-/**
- * The one line under the title: what it is (the session's type and length, or
- * Strength), its day and slot, and a badge when it's done or skipped. It stands
- * in for the stat tiles, so each fact shows once.
- */
-function PlannedMeta({ entry, done, lastDone }: { entry: FitnessPlanEntry; done: boolean; lastDone?: string | null }) {
-    const group = useEntryGroup(entry)
-    const what =
-        entry.kind === 'conditioning' && entry.session
-            ? [sessionKind(entry, group), minutesLabel(entry.session.duration)].join(' · ') + '. '
-            : ''
-    const day = relativeDay(entry.date)
-    const part = PART_META[entry.part].label.toLowerCase()
-    const when =
-        day === 'today' ? (entry.part === 'evening' ? 'tonight' : `this ${part}`) : `${day} ${part}`
-    const ago = lastDone ? daysBetween(lastDone, todayKey()) : null
-    return (
-        <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="min-w-0 flex-1 text-neutral-600">
-                {what}
-                {done ? 'Done' : entry.skipped ? 'Was planned' : 'Planned'} for {when}.
-                {ago !== null && ago >= 0 && ` Last done ${ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`}.`}
-            </p>
-            {done ? <Tag tone="done">Done</Tag> : entry.skipped && <Tag tone="grey">Skipped</Tag>}
-        </div>
-    )
-}
-
-
-/** Where a planned item is done, and a way to use that for every later one. */
-function PlannedLocation({
-    entry,
-    onChange,
-}: {
-    entry: FitnessPlanEntry
-    onChange: (entry: FitnessPlanEntry, location: string, upcoming?: boolean) => Promise<void>
-}) {
-    const location = findLocation(useFitnessLocations(), entry.location)
-    return (
-        <section aria-label="Location" className="flex flex-col gap-2">
-            <p className="label-caps hidden text-[10px] text-neutral-600 sm:block">Location</p>
-            <LocationPicker value={entry.location} onChange={(id) => void onChange(entry, id)}>
-                {location && (
-                    <button
-                        type="button"
-                        onClick={() => void onChange(entry, location._id, true)}
-                        className="self-start py-1 text-left text-[13px] text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
-                    >
-                        Use {location.name} for every later “{planItemName(entry) ?? 'session'}” too
-                    </button>
-                )}
-            </LocationPicker>
-        </section>
-    )
-}
-
-/** "today", "tomorrow", "yesterday", or "Thu 10 Dec". */
-function relativeDay(date: string): string {
-    const d = daysBetween(todayKey(), date)
-    if (d === 0) return 'today'
-    if (d === 1) return 'tomorrow'
-    if (d === -1) return 'yesterday'
-    return shortDayLabel(date)
-}
-
 // ─── Flag editor drawer ─────────────────────────────────────────────────────────
 
 /**
@@ -3406,14 +2817,6 @@ function FlagEditorDrawer({
 }
 
 // ─── AdminLife 3: the week as a grid ──────────────────────────────────────────
-
-/** Minutes a planned item takes, for the day headers and the chart. */
-function entryMinutes(entry: FitnessPlanEntry): number {
-    if (entry.kind === 'workout' && entry.workout) return entry.workout.duration || estimateWorkoutMinutes(entry.workout) || 0
-    if (entry.kind === 'conditioning' && entry.session) return entry.session.duration || 0
-    return 0
-}
-
 
 /** Problems with the week, each with a way to sort it, above the grid. */
 function ToSort({

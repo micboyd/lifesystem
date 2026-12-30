@@ -84,6 +84,24 @@ export interface CookStep {
     after?: string
     /** Minutes with nothing to do before this one. */
     free: number
+    /** Done in one go with the other steps that have the same one: two trays into the oven, say. */
+    together?: string
+}
+
+/** The steps as you do them: ones that go together are one, everything else is on its own. */
+export function inOneGo(steps: CookStep[]): CookStep[][] {
+    const out: CookStep[][] = []
+    for (const s of steps) {
+        const was = out[out.length - 1]
+        if (s.together && was?.[0].together === s.together) was.push(s)
+        else out.push([s])
+    }
+    return out
+}
+
+/** Each step's number on screen. Getting everything out comes before step 1; ones done together share theirs. */
+export function stepNumbers(steps: CookStep[]): Map<string, number> {
+    return new Map(inOneGo(steps.filter((s) => s.kind !== 'gather')).flatMap((go, n) => go.map((s) => [s.id, n + 1] as const)))
 }
 
 export interface CookPlan {
@@ -206,7 +224,7 @@ const washMins = (n: number) => 2 + n * 2
 /** Cooking that needs a pan of its own. */
 const IN_A_PAN = /\b(?:pans?|saucepans?|fry|simmer|boil|wilt|saut[eé]|soften)\b/i
 
-interface Job extends Omit<CookStep, 'start' | 'free' | 'after'> {
+interface Job extends Omit<CookStep, 'start' | 'free' | 'after' | 'together'> {
     /** Finished, including any oven or hob time, before this can start. */
     needs: string[]
     /** Only their hands-on part has to be over: a sauce, once the tray's in. */
@@ -220,6 +238,8 @@ interface Job extends Omit<CookStep, 'start' | 'free' | 'after'> {
     takes?: Claim
     /** Ones that are empty, and dirty, once it's done. */
     frees?: Claim[]
+    /** Jobs with the same one are doubled up when they're ready at the same time. */
+    pairs?: 'in' | 'back' | 'out'
 }
 
 interface Placed {
@@ -240,12 +260,16 @@ interface Option {
  * job is only waiting for a tray or pan, a dirty one is washed for it, tipped
  * out into a bowl first if there's finished food in it. Whatever else is dirty
  * gets washed in the waits, and the last of it while the boxes cool.
+ *
+ * The same oven job for several trays is doubled up: they go in, get stirred and
+ * come out together, so one timer does for all that take as long.
  */
-function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own: KitCount): { at: Map<string, Placed>; washes: Job[] } {
+function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own: KitCount): { at: Map<string, Placed>; washes: Job[]; together: Map<string, string> } {
     const done = new Map<string, Placed>()
     const left = new Set(jobs)
     const holding = new Set<Load>()
     const washes: Job[] = []
+    const together = new Map<string, string>()
     const clean = { ...own }
     const dirty: KitCount = { largeTray: 0, smallTray: 0, largePan: 0, smallPan: 0 }
     const inUse = new Set<Claim>()
@@ -311,6 +335,19 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own
     const named = (items: KitCount, one: 'a' | 'the') => KIT_ITEMS.filter((i) => items[i] > 0).map((i) => (items[i] > 1 ? `${items[i]} ${KIT_NAMES[i]}s` : `${one} ${KIT_NAMES[i]}`))
     const count = (items: KitCount) => KIT_ITEMS.reduce((n, i) => n + items[i], 0)
     let cleared = false
+    /** Does a job now: your part of it, then whatever it leaves going. */
+    const put = (job: Job, hands = job.hands) => {
+        const handsEnd = t + hands
+        done.set(job.id, { start: t, handsEnd, end: handsEnd + (job.passive?.mins ?? 0) })
+        t = handsEnd
+        left.delete(job)
+        if (job.load) holding.add(job.load)
+        if (job.takes) {
+            clean[job.takes.item] -= job.takes.n
+            inUse.add(job.takes)
+        }
+        for (const c of job.frees ?? []) if (inUse.delete(c)) dirty[c.item] += c.n
+    }
 
     while (left.size > 0) {
         // Only putting the boxes away is left, and they have to cool first.
@@ -340,10 +377,9 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own
                 .find((o) => o !== null && fits(o))
         if (next) {
             const { job, wash } = next
-            const handsEnd = t + job.hands
-            done.set(job.id, { start: t, handsEnd, end: handsEnd + (job.passive?.mins ?? 0) })
-            t = handsEnd
             if (wash) {
+                done.set(job.id, { start: t, handsEnd: t + job.hands, end: t + job.hands })
+                t += job.hands
                 washes.push(job)
                 for (const c of wash.tip) {
                     inUse.delete(c)
@@ -353,13 +389,24 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own
                 clean[wash.item] += wash.n
                 continue
             }
-            left.delete(job)
-            if (job.load) holding.add(job.load)
-            if (job.takes) {
-                clean[job.takes.item] -= job.takes.n
-                inUse.add(job.takes)
+            put(job)
+            if (!job.pairs) continue
+            const group = [job]
+            for (;;) {
+                const mate = [...left]
+                    .filter((j) => j.pairs === job.pairs && canStart(j) && hasKit(j) && t + j.hands <= due + 1)
+                    .sort((a, b) => a.rank - b.rank)[0]
+                if (!mate) break
+                // The oven's open and the spoon's out already, so the second takes a bit less.
+                put(mate, Math.max(1, mate.hands - 1))
+                group.push(mate)
             }
-            for (const c of job.frees ?? []) if (inUse.delete(c)) dirty[c.item] += c.n
+            if (group.length === 1) continue
+            // They go in the oven together, once the last one's ready.
+            for (const j of group) {
+                together.set(j.id, job.id)
+                done.get(j.id)!.end = t + (j.passive?.mins ?? 0)
+            }
             continue
         }
         const later = [...[...done.values()].map((p) => p.end), ...[...left].map((j) => notBefore.get(j.id) ?? 0)].filter((x) => x > t)
@@ -383,7 +430,7 @@ function place(jobs: Job[], shelves: number, notBefore: Map<string, number>, own
         }
         t = until
     }
-    return { at: done, washes }
+    return { at: done, washes, together }
 }
 
 // ─── Building ───────────────────────────────────────────────────────────────────
@@ -453,7 +500,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
         id: 'gather',
         kind: 'gather',
         meals: [],
-        text: 'Get everything out and weigh it.',
+        text: 'Get everything out.',
         amounts: everything,
         notes: [...allergy].map(([note, names]) => `${names.join(', ')}: ${note}`),
         hands: Math.min(15, 4 + Math.ceil(everything.length / 2)),
@@ -731,7 +778,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
                     // Something already on the go comes before starting anything new.
                     ...(startsAside && trayIn ? { once: [trayIn] } : {}),
                     rank: aside ? 30 + dn : n > 0 ? 20 + dn : 400 + dn * 10 + r,
-                    ...(load && inOven ? { load } : {}),
+                    ...(load && inOven ? { load, pairs: isFirstOven ? ('in' as const) : ('back' as const) } : {}),
                     watched: !!s.passive,
                     ...(takes ? { takes } : {}),
                     ...(passing && !comesOff ? { frees: [passing] } : {}),
@@ -747,6 +794,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
                         kind: 'out',
                         meals: [label],
                         text: inOven ? 'Take it out of the oven.' : 'Take it off the heat.',
+                        ...(inOven ? { pairs: 'out' as const } : {}),
                         amounts: [],
                         ...(passing ? { frees: [passing] } : {}),
                         notes: s.until ? [`Check first: ${s.until}. If not, give it a few more minutes.`] : [],
@@ -868,7 +916,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
     // The oven only needs to be hot for the first tray, and the rice should land
     // with the trays. Both depend on when those turn out to be, so go round a few times.
     const notBefore = new Map<string, number>()
-    let { at, washes } = place(jobs, shelves, new Map(), own)
+    let { at, washes, together: doubled } = place(jobs, shelves, new Map(), own)
     const ends = (d: Dish) => Math.max(...(lastCook.get(d) ?? []).map((id) => at.get(id)!.end))
     for (let n = 0; n < 4; n++) {
         if (dial) {
@@ -903,16 +951,16 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
                 by -= washMins(start.takes!.n)
             }
         })
-        ;({ at, washes } = place(jobs, shelves, new Map(notBefore), own))
+        ;({ at, washes, together: doubled } = place(jobs, shelves, new Map(notBefore), own))
     }
 
     // ── In order, with the gaps ──
     const passiveOf = new Map(jobs.filter((j) => j.passive).map((j) => [j.id, j]))
     const ordered = [...jobs, ...washes].sort((a, b) => at.get(a.id)!.start - at.get(b.id)!.start)
-    // Getting everything out comes before step 1.
-    const numbered = ordered.filter((j) => j.kind !== 'gather')
     let busyUntil = 0
     const dialSet = { fan: dial?.fan ?? null }
+    const inTurn = ordered.map((j) => ({ ...j, start: 0, free: 0, together: doubled.get(j.id) }))
+    const numbers = stepNumbers(inTurn)
     const steps: CookStep[] = ordered.map((j) => {
         const { start, handsEnd } = at.get(j.id)!
         const free = Math.max(0, start - busyUntil)
@@ -932,7 +980,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
         const roast = j.kind === 'cook' && !j.load ? ordered.find((k) => firstOven.includes(k.id) && !k.takes && k.needs.includes(j.id)) : undefined
         if (roast) {
             const wait = at.get(roast.id)!.start - handsEnd
-            const n = numbered.indexOf(roast) + 1
+            const n = numbers.get(roast.id)
             if (wait >= 5) {
                 text += ` Don’t put it in the oven yet: set it to one side until step ${n}.`
                 if (wait > 30 && RAW_MEAT.test(j.text)) notes.unshift('Cover it and keep it in the fridge until then.')
@@ -940,7 +988,7 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
         }
         if (j.load && firstOven.includes(j.id) && !j.takes && !/\b(?:in(?:to)? the oven|put|pop|place)\b/i.test(text)) {
             const made = ordered.find((k) => j.needs.includes(k.id) && k.kind === 'cook' && !k.load)
-            if (made) text = `Put the tray from step ${numbered.indexOf(made) + 1} in the oven. ${text}`
+            if (made) text = `Put the tray from step ${numbers.get(made.id)} in the oven. ${text}`
         }
         return {
             id: j.id,
@@ -950,10 +998,11 @@ export function buildCookPlan(planned: PlannedMeal[], { cookDay, shelves, own: o
             amounts: j.amounts,
             notes,
             start,
-            hands: j.hands,
+            hands: handsEnd - start,
             ...(j.passive ? { passive: j.passive } : {}),
             ...(after ? { after } : {}),
             free,
+            ...(doubled.has(j.id) ? { together: doubled.get(j.id) } : {}),
         }
     })
     return { steps, total: busyUntil, hands: steps.reduce((n, s) => n + s.hands, 0), boxes, kit, needs, washing: steps.reduce((n, s) => n + (s.kind === 'wash' ? s.hands : 0), 0) }

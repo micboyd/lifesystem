@@ -120,8 +120,10 @@ export function shoppingLines(meals: WeekMeal[], items: ShoppingItem[], got: Sho
         const tick = ticks.get(l.key)
         if (tick) {
             // No amounts on a tick from before they were kept: take it as enough.
-            const grams = tick.grams === null ? 0 : l.week.grams - tick.grams
-            const qty = tick.qty === null ? 0 : l.week.qty - tick.qty
+            // Spices and oils: having some is enough, however much the week needs.
+            const enough = l.aisle === 'Check you have'
+            const grams = enough || tick.grams === null ? 0 : l.week.grams - tick.grams
+            const qty = enough || tick.qty === null ? 0 : l.week.qty - tick.qty
             l.done = grams < 1 && qty < 0.01
             l.more = !l.done
             if (l.more) {

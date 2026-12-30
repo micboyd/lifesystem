@@ -1,5 +1,5 @@
 import api from './api'
-import type { ApiResponse } from '../types'
+import type { ApiResponse, ConditioningSession } from '../types'
 
 /** A generated route saved against a conditioning session. */
 export type StartPref = 'any' | 'uphill' | 'downhill'
@@ -34,6 +34,8 @@ export interface RunRoute {
     reported: boolean
     /** Drawn by hand on the map rather than generated. */
     plotted?: boolean
+    /** The session's own route, from "Plot a run": used wherever no other is chosen. */
+    attached?: boolean
     createdAt: string
 }
 
@@ -158,5 +160,18 @@ export async function savePlottedRoute(body: {
     coords: number[][]
 }): Promise<RunRoute> {
     const res = await api.post<ApiResponse<RunRoute>>('/routes/plotted', body)
+    return res.data.data
+}
+
+/** "Plot a run": a new one-part session with the line as drawn attached. */
+export async function createPlottedRun(body: {
+    name: string
+    /** Minutes. */
+    duration: number
+    group: string | null
+    kind: RouteKind
+    coords: number[][]
+}): Promise<ConditioningSession> {
+    const res = await api.post<ApiResponse<ConditioningSession>>('/routes/run', body)
     return res.data.data
 }

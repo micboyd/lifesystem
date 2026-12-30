@@ -208,9 +208,14 @@ describe('what you may still have', () => {
     })
 
     it('keeps one you’ve ticked, but not one you’re already getting more of', () => {
-        const got = [{ key: 'passata', grams: 100, qty: 0 }, { key: 'paprika', grams: 50, qty: 0 }]
+        const got = [{ key: 'passata', grams: 100, qty: 0 }, { key: buyKey('Basmati rice (dry)'), grams: 50, qty: 0 }]
         const m = maybeHave(lines(got), on('2026-12-28'), WEEK)
         expect(m.find((x) => x.line.name === 'Passata')?.line.done).toBe(true)
-        expect(m.some((x) => x.line.name === 'Paprika')).toBe(false)
+        expect(m.some((x) => x.line.name === 'Basmati rice')).toBe(false)
+    })
+
+    it('only asks whether there’s some of a spice, never how much', () => {
+        const paprika = lines([{ key: 'paprika', grams: 50, qty: 0 }]).find((l) => l.name === 'Paprika')
+        expect(paprika).toMatchObject({ done: true, more: false })
     })
 })

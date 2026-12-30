@@ -91,6 +91,7 @@ export async function createSession(req: AuthRequest, res: Response) {
 export async function updateSession(req: AuthRequest, res: Response) {
     const b = req.body
     const fields: Record<string, unknown> = {}
+    const unset: Record<string, 1> = {}
     if (typeof b.name === 'string' && b.name.trim()) fields.name = b.name.trim()
     if (b.duration !== undefined) fields.duration = toAmount(b.duration)
     if (b.category !== undefined) fields.category = toCategory(b.category)
@@ -98,21 +99,28 @@ export async function updateSession(req: AuthRequest, res: Response) {
         const group = await readGroup(req.userId, b.group)
         if (group !== undefined) fields.group = group
     }
-    if (typeof b.purpose === 'string') fields.purpose = b.purpose.trim() || undefined
+    // Emptied text is removed: setting it to undefined would leave the old text.
+    for (const key of ['purpose', 'howToUse'] as const) {
+        if (typeof b[key] !== 'string') continue
+        const text = b[key].trim()
+        if (text) fields[key] = text
+        else unset[key] = 1
+    }
     if (toLevel(b.level) !== undefined) fields.level = toLevel(b.level)
     if (toDayRole(b.dayRole) !== undefined) fields.dayRole = toDayRole(b.dayRole)
     const phases = sentPhases(b, 'parts')
     if (phases.length) {
         const parts = toPhasedParts(b)
         for (const p of phases) fields[p] = parts[p]
+        // Watch steps written for the old sections would send the old session.
+        unset.watchSteps = 1
     }
-    if (typeof b.howToUse === 'string') fields.howToUse = b.howToUse.trim() || undefined
     if (b.helpers !== undefined) fields.helpers = readHelpers(b)
     if (typeof b.order === 'number') fields.order = b.order
 
     const session = await ConditioningSession.findOneAndUpdate(
         { _id: req.params.id, user: req.userId },
-        { $set: fields },
+        { $set: fields, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
         { new: true }
     )
     if (!session) {

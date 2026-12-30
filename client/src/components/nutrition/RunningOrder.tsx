@@ -1,17 +1,26 @@
-import { roughTime, type CookPlan, type CookStep } from '../../lib/cookPlan'
-import { StepText, stepTitle, Swatch } from './cookParts'
+import { inOneGo, roughTime, stepNumbers, type CookPlan, type CookStep, type Done } from '../../lib/cookPlan'
+import { Checklist, StepTick } from './CookScreen'
+import { StepText, stepTitle, Swatch, togetherLabel } from './cookParts'
 
 /**
  * The whole session as numbered steps in three parts (prep, cook, box up).
  * Each step says which meal it's for, and the oven and hob steps are tied
  * together: one says to set a timer and which step it's for; that step says
  * which timer it's waiting on. Gaps say what you're waiting for.
+ *
+ * With `cooking` it's what you cook from: each step ticks off, in any order, and
+ * has whatever amounts and notes its wording doesn't.
  */
-export default function RunningOrder({ plan, colour }: { plan: CookPlan; colour: (meals: string | string[]) => string }) {
+interface Cooking {
+    done: Done
+    onToggle: (id: string) => void
+}
+
+export default function RunningOrder({ plan, colour, cooking }: { plan: CookPlan; colour: (meals: string | string[]) => string; cooking?: Cooking }) {
     const { steps } = plan
-    // Numbered as on the cooking screen, where getting everything out comes before step 1.
-    const number = new Map(steps.filter((s) => s.kind !== 'gather').map((s, n) => [s.id, n + 1]))
-    const parts = phases(steps)
+    const number = stepNumbers(steps)
+    // While cooking, getting everything out has a list of its own above.
+    const parts = phases(cooking ? steps.filter((s) => s.kind !== 'gather') : steps)
 
     return (
         <div className="mt-6 flex flex-col gap-10">
@@ -30,10 +39,13 @@ export default function RunningOrder({ plan, colour }: { plan: CookPlan; colour:
                             </p>
                         </div>
                         <ol>
-                            {part.steps.map((s) => (
-                                <li key={s.id}>
-                                    {s.free >= 5 && <Gap step={s} steps={steps} />}
-                                    <Row step={s} steps={steps} number={number} colour={colour} />
+                            {inOneGo(part.steps).map((go) => (
+                                <li key={go[0].id}>
+                                    {go[0].free >= 5 && <Gap step={go[0]} steps={steps} />}
+                                    {go.length > 1 && <p className="pt-4 text-[14px] font-medium text-neutral-900">{togetherLabel(go)}</p>}
+                                    {go.map((s, n) => (
+                                        <Row key={s.id} step={s} first={n === 0} steps={steps} number={number} colour={colour} cooking={cooking} />
+                                    ))}
                                 </li>
                             ))}
                         </ol>
@@ -46,11 +58,16 @@ export default function RunningOrder({ plan, colour }: { plan: CookPlan; colour:
 
 function Row({
     step: s,
+    first,
     steps,
     number,
     colour,
+    cooking,
 }: {
     step: CookStep
+    /** The first of the ones done together, which has the number. */
+    first: boolean
+    cooking?: Cooking
     steps: CookStep[]
     number: Map<string, number>
     colour: (meals: string | string[]) => string
@@ -58,25 +75,27 @@ function Row({
     const waitFor = waitingOn(s, steps)
     const timerFor = steps.find((x) => x.after === s.id)
     const tint = colour(s.meals)
+    const done = cooking?.done[s.id] !== undefined
+    const ink = done ? 'text-neutral-500' : 'text-neutral-900'
     return (
-        <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] border-b border-hairline py-4 sm:grid-cols-[3.5rem_minmax(0,1fr)_auto]">
-            <span className="text-[22px] font-medium leading-none tabular-nums text-neutral-900">{number.get(s.id)}</span>
+        <div id={cooking && rowId(s.id)} className="grid scroll-mt-4 grid-cols-[2.75rem_minmax(0,1fr)_auto] border-b border-hairline py-4 sm:grid-cols-[3.5rem_minmax(0,1fr)_auto]">
+            <span className={`text-[22px] font-medium leading-none tabular-nums ${ink}`}>{first && number.get(s.id)}</span>
             <div className="min-w-0 border-l-4 pl-3" style={{ borderColor: tint }}>
                 <p className="flex items-baseline gap-2 text-[13px] font-medium text-neutral-700">
                     {s.meals.length > 1 && s.meals.map((m) => <Swatch key={m} colour={colour(m)} />)}
                     {stepTitle(s)}
                 </p>
-                {waitFor && (
+                {waitFor && !done && (
                     <p className="mt-1.5 text-[14px] font-medium text-neutral-900">
                         {waitFor.kind === 'preheat'
                             ? `Once the oven is hot (step ${number.get(waitFor.id)}):`
                             : `When the timer from step ${number.get(waitFor.id)} goes off:`}
                     </p>
                 )}
-                <p className="mt-1 text-[16px] leading-snug text-neutral-900">
+                <p className={`mt-1 leading-snug ${cooking ? 'text-[17px]' : 'text-[16px]'} ${ink}`}>
                     <StepText text={s.text} />
                 </p>
-                {s.passive && (
+                {s.passive && !done && (
                     <p className="mt-2.5 inline-flex flex-wrap items-baseline gap-x-1.5 bg-[#f4f4f4] px-2.5 py-1.5 text-[14px] text-neutral-900">
                         {s.kind === 'preheat' ? (
                             <span>It takes about {s.passive.mins} min to heat. Carry on with the next steps meanwhile.</span>
@@ -88,8 +107,33 @@ function Row({
                         )}
                     </p>
                 )}
+                {cooking && !done && <Extras step={s} colour={colour} />}
             </div>
-            <span className="pl-3 text-[13px] tabular-nums text-neutral-600">{s.hands} min</span>
+            {cooking ? (
+                <div className="-mt-2.5 pl-1">
+                    <StepTick done={done} label={`Step ${number.get(s.id)} done: ${s.text}`} onToggle={() => cooking.onToggle(s.id)} />
+                </div>
+            ) : (
+                <span className="pl-3 text-[13px] tabular-nums text-neutral-600">{s.hands} min</span>
+            )}
+        </div>
+    )
+}
+
+/** Where a step is on the page, to scroll to it. */
+export const rowId = (id: string) => `cook-${id}`
+
+/** The amounts the wording hasn't said, or not in full, and anything to watch for. */
+function Extras({ step: s, colour }: { step: CookStep; colour: (meal: string) => string }) {
+    const items = s.amounts.filter((a) => a.shares || a.split || a.group || !s.text.includes(a.amount))
+    return (
+        <div className="mt-3 flex flex-col gap-3 empty:hidden">
+            {items.length > 0 && <Checklist items={items} colour={colour} />}
+            {s.notes.map((n) => (
+                <p key={n} className="text-[15px] leading-snug text-neutral-700">
+                    {n}
+                </p>
+            ))}
         </div>
     )
 }

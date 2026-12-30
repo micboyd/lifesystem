@@ -324,6 +324,12 @@ export const entryRun = handle(async (req, res) => {
     res.json({ message: 'OK', data: r ? activityView(r) : null })
 })
 
+/** GET /api/garmin/activities/log/:id — the run linked to a conditioning log, or null. */
+export const logRun = handle(async (req, res) => {
+    const r = await GarminActivity.findOne({ user: req.userId, log: req.params.id })
+    res.json({ message: 'OK', data: r ? activityView(r) : null })
+})
+
 /**
  * GET /api/garmin/activities?from=YYYY-MM-DD — every run kept in the app (not
  * the ones unlinked by hand), lightly: totals plus the time and distance

@@ -33,6 +33,8 @@ export interface IRunRoute extends Document {
     reported: boolean
     /** Drawn by hand on the map rather than generated. */
     plotted: boolean
+    /** The session's own route ("Plot a run"): used on every planned entry that has no route chosen. */
+    attached: boolean
     createdAt: Date
     updatedAt: Date
 }
@@ -55,6 +57,7 @@ const runRouteSchema = new Schema<IRunRoute>(
         chosenFor: { type: [Schema.Types.ObjectId], ref: 'FitnessPlanEntry', default: [] },
         reported: { type: Boolean, default: false },
         plotted: { type: Boolean, default: false },
+        attached: { type: Boolean, default: false },
     },
     { timestamps: true }
 )

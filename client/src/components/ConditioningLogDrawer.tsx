@@ -12,6 +12,7 @@ import { conditioningPayload, useConditioningLog, type RunFields } from './useCo
 import { parseTime } from '../lib/fitnessGoals'
 import LiveRouteMap, { type LiveProgress } from './route/LiveRouteMap'
 import { listRoutes, type RunRoute } from '../services/routes'
+import { routeInUse } from '../lib/plotRun'
 import { routeStepMarkers, sessionDistance } from '../lib/routeDistance'
 import { useToast } from '../context/ToastContext'
 import { useWakeLock } from './useWakeLock'
@@ -131,24 +132,25 @@ export default function ConditioningLogDrawer({
     // In the gym the phone sits on the treadmill or the floor: keep it awake.
     useWakeLock(!!target)
 
-    // The planned entry's chosen route, shown live at the top while logging today.
-    const [route, setRoute] = useState<{ entryId: string; route: RunRoute } | null>(null)
+    // The planned entry's route (or the session's own, from "Plot a run"), shown live at the top while logging today.
+    const [route, setRoute] = useState<{ key: string; route: RunRoute } | null>(null)
     const entryId = target?.entryId
     const sessionId = target?.session._id
+    const routeKey = `${sessionId}:${entryId ?? ''}`
     useEffect(() => {
-        if (!entryId || !sessionId) return
+        if (!sessionId) return
         let live = true
         listRoutes(sessionId)
             .then((rs) => {
-                const chosen = rs.find((r) => r.chosenFor.includes(entryId) && !r.reported)
-                if (live) setRoute(chosen ? { entryId, route: chosen } : null)
+                const chosen = routeInUse(rs, entryId)
+                if (live) setRoute(chosen ? { key: routeKey, route: chosen } : null)
             })
             .catch(() => live && setRoute(null))
         return () => {
             live = false
         }
-    }, [entryId, sessionId])
-    const liveRoute = route && route.entryId === entryId && date === todayKey() ? route.route : null
+    }, [entryId, sessionId, routeKey])
+    const liveRoute = route && route.key === routeKey && date === todayKey() ? route.route : null
     const routeSteps = useMemo(() => {
         if (!liveRoute || !session) return []
         const planned = sessionDistance(session)
