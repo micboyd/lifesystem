@@ -273,18 +273,21 @@ function MealRows({
                         >
                             ×{p.dates.length}
                         </span>
-                        <div className="min-w-0 flex-1 self-center py-2.5">
-                            <p className="text-[15px] font-medium leading-snug">{shortName(p.meal.name)}</p>
-                            <p className="text-[13px] text-neutral-600">{new Set(p.dates).size === 7 ? 'Every day' : daysLabel(p.dates)}</p>
+                        {/* Phones: the move button goes under the name, so neither is squeezed. */}
+                        <div className="flex min-w-0 flex-1 flex-col justify-center max-sm:pt-2.5 sm:flex-row sm:items-center sm:gap-4">
+                            <div className="min-w-0 flex-1 sm:py-2.5">
+                                <p className="text-[15px] font-medium leading-snug">{shortName(p.meal.name)}</p>
+                                <p className="text-[13px] text-neutral-600">{new Set(p.dates).size === 7 ? 'Every day' : daysLabel(p.dates)}</p>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label={`${action}: ${shortName(p.meal.name)}`}
+                                onClick={() => onMove(p.meal._id)}
+                                className="min-h-11 shrink-0 self-start text-[13px] text-neutral-600 underline underline-offset-4 hover:text-neutral-900 sm:self-auto sm:px-3 sm:no-underline sm:hover:underline"
+                            >
+                                {action}
+                            </button>
                         </div>
-                        <button
-                            type="button"
-                            aria-label={`${action}: ${shortName(p.meal.name)}`}
-                            onClick={() => onMove(p.meal._id)}
-                            className="min-h-11 shrink-0 px-3 text-[13px] text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline"
-                        >
-                            {action}
-                        </button>
                     </li>
                 ))}
             </ul>

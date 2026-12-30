@@ -106,7 +106,7 @@ export function DayTitle({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className={`font-semibold tracking-[-0.01em] text-neutral-900 ${compact ? 'text-[15px]' : 'text-lg'}`}>
                 {compact ? weekday.slice(0, 3) : weekday} <span className="nums">{day}</span>
-                {!compact && <span className="ml-1.5 text-sm font-normal tracking-normal text-neutral-500">{MONTHS[month]}</span>}
+                {!compact && <span className="ml-1.5 hidden text-sm font-normal tracking-normal text-neutral-500 sm:inline">{MONTHS[month]}</span>}
             </h3>
             {isToday && (
                 <span className="rounded-full bg-coral-500 px-2 py-0.5 text-[11px] font-semibold text-white">Today</span>
@@ -372,7 +372,7 @@ export function PlanRow({
             {/* The item's colour as a bar down its whole height — its type at a glance. */}
             <span className={`w-1 shrink-0 rounded-full ${bar}`} aria-hidden="true" />
             <span className="min-w-0 flex-1 py-0.5">
-                <span className={`block truncate font-semibold leading-snug ${compact ? 'text-sm' : 'text-[15px]'} ${titleTone}`}>
+                <span className={`font-semibold leading-snug ${compact ? 'block truncate text-sm' : 'line-clamp-2 text-[15px] sm:line-clamp-1'} ${titleTone}`}>
                     {title}
                 </span>
                 <span className="block truncate text-[12.5px] leading-snug text-neutral-600">{meta}</span>

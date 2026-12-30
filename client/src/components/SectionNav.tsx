@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom'
 /** One section of a module: a page of its own, reached by link or by switching state. */
 export interface Section {
     label: string
+    /** A shorter name for the phone's tab row, where the full one would push the last tab off. */
+    short?: string
     /** Font Awesome classes for the folded strip, e.g. "fa-solid fa-dumbbell". */
     icon: string
     active: boolean
@@ -153,7 +155,7 @@ export function SectionTabs({ label, sections }: { label: string; sections: Sect
                 where they don't), over a hairline that runs edge to edge. */}
             <ul
                 ref={rowRef}
-                className="scrollbar-none flex gap-4 overflow-x-auto px-5 pt-1 text-[16px] shadow-[inset_0_-1px_0_#e5e5e5] sm:px-10"
+                className="scrollbar-none flex gap-2 overflow-x-auto px-5 pt-1 text-[16px] shadow-[inset_0_-1px_0_#e5e5e5] sm:gap-4 sm:px-10"
             >
                 {sections.map((s) => (
                     <li key={s.label} ref={s.active ? activeRef : undefined} className="flex-1 shrink-0">
@@ -163,7 +165,14 @@ export function SectionTabs({ label, sections }: { label: string; sections: Sect
  s.active ? 'font-semibold text-neutral-900 shadow-[inset_0_-2px_0_#111111]' : 'text-[#666666] hover:text-neutral-900'
  }`}
                         >
-                            {s.label}
+                            {s.short ? (
+                                <>
+                                    <span className="sm:hidden">{s.short}</span>
+                                    <span className="hidden sm:inline">{s.label}</span>
+                                </>
+                            ) : (
+                                s.label
+                            )}
                         </SectionLink>
                     </li>
                 ))}

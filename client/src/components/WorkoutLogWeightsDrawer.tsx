@@ -863,7 +863,7 @@ export default function WorkoutLogWeightsDrawer({
             title={w ? w.name : 'Log workout'}
             footer={
                 <div className="flex w-full items-center gap-3">
-                    <div className="mr-auto min-w-0">
+                    <div className="mr-auto min-w-0 empty:hidden">
                         <SaveStatus
                             state={saveState}
                             savedAt={saveState === 'saved' ? serverSavedAt : null}
@@ -1123,48 +1123,13 @@ function ExerciseNav({
 
     return (
         <nav aria-label="Exercises" className="flex flex-col gap-2">
-            <p className="text-[12px] text-neutral-500">
-                {left === 0
-                    ? 'Everything’s done — wrap up when you’re ready.'
-                    : `${left} of ${active.length} to go · tap any exercise to do it next`}
-            </p>
-            <div className="flex items-start gap-2">
-                <ul className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-                    {active.map((i) => {
-                        const ex = drafts[i]
-                        const p = progressOf(ex)
-                        const isHere = step === i
-                        const done = ex.sets.filter((s) => s.done).length
-                        return (
-                            <li key={i} className="shrink-0">
-                                <button
-                                    ref={isHere ? here : undefined}
-                                    type="button"
-                                    onClick={() => onGo(i)}
-                                    aria-current={isHere ? 'step' : undefined}
-                                    aria-label={`${ex.name}${p === 'all' ? ', done' : p === 'some' ? `, ${done} of ${ex.sets.length} sets done` : ''}`}
-                                    className={`inline-flex h-10 max-w-[13rem] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors ${
-                                        p === 'all'
-                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                            : p === 'some'
-                                              ? 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                                              : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
-                                    } ${isHere ? 'ring-2 ring-neutral-900 ring-offset-1' : ''}`}
-                                >
-                                    {p === 'all' && (
-                                        <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
-                                    )}
-                                    <span className="truncate">{ex.name}</span>
-                                    {p === 'some' && (
-                                        <span className="shrink-0 tabular-nums text-emerald-700">
-                                            {done}/{ex.sets.length}
-                                        </span>
-                                    )}
-                                </button>
-                            </li>
-                        )
-                    })}
-                </ul>
+            {/* The buttons sit up here, so the exercises get the drawer's full width. */}
+            <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[12px] text-neutral-500">
+                    {left === 0
+                        ? 'Everything’s done — wrap up when you’re ready.'
+                        : `${left} of ${active.length} to go · tap any exercise to do it next`}
+                </p>
                 <button
                     type="button"
                     onClick={onAdd}
@@ -1194,6 +1159,42 @@ function ExerciseNav({
                     <i className="fa-solid fa-flag-checkered" aria-hidden="true" />
                 </button>
             </div>
+            <ul className="-mx-1 -mt-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1 pt-1 [scrollbar-width:none]">
+                {active.map((i) => {
+                    const ex = drafts[i]
+                    const p = progressOf(ex)
+                    const isHere = step === i
+                    const done = ex.sets.filter((s) => s.done).length
+                    return (
+                        <li key={i} className="shrink-0">
+                            <button
+                                ref={isHere ? here : undefined}
+                                type="button"
+                                onClick={() => onGo(i)}
+                                aria-current={isHere ? 'step' : undefined}
+                                aria-label={`${ex.name}${p === 'all' ? ', done' : p === 'some' ? `, ${done} of ${ex.sets.length} sets done` : ''}`}
+                                className={`inline-flex h-10 max-w-[13rem] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors ${
+                                    p === 'all'
+                                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                        : p === 'some'
+                                          ? 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                                          : 'bg-[#f4f4f4] text-neutral-700 hover:bg-[#ebebeb]'
+                                } ${isHere ? 'ring-2 ring-neutral-900 ring-offset-1' : ''}`}
+                            >
+                                {p === 'all' && (
+                                    <i className="fa-solid fa-check text-[11px]" aria-hidden="true" />
+                                )}
+                                <span className="truncate">{ex.name}</span>
+                                {p === 'some' && (
+                                    <span className="shrink-0 tabular-nums text-emerald-700">
+                                        {done}/{ex.sets.length}
+                                    </span>
+                                )}
+                            </button>
+                        </li>
+                    )
+                })}
+            </ul>
         </nav>
     )
 }
@@ -1459,7 +1460,7 @@ function ExerciseStep({
                             Sets
                             <span className="ml-2 text-[13px] font-normal text-neutral-500">
                                 {lastSets
-                                    ? `vs ${formatLogDate(lastSets.date, todayISO()).toLowerCase()}`
+                                    ? `vs ${formatLogDate(lastSets.date, todayISO()).replace(/^(Today|Yesterday)$/, (s) => s.toLowerCase())}`
                                     : 'first time logging this'}
                             </span>
                         </h4>

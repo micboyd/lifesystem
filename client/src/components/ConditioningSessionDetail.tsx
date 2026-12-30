@@ -221,7 +221,7 @@ export default function ConditioningSessionDetail({
                     return (
                         <section key={phase} className="flex flex-col gap-3.5">
                             <div className="flex items-baseline justify-between gap-3 pb-2">
-                                <p className={`${OVERLINE} text-neutral-400`}>
+                                <p className={`${OVERLINE} text-neutral-600`}>
                                     {SESSION_PHASE_LABELS[phase]}
                                 </p>
                                 <span className="text-[13px] tabular-nums text-neutral-400">

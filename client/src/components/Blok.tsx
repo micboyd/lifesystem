@@ -305,7 +305,7 @@ export function PageHero({
 }: {
     eyebrow?: ReactNode
     title: ReactNode
-    /** A short line beside the title on phones, e.g. "0 of 9 done". */
+    /** Beside the title on phones: a short line, e.g. "0 of 9 done", or a menu. */
     meta?: ReactNode
     actions?: ReactNode
     /** Keep the actions on phones too (in a row under the title). */
@@ -344,7 +344,7 @@ export function NextBlock({
 }) {
     return (
         <section className={`flex flex-col gap-4 bg-neutral-900 p-5 text-white sm:gap-[18px] sm:p-7 ${className}`}>
-            <p className={`${CAPS} flex justify-between gap-4 text-[10px] text-[#bdbdbd] sm:justify-start sm:text-[11px]`}>
+            <p className={`${CAPS} flex flex-wrap justify-between gap-x-4 gap-y-1 text-[10px] text-[#bdbdbd] sm:justify-start sm:text-[11px]`}>
                 <span className="text-white">{label}</span>
                 {meta && <span>{meta}</span>}
             </p>
@@ -353,7 +353,7 @@ export function NextBlock({
                 <p className="-mb-[0.15em] line-clamp-2 pb-[0.15em] text-[28px] leading-[1.1] tracking-[-0.03em] sm:text-[36px] sm:leading-[1.05]">{title}</p>
                 {body && <p className="mt-1.5 text-[14px] text-[#bdbdbd] sm:mt-2 sm:text-[15px]">{body}</p>}
             </div>
-            {actions && <div className="grid grid-cols-[2fr_minmax(min-content,1fr)] gap-2 sm:flex">{actions}</div>}
+            {actions && <div className="grid grid-cols-[2fr_minmax(min-content,1fr)] gap-2 *:only:col-span-full sm:flex">{actions}</div>}
         </section>
     )
 }
@@ -423,18 +423,15 @@ export function RowText({
     title,
     meta,
     strike = false,
-    oneLine = false,
 }: {
     title: ReactNode
     meta?: ReactNode
     strike?: boolean
-    /** Keep the name to one line on phones too, ending in "…". */
-    oneLine?: boolean
 }) {
     return (
         <span className="min-w-0">
-            {/* Phones get two lines by default: titles like "Treadmill | Easy Run | 30 min" differ at the end. */}
-            <span className={`${oneLine ? 'line-clamp-1' : 'line-clamp-2 sm:line-clamp-1'} font-medium leading-snug ${strike ? 'line-through' : ''}`}>{title}</span>
+            {/* Phones get two lines: titles like "Treadmill | Easy Run | 30 min" differ at the end. */}
+            <span className={`line-clamp-2 font-medium sm:line-clamp-1 leading-snug ${strike ? 'line-through' : ''}`}>{title}</span>
             {meta && <span className="block truncate text-[12px] text-neutral-600 sm:text-[13px]">{meta}</span>}
         </span>
     )
@@ -490,7 +487,7 @@ export function TextTabs<T extends string>({
         revealActive(ref.current, ref.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? null)
     }, [value])
     return (
-        <div ref={ref} role="tablist" aria-label={label} className="flex gap-5 overflow-x-auto scrollbar-none sm:gap-6">
+        <div ref={ref} role="tablist" aria-label={label} className="flex gap-4 overflow-x-auto scrollbar-none sm:gap-6">
             {options.map((o) => (
                 <button
                     key={o.value}

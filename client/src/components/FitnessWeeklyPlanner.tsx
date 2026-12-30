@@ -1361,8 +1361,6 @@ export default function FitnessWeeklyPlanner({
             <PlannerHead
                 weekNote={weekNote}
                 menu={weekMenu}
-                done={entries.filter(isDone).length}
-                total={entries.filter((e) => !e.skipped || isDone(e)).length}
                 onAdd={() => setPicker({ date: anchor >= today || !isThisWeek ? anchor : today, part: DEFAULT_PART })}
                 // The ideas are for the next 7 days, so they only belong to this week.
                 onIdeas={isThisWeek ? onIdeas : undefined}
@@ -3088,7 +3086,7 @@ function PlannedDetailDrawer({
                 {e && (
                     <div className="flex flex-col gap-6">
                         <PlannedMeta entry={e} done={done} lastDone={lastLog?.date ?? null} />
-                        <PlannedLocation entry={e} onChange={onLocation} />
+                        <PlannedLocation key={e._id} entry={e} onChange={onLocation} />
                         {skipping && (
                             <div className="flex flex-col gap-3 bg-[#f7f7f7] p-4">
                                 <Textarea
@@ -3232,17 +3230,18 @@ function PlannedLocation({
     const location = findLocation(useFitnessLocations(), entry.location)
     return (
         <section aria-label="Location" className="flex flex-col gap-2">
-            <p className="label-caps text-[10px] text-neutral-600">Location</p>
-            <LocationPicker value={entry.location} onChange={(id) => void onChange(entry, id)} />
-            {location && (
-                <button
-                    type="button"
-                    onClick={() => void onChange(entry, location._id, true)}
-                    className="self-start py-1 text-left text-[13px] text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
-                >
-                    Use {location.name} for every later “{planItemName(entry) ?? 'session'}” too
-                </button>
-            )}
+            <p className="label-caps hidden text-[10px] text-neutral-600 sm:block">Location</p>
+            <LocationPicker value={entry.location} onChange={(id) => void onChange(entry, id)}>
+                {location && (
+                    <button
+                        type="button"
+                        onClick={() => void onChange(entry, location._id, true)}
+                        className="self-start py-1 text-left text-[13px] text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
+                    >
+                        Use {location.name} for every later “{planItemName(entry) ?? 'session'}” too
+                    </button>
+                )}
+            </LocationPicker>
         </section>
     )
 }
@@ -3498,12 +3497,12 @@ function hexOf(entry: FitnessPlanEntry): string {
     return '#8c9bb5'
 }
 
-/** "85 min", "1 h 30". */
+/** "85 min", "1 h 30 min". */
 function minsLabel(m: number): string {
     if (m < 60) return `${m} min`
     const h = Math.floor(m / 60)
     const r = m % 60
-    return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`
+    return r ? `${h} h ${r} min` : `${h} h`
 }
 
 /** Day order: morning, afternoon, evening, then each slot's own order. */
@@ -3529,50 +3528,47 @@ function liveMinutes(dayEntries: FitnessPlanEntry[], isDone: (e: FitnessPlanEntr
 function PlannerHead({
     weekNote,
     menu,
-    done,
-    total,
     onAdd,
     onIdeas,
     onEditFlag,
 }: {
     weekNote: FitnessPlanNote | null
     menu: MenuEntry[]
-    done: number
-    total: number
     onAdd: () => void
     onIdeas?: () => void
     onEditFlag: () => void
 }) {
+    const flag = weekNote && (
+        <button type="button" onClick={onEditFlag} className="inline-flex items-center gap-2 hover:text-neutral-900">
+            <span className={`h-2.5 w-2.5 ${FLAG_TONE[weekNote.color].dot}`} aria-hidden="true" />
+            {weekNote.label || 'Flagged week'}
+        </button>
+    )
     return (
-        <div className="flex flex-col gap-3">
-            <PageHero
-                eyebrow={
-                    weekNote ? (
-                        <button type="button" onClick={onEditFlag} className="inline-flex items-center gap-2 hover:text-neutral-900">
-                            <span className={`h-2.5 w-2.5 ${FLAG_TONE[weekNote.color].dot}`} aria-hidden="true" />
-                            {weekNote.label || 'Flagged week'}
-                        </button>
-                    ) : (
-                        'Training'
-                    )
-                }
-                title="Planner"
-                meta={total > 0 ? `${done} of ${total} done` : undefined}
-                actions={
-                    <>
-                        {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
-                        <HeroMenu items={menu} />
-                        <BarButton solid onClick={onAdd}>
-                            <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add session
-                        </BarButton>
-                    </>
-                }
-            />
-            {/* Phones: the hero's buttons are hidden, so these go under the title. */}
-            <div className="-mt-1 flex items-center gap-1.5 sm:hidden">
-                {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
-                <HeroMenu items={menu} />
+        <div>
+            <div className="flex items-center justify-between gap-3 sm:block">
+                <PageHero
+                    className="min-w-0"
+                    eyebrow={flag ?? 'Training'}
+                    title="Planner"
+                    actions={
+                        <>
+                            {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
+                            <HeroMenu items={menu} />
+                            <BarButton solid onClick={onAdd}>
+                                <span aria-hidden="true" className="text-[15px] leading-none">+</span> Add session
+                            </BarButton>
+                        </>
+                    }
+                />
+                {/* Phones: the hero's buttons are hidden, so these go beside the title. */}
+                <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+                    {onIdeas && <BarButton onClick={onIdeas}>Coach’s ideas</BarButton>}
+                    <HeroMenu items={menu} />
+                </div>
             </div>
+            {/* Phones hide the line over the title, so the week's flag goes under it. */}
+            {flag && <p className="mt-1 flex min-h-10 items-center text-[14px] text-neutral-600 sm:hidden">{flag}</p>}
         </div>
     )
 }
@@ -3980,7 +3976,6 @@ function DayFeed({
             >
                 <button type="button" onClick={() => onOpen(entry)} className="min-w-0 py-2.5 text-left">
                     <RowText
-                        oneLine
                         title={planItemName(entry) ?? KIND_META[entry.kind].noun}
                         meta={
                             <>
@@ -3992,13 +3987,19 @@ function DayFeed({
                         }
                         strike={skipped || done}
                     />
-                    <span className="mt-1.5 flex empty:hidden">
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
                         <EntryLocation id={entry.location} muted={skipped || done} />
+                        {/* Phones: the level sits down here, leaving the name the row's width. */}
+                        <span className="flex empty:hidden sm:hidden">
+                            <LevelBadge level={entryLevel(entry)} muted={skipped || done} compact />
+                        </span>
                     </span>
                 </button>
                 <span className="flex items-center gap-2 text-[13px] text-neutral-600">
                     {clashed(entry) && <Tag tone="clash">Clash</Tag>}
-                    <LevelBadge level={entryLevel(entry)} muted={skipped || done} compact />
+                    <span className="hidden empty:hidden sm:flex">
+                        <LevelBadge level={entryLevel(entry)} muted={skipped || done} compact />
+                    </span>
                     {mins > 0 && <span className="hidden sm:inline">{mins} min</span>}
                 </span>
                 {skipped ? <span /> : <TickBox done={done} label={done ? `Mark ${planItemName(entry)} as not done` : `Mark ${planItemName(entry)} as done`} onToggle={() => onTick(entry)} />}

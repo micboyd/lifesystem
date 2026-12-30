@@ -7,7 +7,7 @@ import { mark, type RepStep, type Step } from '../../lib/repSteps'
  * list, so the two read the same.
  */
 
-export const OVERLINE = 'text-[10.5px] font-semibold uppercase tracking-[0.16em]'
+export const OVERLINE = 'text-[11px] font-semibold uppercase tracking-[0.16em]'
 
 /** One step. `dark` is the rep you're on, set white on black. */
 export function StepRow({
@@ -36,7 +36,7 @@ export function StepRow({
                     className={`text-right text-[13px] tabular-nums tracking-tight ${
  dark
  ? 'pt-[5px] font-bold text-white'
- : 'pt-[3px] font-medium text-neutral-400'
+ : 'pt-[3px] font-medium text-neutral-500'
  }`}
                 >
                     {step.at !== undefined ? mark(step.at) : ''}
@@ -96,7 +96,7 @@ export function RepCard({ rep, label }: { rep: RepStep; label: ReactNode }) {
             className="rounded-xl bg-neutral-950 px-4 pb-4 pt-3.5 text-white"
             aria-live="polite"
         >
-            <p className={`${OVERLINE} text-white/40`}>{label}</p>
+            <p className={`${OVERLINE} text-white/60`}>{label}</p>
             <ol className="mt-3">
                 {rep.steps.map((s, k) => (
                     <StepRow key={k} step={s} last={k === rep.steps.length - 1} dark />

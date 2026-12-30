@@ -45,7 +45,7 @@ export default function SessionSteps({
                     <section key={i} className="flex flex-col gap-3">
                         {firstOfPhase && (
                             <p
-                                className={`${OVERLINE} pb-2 text-neutral-400`}
+                                className={`${OVERLINE} pb-2 text-neutral-600`}
                             >
                                 {PHASE_NAME[phase] ?? phase}
                             </p>

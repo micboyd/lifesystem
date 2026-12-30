@@ -163,7 +163,7 @@ export default function GarminSendPanel({
                         type="button"
                         onClick={() => setShowSteps((v) => !v)}
                         aria-expanded={showSteps}
-                        className="flex items-center gap-1.5 self-start text-[13px] font-medium text-neutral-600 hover:text-neutral-900"
+                        className="-my-1.5 flex min-h-10 items-center gap-1.5 self-start text-[13px] font-medium text-neutral-600 hover:text-neutral-900"
                     >
                         <i className={`fa-solid fa-chevron-${showSteps ? 'up' : 'down'} text-[10px]`} aria-hidden="true" />
                         {showSteps ? 'Hide watch steps' : 'Show watch steps'}

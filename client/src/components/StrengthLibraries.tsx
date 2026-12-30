@@ -744,8 +744,14 @@ function WorkoutViewDrawer({
             footer={
                 w && (
                     <div className="flex w-full flex-wrap items-center justify-end gap-3">
-                        <Button variant="ghost" className="mr-auto" onClick={() => onDelete(w._id)}>
-                            Delete
+                        <Button
+                            variant="ghost"
+                            className="mr-auto max-sm:px-4"
+                            icon="fa-solid fa-trash-can"
+                            aria-label="Delete"
+                            onClick={() => onDelete(w._id)}
+                        >
+                            <span className="hidden sm:inline">Delete</span>
                         </Button>
                         <Button variant="secondary" onClick={() => onEdit(w)}>
                             Edit

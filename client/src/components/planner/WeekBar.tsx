@@ -15,11 +15,11 @@ export default function WeekBar({ week, onWeek }: { week: string; onWeek: (monda
     return (
         <section
             aria-label="Week"
-            className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 flex h-18 items-center justify-between gap-4 border-b border-hairline bg-canvas px-5 sm:px-10 lg:top-18"
+            className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 flex h-18 items-center justify-between gap-3 border-b sm:gap-4 border-hairline bg-canvas px-5 sm:px-10 lg:top-18"
         >
             <p aria-live="polite" className="min-w-0 lg:flex lg:items-baseline lg:gap-4">
                 <span className="block whitespace-nowrap text-[21px] font-medium leading-tight tracking-[-0.02em] text-neutral-900 sm:text-[24px] lg:text-[28px]">{relativeWeekLabel(week, thisMonday)}</span>
-                <span className="block truncate text-[15px] leading-tight text-neutral-600 sm:text-[17px] lg:text-[20px]">
+                <span className="block truncate text-[13px] leading-tight min-[360px]:text-[15px] text-neutral-600 sm:text-[17px] lg:text-[20px]">
                     <span className="sm:hidden">{formatWeekRange(week, end)}</span>
                     <span className="hidden sm:inline">{formatWeekLong(week, end)}</span>
                 </span>

@@ -122,7 +122,7 @@ export function DayNumbers({
                 type="button"
                 aria-expanded={open}
                 onClick={() => setOpen((o) => !o)}
-                className={`inline-flex h-7 items-center gap-1.5 self-start rounded-full px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex h-10 items-center sm:h-7 gap-1.5 self-start rounded-full px-3 text-xs font-medium transition-colors ${
                     open
                         ? 'bg-neutral-900 text-white hover:bg-neutral-700'
                         : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'

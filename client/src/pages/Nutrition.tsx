@@ -22,6 +22,9 @@ const LABELS: Record<NutritionTab, string> = {
     plans: 'Plans',
 }
 
+/** Where the full name would push the last tab off a phone. */
+const SHORT: Partial<Record<NutritionTab, string>> = { shopping: 'Shopping' }
+
 const ICONS: Record<NutritionTab, string> = {
     planner: 'fa-solid fa-table-cells',
     shopping: 'fa-solid fa-cart-shopping',
@@ -86,7 +89,7 @@ export default function Nutrition() {
         <ModuleLayout
             asideLabel="Meals"
             sectionsLabel="Nutrition"
-            sections={NUTRITION_TABS.map((t) => ({ label: LABELS[t], icon: ICONS[t], active: t === tab, onClick: () => goTo(t) }))}
+            sections={NUTRITION_TABS.map((t) => ({ label: LABELS[t], short: SHORT[t], icon: ICONS[t], active: t === tab, onClick: () => goTo(t) }))}
         >
             {(tab === 'planner' || tab === 'shopping' || tab === 'cook') && <WeekBar week={week} onWeek={setWeek} />}
             <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">

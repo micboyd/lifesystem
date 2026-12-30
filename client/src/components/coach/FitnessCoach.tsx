@@ -216,7 +216,7 @@ export default function FitnessCoach({
                                 />
                                 {others.length > 0 && (
                                     <details className="group mt-7">
-                                        <summary className="cursor-pointer list-none text-[14px] font-medium">
+                                        <summary className="flex min-h-11 cursor-pointer list-none items-center text-[14px] font-medium">
                                             <i
                                                 className="fa-solid fa-chevron-right mr-2 text-[10px] transition-transform group-open:rotate-90"
                                                 aria-hidden="true"
@@ -663,7 +663,7 @@ function AreaDrawer({
                     {(x.facts.length > 0 || (x.chart && x.chart.points.length >= 2)) && (
                         <details className="group">
                             <summary
-                                className={`${CAPS} cursor-pointer list-none text-neutral-600 hover:text-neutral-900`}
+                                className={`${CAPS} flex min-h-11 cursor-pointer list-none items-center text-neutral-600 hover:text-neutral-900`}
                             >
                                 <i
                                     className="fa-solid fa-chevron-right mr-2 text-[9px] transition-transform group-open:rotate-90"

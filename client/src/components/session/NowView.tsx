@@ -48,7 +48,7 @@ export default function NowView({ now }: { now: NowState }) {
         <div className="flex flex-col gap-5">
             <header className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className={`${OVERLINE} text-neutral-400`}>
+                    <p className={`${OVERLINE} text-neutral-600`}>
                         {now.phase} · {now.partIndex + 1}/{now.partCount}
                     </p>
                     <h3 className="mt-1 text-xl font-semibold leading-tight tracking-[-0.02em] text-neutral-950">
@@ -98,7 +98,7 @@ export default function NowView({ now }: { now: NowState }) {
 
             {later.length > 0 && (
                 <section>
-                    <p className={`${OVERLINE} mb-3 text-neutral-400`}>
+                    <p className={`${OVERLINE} mb-3 text-neutral-600`}>
                         Then · {later.length} more {later.length === 1 ? label : `${label}s`}
                     </p>
                     <StepTimeline reps={later} />
@@ -107,7 +107,7 @@ export default function NowView({ now }: { now: NowState }) {
 
             {now.upcoming.map((u, n) => (
                 <section key={n}>
-                    <p className={`${OVERLINE} mb-3 text-neutral-400`}>
+                    <p className={`${OVERLINE} mb-3 text-neutral-600`}>
                         {u.phase} · {u.name}
                     </p>
                     <StepTimeline reps={u.reps} />

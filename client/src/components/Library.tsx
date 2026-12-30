@@ -49,7 +49,8 @@ const DEFAULT_PAGE_SIZE = 20
  * - rows with a tick box, a colour bar, name and meta, columns, Open ›;
  * - ticking shows a black bar: how many are ticked, select all on the page or
  *   every match, clear, and Delete — which asks first, listing what goes;
- * - paged 20 at a time, "21–40 of 64".
+ * - paged 20 at a time, "21–40 of 64";
+ * - on phones the tick boxes wait behind "Select", so names get the room.
  *
  * A library only says what its items are (name, colour, meta, columns,
  * categories) and how to delete several at once.
@@ -149,6 +150,8 @@ export default function Library<T extends Item>({
     const [page, setPage] = useState(1)
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
     const [confirming, setConfirming] = useState(false)
+    /** Phones: the tick boxes are out, and tapping a row ticks it. */
+    const [picking, setPicking] = useState(false)
     const [deleting, setDeleting] = useState(false)
     const [now] = useState(() => Date.now())
 
@@ -211,13 +214,21 @@ export default function Library<T extends Item>({
             setPage(1)
         }
 
+    const clearTicks = () => {
+        setSelected(new Set())
+        setPicking(false)
+    }
+    const toggle = (item: T) => setSelected((s) => setTicked(s, [item._id], !s.has(item._id)))
+    // On phones only; from `sm` up the boxes are always there.
+    const ticksOut = picking || ticked.length > 0
+
     async function runDelete() {
         const ids = ticked.map((i) => i._id)
         if (!ids.length) return
         setDeleting(true)
         try {
             await onDelete(ids)
-            setSelected(new Set())
+            clearTicks()
             toast.show(`Deleted ${countOf(ids.length, noun, many)}.`, 'success')
         } catch {
             toast.show(
@@ -227,6 +238,9 @@ export default function Library<T extends Item>({
             setDeleting(false)
         }
     }
+
+    /** A tap on a row: opens it, or ticks it while picking on a phone. */
+    const open = (item: T) => (picking && (!canTick || canTick(item)) ? toggle(item) : onOpen(item))
 
     const cols = `44px 5px minmax(0,2fr) ${columns.map((c) => c.width).join(' ')} 76px`
     const phoneCol = columns.find((c) => c.phone)
@@ -267,7 +281,8 @@ export default function Library<T extends Item>({
                 action={action}
             />
 
-            {ticked.length > 0 ? (
+            {/* Out from the moment Select is tapped, so the first tick doesn't move the rows. */}
+            {ticksOut ? (
                 <div
                     className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 bg-neutral-900 py-1 pl-4 pr-1 text-white"
                     role="region"
@@ -295,18 +310,19 @@ export default function Library<T extends Item>({
                     <button
                         type="button"
                         className={`${CAPS} h-9 text-[#d6d6d6] hover:text-white`}
-                        onClick={() => setSelected(new Set())}
+                        onClick={clearTicks}
                     >
-                        Clear
+                        {picking ? 'Cancel' : 'Clear'}
                     </button>
                     <div className="ml-auto flex items-center gap-1">
-                        {selectionActions?.(
-                            ticked.map((i) => i._id),
-                            () => setSelected(new Set())
-                        )}
+                        {ticked.length > 0 &&
+                            selectionActions?.(
+                                ticked.map((i) => i._id),
+                                clearTicks
+                            )}
                         <button
                             type="button"
-                            disabled={deleting}
+                            disabled={deleting || !ticked.length}
                             onClick={() => setConfirming(true)}
                             className={`inline-flex h-9 items-center gap-2 bg-white px-4 text-neutral-900 hover:bg-neutral-100 disabled:opacity-50 ${CAPS}`}
                         >
@@ -316,7 +332,7 @@ export default function Library<T extends Item>({
                     </div>
                 </div>
             ) : (
-                <p className="flex min-h-11 items-center text-[13px] text-neutral-600">
+                <div className="flex min-h-11 items-center justify-between gap-4 text-[13px] text-neutral-600">
                     <span>
                         <span className="font-medium tabular-nums text-neutral-900">
                             {shown.length.toLocaleString('en-GB')}
@@ -325,7 +341,16 @@ export default function Library<T extends Item>({
                         {shown.length !== items.length &&
                             ` of ${items.length.toLocaleString('en-GB')}`}
                     </span>
-                </p>
+                    {tickable.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => setPicking(true)}
+                            className="-mr-2 h-11 px-2 text-[14px] text-neutral-900 sm:hidden"
+                        >
+                            Select
+                        </button>
+                    )}
+                </div>
             )}
 
             {shown.length === 0 ? (
@@ -377,15 +402,15 @@ export default function Library<T extends Item>({
                                 <Fragment key={item._id}>
                                     {heading && (
                                         <li
-                                            className={`${n === 0 ? '' : 'mt-4'} pb-1 pl-[60px] text-[11px] text-neutral-600 sm:pl-[64px] ${CAPS}`}
+                                            className={`${n === 0 ? '' : 'mt-4'} pb-1 text-[11px] text-neutral-600 sm:pl-[64px] ${ticksOut ? 'pl-[60px]' : ''} ${CAPS}`}
                                         >
                                             {formatLogDate(day, today)}
                                         </li>
                                     )}
                                     <li
                                         style={{ '--lib-cols': cols } as CSSProperties}
-                                        onClick={() => onOpen(item)}
-                                        className={`grid min-h-[60px] cursor-pointer grid-cols-[44px_5px_minmax(0,1fr)_auto] items-center gap-x-3 pr-3.5 transition-colors sm:min-h-16 sm:gap-x-4 sm:[grid-template-columns:var(--lib-cols)] ${
+                                        onClick={() => open(item)}
+                                        className={`grid min-h-[60px] cursor-pointer ${ticksOut ? 'grid-cols-[44px_5px_minmax(0,1fr)_auto]' : 'grid-cols-[5px_minmax(0,1fr)_auto]'} items-center gap-x-3 pr-3.5 transition-colors sm:min-h-16 sm:gap-x-4 sm:[grid-template-columns:var(--lib-cols)] ${
                                             on
                                                 ? 'bg-white shadow-[inset_0_0_0_2px_#111111]'
                                                 : 'bg-[#f4f4f4] hover:bg-[#ededed]'
@@ -394,7 +419,7 @@ export default function Library<T extends Item>({
                                         {canTick && !canTick(item) ? (
                                             <span
                                                 title={cantTick}
-                                                className="grid h-11 w-11 place-items-center text-neutral-500"
+                                                className={`${ticksOut ? 'grid' : 'hidden sm:grid'} h-11 w-11 place-items-center text-neutral-500`}
                                                 onClick={(e) => e.stopPropagation()}
                                             >
                                                 <i
@@ -407,11 +432,8 @@ export default function Library<T extends Item>({
                                             <TickCell
                                                 on={on}
                                                 label={`${on ? 'Untick' : 'Tick'} ${item.name}`}
-                                                onToggle={() =>
-                                                    setSelected((s) =>
-                                                        setTicked(s, [item._id], !on)
-                                                    )
-                                                }
+                                                onToggle={() => toggle(item)}
+                                                className={ticksOut ? 'grid' : 'hidden sm:grid'}
                                             />
                                         )}
                                         <span
@@ -422,11 +444,11 @@ export default function Library<T extends Item>({
                                         <button
                                             type="button"
                                             className="min-w-0 py-2 text-left"
-                                            onClick={(e) => (e.stopPropagation(), onOpen(item))}
+                                            onClick={(e) => (e.stopPropagation(), open(item))}
                                         >
                                             <span className="flex min-w-0 items-center gap-2">
-                                                {/* Phones: two lines, so names that differ at the end stay tellable apart. */}
-                                                <span className="line-clamp-2 font-medium leading-snug sm:line-clamp-1">
+                                                {/* Phones: up to three lines, so names that differ at the end stay tellable apart. */}
+                                                <span className="line-clamp-3 font-medium leading-snug sm:line-clamp-1">
                                                     {item.name}
                                                 </span>
                                                 {tag?.(item)}
@@ -509,11 +531,14 @@ function TickCell({
     mixed = false,
     label,
     onToggle,
+    className = 'grid',
 }: {
     on: boolean
     mixed?: boolean
     label: string
     onToggle: () => void
+    /** Its display, for when it's hidden on phones. */
+    className?: string
 }) {
     return (
         <button
@@ -525,7 +550,7 @@ function TickCell({
                 e.stopPropagation()
                 onToggle()
             }}
-            className="grid h-11 w-11 place-items-center self-center"
+            className={`${className} h-11 w-11 place-items-center self-center`}
         >
             {on ? (
                 <DoneTick label="" size={20} />

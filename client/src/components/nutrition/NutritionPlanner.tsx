@@ -767,21 +767,13 @@ export default function NutritionPlanner({
                         onOpen={setDetail}
                         onAdd={addNext}
                     />
-                    <div className="content-center">
+                    <div className="hidden content-center sm:grid">
                         <TodayFigures day={todayNumbers} />
                     </div>
                 </div>
             )}
 
-            {/* The hero's buttons are hidden on phones, and the kitchen is where the phone is. */}
-            {canCook && !loading && (
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:hidden">
-                    <BarButton onClick={onShopping}>Shopping list</BarButton>
-                    <BarButton onClick={onCook}>Cook the week</BarButton>
-                </div>
-            )}
-
-            <div className={`flex flex-col gap-5 ${isThisWeek ? 'mt-10 sm:mt-12' : 'mt-6 sm:mt-8'}`}>
+            <div className={`flex flex-col gap-4 sm:gap-5 ${isThisWeek ? 'mt-7 sm:mt-12' : 'mt-6 sm:mt-8'}`}>
                 <div className="flex items-center justify-between gap-4">
                     <SectionTitle>Day by day</SectionTitle>
                     <HeroMenu items={weekMenu} />

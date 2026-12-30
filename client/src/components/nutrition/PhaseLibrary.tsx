@@ -8,8 +8,9 @@ import {
     type MacroGoals,
     type NutritionPhase,
 } from '../../types'
-import { formatDateShort, MONTHS, todayKey } from '../../lib/calendar'
+import { formatDateShort, formatWeekRange, MONTHS, todayKey } from '../../lib/calendar'
 import { BarButton, NextAction, NextBlock, PageHero, SectionTitle, Tag } from '../Blok'
+import { currentPhaseTargets } from '../../lib/nutrition'
 import { byClosest } from '../../lib/phaseOrder'
 
 /**
@@ -109,6 +110,8 @@ export default function PhaseLibrary({
             <PageHero
                 eyebrow="Daily targets to steer by"
                 title="Plans"
+                // Phones: the buttons below are hidden, so the menu goes here and New plan by the search box.
+                meta={more}
                 actions={
                     <>
                         {more}
@@ -143,7 +146,7 @@ export default function PhaseLibrary({
                                         ? `${NUTRITION_PHASE_LABELS[lead.kind]} · week ${weekOf(lead)} of ${weeksIn(lead)}`
                                         : `${NUTRITION_PHASE_LABELS[lead.kind]} · starts ${formatDateShort(lead.startDate)}`
                                 }
-                                title={targetSentence(lead.targets) || lead.name}
+                                title={targetSentence(currentPhaseTargets(lead)) || lead.name}
                                 body={
                                     [
                                         lead.name,
@@ -175,6 +178,7 @@ export default function PhaseLibrary({
                             {ordered.map((p) => {
                                 const now = p === current
                                 const past = p.endDate < today
+                                const { calories } = currentPhaseTargets(p)
                                 return (
                                     <button
                                         key={p._id}
@@ -185,7 +189,7 @@ export default function PhaseLibrary({
                                         <p className="label-caps truncate text-[11px]">{monthSpan(p.startDate, p.endDate)}</p>
                                         <p className={`mt-1 truncate ${now ? 'font-semibold' : 'font-medium'}`}>
                                             {NUTRITION_PHASE_LABELS[p.kind]}
-                                            {p.targets.calories ? ` · ${p.targets.calories.toLocaleString('en-GB')}` : ''}
+                                            {calories ? ` · ${calories.toLocaleString('en-GB')}` : ''}
                                             {now ? ' · now' : ''}
                                         </p>
                                         <p className="truncate text-[12px]">{p.name}</p>
@@ -208,7 +212,7 @@ export default function PhaseLibrary({
                             categories={PHASE_CATEGORIES}
                             categoryLabel="Kind"
                             color={(p) => PHASE_HEX[p.kind]}
-                            meta={(p) => `${formatDateShort(p.startDate)} to ${formatDateShort(p.endDate)} · ${targetSummary(p.targets)}`}
+                            meta={(p) => `${formatWeekRange(p.startDate, p.endDate)} · ${targetSummary(currentPhaseTargets(p))}`}
                             tag={(p) => (p === current ? <Tag tone="done">Now</Tag> : null)}
                             columns={[
                                 { head: 'Status', width: '170px', render: (p) => phaseStatus(p, today).label },
@@ -216,6 +220,11 @@ export default function PhaseLibrary({
                             onOpen={openPlan}
                             openLabel="Open"
                             onDelete={onBulkDelete}
+                            action={
+                                <BarButton solid onClick={startNew} className="sm:hidden">
+                                    New plan
+                                </BarButton>
+                            }
                             deleteNote="Meals you’ve planned yourself stay on the planner. This can’t be undone."
                             empty={{ title: 'No plans yet' }}
                         />

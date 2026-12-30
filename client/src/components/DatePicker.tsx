@@ -588,7 +588,7 @@ export default function DatePicker({
           ].join(' ')
         : [
               // Same height, radius, type and focus as every other field (fieldStyles).
-              'group flex h-11 w-full items-center gap-3 rounded-lg border bg-white pl-3.5 pr-3 text-[15px] lg:h-10 outline-none focus-visible:outline-none transition-[border-color,box-shadow] duration-150',
+              'group flex h-11 w-full items-center gap-2 rounded-lg border bg-white pl-3 pr-2.5 text-[15px] sm:gap-3 sm:pl-3.5 sm:pr-3 lg:h-10 outline-none focus-visible:outline-none transition-[border-color,box-shadow] duration-150',
               open
                   ? 'border-neutral-900 shadow-[inset_0_0_0_1px_#111111]'
                   : 'border-neutral-400 hover:border-neutral-900 focus-visible:border-neutral-900 focus-visible:shadow-[inset_0_0_0_1px_#111111]',
@@ -622,7 +622,7 @@ export default function DatePicker({
                     <>
                         {!compact && (
                             <i
-                                className="fa-regular fa-calendar shrink-0 text-sm text-neutral-500"
+                                className="fa-regular fa-calendar shrink-0 text-sm text-neutral-500 max-[359px]:hidden"
                                 aria-hidden="true"
                             />
                         )}
@@ -636,7 +636,7 @@ export default function DatePicker({
                                 onClick={clearValue}
                                 role="button"
                                 aria-label="Clear"
-                                className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-neutral-400 transition-colors duration-150 hover:bg-neutral-200 hover:text-neutral-600"
+                                className="relative grid h-5 w-5 shrink-0 place-items-center rounded-full text-neutral-500 after:absolute after:-inset-2.5 after:content-[''] transition-colors duration-150 hover:bg-neutral-200 hover:text-neutral-600"
                             >
                                 <i className="fa-solid fa-xmark text-[11px]" aria-hidden="true" />
                             </span>

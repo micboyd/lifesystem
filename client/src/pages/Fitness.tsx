@@ -88,7 +88,7 @@ export default function Fitness() {
     /** The Library tab's head, with everything but "New …" in one menu. */
     const libraryHeader = (items: MenuEntry[]) => (
         <div className="mb-6 sm:mb-8">
-            <div className="flex items-end justify-between gap-4">
+            <div className="flex items-center justify-between gap-4 sm:items-end">
                 <PageHero title="Library" className="min-w-0 flex-1" />
                 <DropdownMenu
                     align="right"

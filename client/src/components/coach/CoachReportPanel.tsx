@@ -51,7 +51,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
                     ))}
                 </p>
 
-                <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                <dl className={`mt-6 grid grid-cols-2 gap-3 ${fa ? 'max-sm:*:last:col-span-2' : ''} sm:grid-cols-3 sm:gap-4`}>
                     {fa && (
                         <Stat
                             label="Fitness age"
@@ -157,7 +157,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
 
             {/* Each area: the times at a glance; each area's own panel has the detail */}
             <details className="group">
-                <summary className={`${CAPS} flex cursor-pointer list-none items-center gap-2 text-neutral-600`}>
+                <summary className={`${CAPS} flex min-h-11 cursor-pointer list-none items-center gap-2 text-neutral-600`}>
                     <i className="fa-solid fa-chevron-right text-[10px] transition-transform group-open:rotate-90" aria-hidden />
                     How long each area takes ({by === 'full' ? 'if you do it all' : 'if you do half'})
                 </summary>
@@ -204,7 +204,7 @@ export default function CoachReportPanel({ report: r }: { report: OverallReport 
 
             {r.assumptions.length > 0 && (
                 <details className="group -mt-5">
-                    <summary className={`${CAPS} flex cursor-pointer list-none items-center gap-2 text-neutral-600`}>
+                    <summary className={`${CAPS} flex min-h-11 cursor-pointer list-none items-center gap-2 text-neutral-600`}>
                         <i className="fa-solid fa-chevron-right text-[10px] transition-transform group-open:rotate-90" aria-hidden />
                         About these times
                     </summary>

@@ -5,7 +5,7 @@ import Input from '../Input'
 import Library, { type LibraryCategory, type LibraryColumn, type LibraryExtraSort } from '../Library'
 import { bulkDeleteMeals } from '../../services/bulkDelete'
 import Textarea from '../Textarea'
-import DropdownMenu from '../DropdownMenu'
+import DropdownMenu, { type MenuEntry } from '../DropdownMenu'
 import LineIcon from '../LineIcon'
 import ConfirmModal from '../ConfirmModal'
 import JsonImportPanel from '../JsonImportPanel'
@@ -146,7 +146,7 @@ export default function MealLibrary({
 
     const newMeal = () => setDrawer({ mode: 'create', type: null })
 
-    const more = meals.length > 0 && (
+    const moreMenu = (items: MenuEntry[]) => meals.length > 0 && (
         <DropdownMenu
             align="right"
             trigger={
@@ -155,6 +155,7 @@ export default function MealLibrary({
                 </span>
             }
             items={[
+                ...items,
                 { label: 'Export as JSON', icon: 'fa-solid fa-file-export', onClick: () => downloadMealsJson(meals) },
             ]}
         />
@@ -171,10 +172,11 @@ export default function MealLibrary({
             <PageHero
                 eyebrow={`${meals.length} ${meals.length === 1 ? 'meal' : 'meals'}${trays ? ` · ${trays} batch ${trays === 1 ? 'tray' : 'trays'}` : ''}`}
                 title="Meals"
-                meta={`${meals.length} meals`}
+                // Phones: the buttons below are hidden, so Import joins the menu and New meal sits by the search box.
+                meta={moreMenu([{ label: 'Import', icon: 'fa-solid fa-file-import', onClick: () => setImporting(true) }])}
                 actions={
                     <>
-                        {more}
+                        {moreMenu([])}
                         <BarButton onClick={() => setImporting(true)}>Import</BarButton>
                         <BarButton solid onClick={newMeal}>
                             New meal
@@ -197,6 +199,11 @@ export default function MealLibrary({
                     columns={MEAL_COLUMNS}
                     onOpen={(meal) => setDrawer({ mode: 'view', meal })}
                     onDelete={handleBulkDelete}
+                    action={
+                        <BarButton solid onClick={newMeal} className="sm:hidden">
+                            New meal
+                        </BarButton>
+                    }
                     deleteNote="They come off any days where they’re only planned. Days you’ve already eaten them keep them."
                     empty={{
                         title: 'No meals yet',
@@ -637,7 +644,7 @@ function MealFormDrawer({
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() => toggleType(t)}
-                                    className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors ${
+                                    className={`inline-flex h-10 items-center gap-1.5 sm:h-8 rounded-full px-3 text-[13px] font-medium transition-colors ${
                                         on ? `${c.tile} ${c.text} ring-1 ring-inset ${c.ring}` : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
                                     }`}
                                 >

@@ -10,7 +10,7 @@ import ConfirmModal from '../ConfirmModal'
 import { blankForm, formFrom, inputFrom, readNumber, type FormState } from './planForm'
 import { createNutritionPhase, deleteNutritionPhase, updateNutritionPhase } from '../../services/nutritionPhases'
 import { useToast } from '../../context/ToastContext'
-import { addDays } from '../../lib/calendar'
+import { addDays, formatDateShort } from '../../lib/calendar'
 import { NUTRITION_PHASE_KINDS, NUTRITION_PHASE_LABELS, type NutritionPhase } from '../../types'
 
 const LENGTHS = [4, 8, 12, 16]
@@ -134,6 +134,7 @@ export default function PlanDrawer({
                             <span className={FIELD_LABEL}>Starts</span>
                             <DatePicker
                                 value={form.startDate || null}
+                                displayLabel={form.startDate ? formatDateShort(form.startDate) : undefined}
                                 clearable={false}
                                 onChange={(v) => typeof v === 'string' && set('startDate', v)}
                             />
@@ -142,6 +143,7 @@ export default function PlanDrawer({
                             <span className={FIELD_LABEL}>Ends</span>
                             <DatePicker
                                 value={form.endDate || null}
+                                displayLabel={form.endDate ? formatDateShort(form.endDate) : undefined}
                                 minDate={form.startDate || undefined}
                                 clearable={false}
                                 onChange={(v) => typeof v === 'string' && set('endDate', v)}

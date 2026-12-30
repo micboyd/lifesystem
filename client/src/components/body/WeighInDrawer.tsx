@@ -181,6 +181,7 @@ export default function WeighInDrawer({
                     <DatePicker
                         value={date}
                         maxDate={todayKey()}
+                        clearable={false}
                         onChange={(v) => setDate(typeof v === 'string' ? v : todayKey())}
                     />
                 </div>

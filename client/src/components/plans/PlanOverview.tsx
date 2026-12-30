@@ -184,7 +184,7 @@ export default function PlanOverview({ plan, onOpenWeek }: { plan: TrainingPlan;
                                     <p className="label-caps truncate text-[11px]">{r.phase.start && r.phase.end ? rangeLabel(r.start, r.end) : r.phase.dates?.trim() || weekLabel(mondayOf(r.start))}</p>
                                     <p className={`mt-1 truncate ${now ? 'font-semibold' : 'font-medium'}`}>{r.phase.name}</p>
                                     {(r.phase.focus || now) && (
-                                        <p className="truncate text-[12px]">{[r.phase.focus, now ? 'now' : null].filter(Boolean).join(' · ')}</p>
+                                        <p className="text-[12px] sm:truncate">{[r.phase.focus, now ? 'now' : null].filter(Boolean).join(' · ')}</p>
                                     )}
                                     {now && (
                                         <div className="mt-2 h-1 bg-white">

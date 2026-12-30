@@ -232,7 +232,7 @@ export function BringInput({
                             key={s}
                             type="button"
                             onClick={() => add(s)}
-                            className="inline-flex items-center gap-1 rounded-full border border-dashed border-neutral-300 px-2.5 py-1 text-xs text-neutral-500 hover:border-neutral-400 hover:text-neutral-800"
+                            className="inline-flex items-center gap-1 rounded-full border border-dashed border-neutral-300 px-2.5 py-2.5 text-xs text-neutral-500 sm:py-1 hover:border-neutral-400 hover:text-neutral-800"
                         >
                             <i className="fa-solid fa-plus text-[9px]" aria-hidden="true" />
                             {s}
