@@ -267,18 +267,18 @@ describe('timing', () => {
 })
 
 describe('cooking it', () => {
-    it('times the oven from when the tray really went in', () => {
+    it('says what’s on the go and about how long it takes', () => {
         const p = plan()
         const tray = p.steps.find((s) => s.kind === 'cook')!
-        const going = onTheGo(p.steps, { [tray.id]: 1_000_000 })
-        expect(going).toEqual([expect.objectContaining({ id: tray.id, due: 1_000_000 + 20 * 60_000, heat: 'oven' })])
-        expect(onTheGo(p.steps, { [tray.id]: 1, [going[0].next!]: 2 }).map((g) => g.id)).toEqual([going[0].next])
+        const going = onTheGo(p.steps, { [tray.id]: true })
+        expect(going).toEqual([expect.objectContaining({ id: tray.id, mins: 20, heat: 'oven' })])
+        expect(onTheGo(p.steps, { [tray.id]: true, [going[0].next!]: true }).map((g) => g.id)).toEqual([going[0].next])
     })
 
     it('counts down the plan', () => {
         const p = plan()
         expect(minutesLeft(p, {})).toBe(p.total)
-        expect(minutesLeft(p, Object.fromEntries(p.steps.map((s) => [s.id, 1])))).toBe(0)
+        expect(minutesLeft(p, Object.fromEntries(p.steps.map((s) => [s.id, true as const])))).toBe(0)
     })
 
     it('rounds times to something believable', () => {

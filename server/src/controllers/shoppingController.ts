@@ -62,14 +62,33 @@ async function ensure(req: AuthRequest): Promise<IShoppingList> {
     }
 }
 
+/** How far back "you may still have this" looks. */
+const RECENT_WEEKS = 12
+
+/** What was sorted on the lists of the weeks before, and the latest week each was. */
+async function recentlyGot(req: AuthRequest): Promise<{ key: string; week: string }[]> {
+    const { user, week } = where(req)
+    const from = new Date(`${week}T00:00:00Z`)
+    from.setUTCDate(from.getUTCDate() - RECENT_WEEKS * 7)
+    const lists = await ShoppingList.find({ user, week: { $gte: from.toISOString().slice(0, 10), $lt: week } })
+        .select('week got ticked have')
+        .sort({ week: 1 })
+        .lean()
+    // Oldest first, so the latest week wins. Lists not opened since may still have the older kind of tick.
+    const latest = new Map<string, string>()
+    for (const l of lists) for (const key of [...(l.got ?? []).map((g) => g.key), ...[...(l.ticked ?? []), ...(l.have ?? [])].map(buyKey)]) if (key) latest.set(key, l.week)
+    return [...latest].map(([key, week]) => ({ key, week }))
+}
+
 async function send(req: AuthRequest, res: Response) {
-    const list = await read(req)
+    const [list, recent] = await Promise.all([read(req), recentlyGot(req)])
     res.json({
         message: 'OK',
         data: {
             week: weekOf(req.query.week),
             items: (list?.groups ?? []).filter((g) => g.kind === 'item').map(({ id, name, count }) => ({ id, name, count })),
             got: (list?.got ?? []).map(({ key, grams, qty }) => ({ key, grams, qty })),
+            recent,
         },
     })
 }

@@ -1,4 +1,5 @@
 import { AISLES, aisleOf, type Aisle } from './aisles'
+import { parseDateKey } from './calendar'
 import { basePortions } from './recipe'
 import type { WeekMeal } from './weekFood'
 import type { ShoppingGot, ShoppingItem } from '../types'
@@ -139,6 +140,47 @@ export function byAisle(lines: ShoppingLine[]): { aisle: Aisle; lines: ShoppingL
         aisle,
         lines: lines.filter((l) => l.aisle === aisle).sort((a, b) => a.name.localeCompare(b.name)),
     })).filter((g) => g.lines.length > 0)
+}
+
+// ─── Check for these first ──────────────────────────────────────────────────────
+
+/** Weeks something's likely to last. Aisles not here are bought to be eaten that week. */
+const LASTS: Partial<Record<Aisle, number>> = { Cupboard: 6, Frozen: 6, Other: 6, 'Check you have': 12 }
+/** Fresh, but it sits around: a bag of onions outlives the recipe. */
+const KEEPS = /\b(?:(?<!spring )onions?|garlic|ginger|potato(?:es)?|carrots?|lemons?|limes?|butter|cheddar|parmesan|eggs?)\b/i
+
+export interface MaybeHave {
+    line: ShoppingLine
+    /** How many weeks back it was last on a list. */
+    weeksAgo: number
+}
+
+/** Whole weeks between two Mondays. */
+function weeksBetween(from: string, to: string): number {
+    const day = (key: string) => {
+        const { year, month, day } = parseDateKey(key)
+        return Date.UTC(year, month, day)
+    }
+    return Math.round((day(to) - day(from)) / (7 * 86_400_000))
+}
+
+/**
+ * The lines you may well still have, as you bought them not long ago and they
+ * keep. A hunch, not an inventory: it knows nothing of how much is left, and
+ * the lines stay on the list. Ones needing more than was got this week are
+ * left out, as you've already looked.
+ */
+export function maybeHave(lines: ShoppingLine[], recent: { key: string; week: string }[], week: string): MaybeHave[] {
+    const last = new Map(recent.map((r) => [buyKey(r.key), r.week]))
+    return lines
+        .flatMap((line) => {
+            const got = last.get(line.key)
+            if (!got || line.more) return []
+            const weeksAgo = weeksBetween(got, week)
+            const lasts = LASTS[line.aisle] ?? (KEEPS.test(line.name) ? 2 : 0)
+            return weeksAgo >= 1 && weeksAgo <= lasts ? [{ line, weeksAgo }] : []
+        })
+        .sort((a, b) => a.weeksAgo - b.weeksAgo || a.line.name.localeCompare(b.line.name))
 }
 
 /** An ingredient's amount in a recipe: "400 g", "×5", or "×5 · 400 g". */

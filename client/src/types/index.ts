@@ -1161,6 +1161,8 @@ export interface ShoppingList {
     week: string
     items: ShoppingItem[]
     got: ShoppingGot[]
+    /** What the weeks before had sorted, and the latest week each was. */
+    recent?: { key: string; week: string }[]
 }
 
 export const TIMEBOX_CATEGORIES = ['work', 'personal', 'health', 'learning', 'social', 'travel'] as const

@@ -7,7 +7,7 @@ import PackSizes from './PackSizes'
 import { useShopping } from './useShopping'
 import { useWeekEntries } from './useWeekEntries'
 import { deletePackSize, listPackSizes, savePackSize } from '../../services/packSizes'
-import { byAisle, twoColumns, lineAmount, packAmount, shoppingLines, type PackSize, type ShoppingLine } from '../../lib/shopping'
+import { byAisle, twoColumns, lineAmount, maybeHave, packAmount, shoppingLines, type MaybeHave, type PackSize, type ShoppingLine } from '../../lib/shopping'
 import { daysAhead, weekFood } from '../../lib/weekFood'
 import { todayKey } from '../../lib/calendar'
 import { useToast } from '../../context/ToastContext'
@@ -74,6 +74,7 @@ export default function ShoppingTab({
     const food = useMemo(() => weekFood(plan.entries ?? [], meals, week, today), [plan.entries, meals, week, today])
     const lines = useMemo(() => (shop.list ? shoppingLines(food.meals, shop.list.items, shop.list.got) : []), [food, shop.list])
     const aisles = useMemo(() => byAisle(lines), [lines])
+    const maybe = useMemo(() => maybeHave(lines, shop.list?.recent ?? [], week), [lines, shop.list, week])
     const left = lines.filter((l) => !l.done).length
     const portions = food.meals.reduce((n, m) => n + m.dates.length, 0)
     const over = daysAhead(week, today) === null
@@ -144,6 +145,8 @@ export default function ShoppingTab({
                             </div>
                         </div>
                     )}
+
+                    {maybe.length > 0 && !over && <CheckFirst key={week} week={week} maybe={maybe} onTick={shop.tick} />}
 
                     {/* Phones: how far you've got, in view all the way round the shop. */}
                     {left > 0 && (
@@ -242,6 +245,67 @@ export default function ShoppingTab({
 
             <PackSizes open={sizing} onClose={() => setSizing(false)} lines={lines} sizes={sizes} onSave={saveSize} onRemove={removeSize} />
         </div>
+    )
+}
+
+const CHECKED_KEY = 'nutrition.shopChecked'
+
+/**
+ * Things you bought not long ago, to look for before you go. Only a hunch, so
+ * they're still on the list below too; ticking one here ticks it there. Folds
+ * away once you've looked, and stays folded for that week.
+ */
+function CheckFirst({ week, maybe, onTick }: { week: string; maybe: MaybeHave[]; onTick: (line: ShoppingLine, done: boolean) => void }) {
+    const [open, setOpen] = useState(() => localStorage.getItem(CHECKED_KEY) !== week)
+    const fold = (next: boolean) => {
+        setOpen(next)
+        try {
+            if (next) localStorage.removeItem(CHECKED_KEY)
+            else localStorage.setItem(CHECKED_KEY, week)
+        } catch {
+            // It still folds, it just won't be remembered.
+        }
+    }
+    const left = maybe.filter((m) => !m.line.done).length
+    if (!open || left === 0)
+        return (
+            <button
+                type="button"
+                aria-expanded={false}
+                disabled={left === 0}
+                onClick={() => fold(true)}
+                className="mt-6 flex min-h-11 w-full items-center gap-2.5 text-left text-[15px] text-neutral-600"
+            >
+                <DoneTick size={16} />
+                <span className="flex-1">Checked what you have in</span>
+                {left > 0 && <span className="text-[13px]">Show</span>}
+            </button>
+        )
+    return (
+        <section className="mt-6 bg-tint-nutrition p-4 text-neutral-900 sm:mt-8 sm:p-5" aria-label="Check for these first">
+            <h2 className="text-[17px] font-medium">Check for these first</h2>
+            <p className="mt-1 text-[14px]">You bought them not long ago, so you may still have some. Tap any you’ve got.</p>
+            <ul className="mt-4 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                {maybe.map(({ line: l, weeksAgo }) => (
+                    <li key={l.key}>
+                        <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={l.done}
+                            onClick={() => onTick(l, !l.done)}
+                            className="flex min-h-[52px] w-full items-center gap-3 bg-white px-3.5 py-2 text-left"
+                        >
+                            {l.done ? <DoneTick size={24} /> : <span className="h-6 w-6 shrink-0 border-[1.5px] border-neutral-400 bg-white" aria-hidden="true" />}
+                            <span className={`min-w-0 flex-1 text-[15px] leading-snug ${l.done ? 'text-neutral-500 line-through' : ''}`}>{l.name}</span>
+                            <span className="shrink-0 text-[13px] text-neutral-600">{weeksAgo === 1 ? 'Last week' : `${weeksAgo} weeks ago`}</span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <button type="button" onClick={() => fold(false)} className="mt-2 min-h-11 text-[14px] underline underline-offset-4">
+                I’ve checked
+            </button>
+        </section>
     )
 }
 

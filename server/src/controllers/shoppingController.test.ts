@@ -54,6 +54,7 @@ describe('a week’s list', () => {
         week: string
         items: { id: string; name: string; count: number }[]
         got: { key: string; grams: number | null; qty: number | null }[]
+        recent: { key: string; week: string }[]
     }
     async function call(fn: (req: AuthRequest, res: Response) => Promise<void>, body = {}, params = {}, week = WEEK): Promise<Sent> {
         let sent: unknown
@@ -93,6 +94,24 @@ describe('a week’s list', () => {
         expect(items).toMatchObject([{ name: 'Foil', count: 2 }])
         expect((await call(getShopping, {}, {}, '2027-01-11')).items).toEqual([])
         expect((await call(deleteShoppingItem, {}, { id: items[0].id })).items).toEqual([])
+    })
+
+    it('remembers what earlier weeks got, and the latest time', async () => {
+        const got = (key: string) => ({ key, grams: 1, qty: 0 })
+        await ShoppingList.create([
+            { user, week: '2027-05-03', got: [got('rice'), got('honey')] },
+            { user, week: '2027-05-10', got: [got('rice')], have: ['Olive oil'] },
+            { user, week: '2027-05-17', got: [got('this week')] },
+            { user, week: '2027-05-24', got: [got('later')] },
+            { user, week: '2027-01-11', got: [got('long ago')] },
+            { user: new mongoose.Types.ObjectId(), week: '2027-05-10', got: [got('someone else')] },
+        ])
+        const { recent } = await call(getShopping, {}, {}, '2027-05-17')
+        expect(recent.sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+            { key: 'honey', week: '2027-05-03' },
+            { key: 'olive oil', week: '2027-05-10' },
+            { key: 'rice', week: '2027-05-10' },
+        ])
     })
 
     it('carries over ticks from before, and leaves the old meals out', async () => {

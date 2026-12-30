@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyKey, byAisle, lineAmount, lineKey, packAmount, packCount, packFor, packKey, shoppingLines, type PackSize, twoColumns } from './shopping'
+import { buyKey, byAisle, lineAmount, lineKey, maybeHave, packAmount, packCount, packFor, packKey, shoppingLines, type PackSize, twoColumns } from './shopping'
 import type { WeekMeal } from './weekFood'
 import type { Meal, MealIngredient } from '../types'
 
@@ -182,5 +182,35 @@ describe('twoColumns', () => {
     it('copes with one aisle or none', () => {
         expect(split(4)).toEqual([[0], []])
         expect(split()).toEqual([[], []])
+    })
+})
+
+describe('what you may still have', () => {
+    const WEEK = '2027-01-04'
+    const names = ['Basmati rice (dry)', 'Chicken breast (raw)', 'Spring onions', 'Red onions', 'Broccoli', 'Paprika', 'Passata']
+    const lines = (got: Parameters<typeof shoppingLines>[2] = []) => shoppingLines([making('A', names.map((n) => g(n, 100)), 1)], [], got)
+    const on = (week: string) => names.map((n) => ({ key: buyKey(n), week }))
+    const have = (week: string) => maybeHave(lines(), on(week), WEEK).map((m) => m.line.name)
+
+    it('is things that keep, not what was bought to be eaten', () => {
+        expect(have('2026-12-28')).toEqual(['Basmati rice', 'Paprika', 'Passata', 'Red onions'])
+    })
+
+    it('forgets them in time, spices last', () => {
+        expect(have('2026-12-07')).toEqual(['Basmati rice', 'Paprika', 'Passata'])
+        expect(have('2026-11-02')).toEqual(['Paprika'])
+        expect(have('2026-09-28')).toEqual([])
+    })
+
+    it('says how long ago, latest first, and only what’s on the list', () => {
+        const recent = [{ key: 'passata', week: '2026-12-14' }, { key: 'paprika', week: '2026-12-28' }, { key: 'honey', week: '2026-12-28' }]
+        expect(maybeHave(lines(), recent, WEEK).map((m) => [m.line.name, m.weeksAgo])).toEqual([['Paprika', 1], ['Passata', 3]])
+    })
+
+    it('keeps one you’ve ticked, but not one you’re already getting more of', () => {
+        const got = [{ key: 'passata', grams: 100, qty: 0 }, { key: 'paprika', grams: 50, qty: 0 }]
+        const m = maybeHave(lines(got), on('2026-12-28'), WEEK)
+        expect(m.find((x) => x.line.name === 'Passata')?.line.done).toBe(true)
+        expect(m.some((x) => x.line.name === 'Paprika')).toBe(false)
     })
 })

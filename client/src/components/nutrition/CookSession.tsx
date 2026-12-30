@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { minutesLeft, onTheGo, roughTime, type CookStep, type OnTheGo } from '../../lib/cookPlan'
 import { DoneTick } from '../Blok'
 import CookScreen, { Checklist, GatherScreen, StepScreen, toggled, type CookSheet } from './CookScreen'
@@ -9,9 +9,9 @@ import type { SavedSession } from './savedCook'
 /**
  * Cooking the week, on the same screen as cooking one meal (CookScreen): gather
  * everything, then a step at a time in the plan's order. What a week adds is
- * what's in the oven and on the hob, along the top as the time it's ready,
- * worked out from when you actually pressed Next, not a running countdown.
- * Tapping one that's ready brings its step up. Progress is kept on the device.
+ * what's in the oven and on the hob, along the top with about how long each
+ * takes. Estimates only, no clock times or countdowns: you go at your own pace.
+ * Tapping one brings up the step it's for. Progress is kept on the device.
  */
 export default function CookSession({
     session,
@@ -31,13 +31,6 @@ export default function CookSession({
     const { steps } = plan
     const isLeft = (s: CookStep) => done[s.id] === undefined
 
-    // Only the wording around "ready" depends on the clock, so a slow tick will do.
-    const [now, setNow] = useState(() => Date.now())
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 10_000)
-        return () => window.clearInterval(timer)
-    }, [])
-
     // A step picked by hand (a tile, the list, Back); otherwise the next one to do.
     const [picked, setPicked] = useState<string | null>(null)
     const step = steps.find((s) => s.id === picked) ?? steps.find(isLeft) ?? steps[steps.length - 1]
@@ -46,8 +39,8 @@ export default function CookSession({
     const colour = useMemo(() => mealColours(steps), [steps])
     const going = onTheGo(steps, done)
     const at = steps.indexOf(step)
-    const doneAt = done[step.id]
-    const waiting = going.find((g) => g.next === step.id && g.due > now)
+    const isDone = !isLeft(step)
+    const waiting = going.find((g) => g.next === step.id)
 
     // Getting everything out is its own screen, so the numbers start after it, as they do for one meal.
     const gather = steps.find((s) => s.kind === 'gather')
@@ -55,12 +48,11 @@ export default function CookSession({
     const isPrep = step === gather
     const number = cooking.indexOf(step) + 1
 
-    const following = doneAt !== undefined ? steps[at + 1] : undefined
+    const following = isDone ? steps[at + 1] : undefined
     const last = !following && !steps.some((s) => s !== step && isLeft(s))
     const next = () => {
         if (last) return onFinish()
-        setNow(Date.now())
-        if (doneAt === undefined) onChange({ ...session, done: { ...done, [step.id]: Date.now() } })
+        if (!isDone) onChange({ ...session, done: { ...done, [step.id]: true } })
         // Looking back over done steps goes on one at a time; otherwise it's the next one to do.
         setPicked(following?.id ?? null)
     }
@@ -129,7 +121,6 @@ export default function CookSession({
                                 key={g.id}
                                 item={g}
                                 colour={colour(steps.find((s) => s.id === g.id)?.meals ?? [])}
-                                now={now}
                                 onOpen={g.next ? () => setPicked(g.next!) : undefined}
                             />
                         ))}
@@ -147,7 +138,7 @@ export default function CookSession({
                 <GatherScreen makes={makes}>
                     <Notes notes={step.notes} />
                     {ingredients(true)}
-                    {kit && doneAt === undefined && (
+                    {kit && !isDone && (
                         <section className="mt-3 flex flex-col gap-4">
                             <h3 className="text-xl font-medium text-neutral-900">Pans and trays</h3>
                             {kit}
@@ -168,9 +159,9 @@ export default function CookSession({
                         </>
                     }
                 >
-                    {doneAt !== undefined ? (
+                    {isDone ? (
                         <p className="text-sm text-neutral-500">
-                            Done at {clock(doneAt)}.{' '}
+                            You’ve done this one.{' '}
                             <button type="button" onClick={undo} className="min-h-11 font-medium text-neutral-900 underline underline-offset-4">
                                 Not done yet
                             </button>
@@ -180,7 +171,7 @@ export default function CookSession({
                     )}
                     {waiting && (
                         <p className="bg-[#f4f4f4] px-4 py-3.5 text-[15px] text-neutral-900">
-                            Not ready until {clock(waiting.due)}. Nothing to do until then.
+                            Wait for this first: {waiting.label}, about {waiting.mins} min {WHERE[waiting.heat]}.
                         </p>
                     )}
                     {step.amounts.length > 0 && (
@@ -214,36 +205,26 @@ function Notes({ notes }: { notes: string[] }) {
 /** Steps where you measure things out, so each line ticks off as it goes in. */
 const MEASURED = new Set<CookStep['kind']>(['prep', 'cook', 'staple'])
 
-const clock = (ms: number) =>
-    new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const WHERE: Record<OnTheGo['heat'], string> = { oven: 'in the oven', hob: 'on the hob', rest: 'left alone' }
 
-/** "About 3 min, then 20 min in the oven." */
+/** "About 3 min, then about 20 min in the oven." */
 function timing(s: CookStep): string {
     const hands = `About ${s.hands} min`
     if (!s.passive) return `${hands}.`
     if (s.kind === 'preheat')
         return `Takes about ${s.passive.mins} min to heat. Carry on while it does.`
-    const where =
-        s.passive.heat === 'oven'
-            ? 'in the oven'
-            : s.passive.heat === 'hob'
-              ? 'on the hob'
-              : 'to leave it'
-    return `${hands}, then ${s.passive.mins} min ${where}. Press Next when it goes on.`
+    return `${hands}, then about ${s.passive.mins} min ${WHERE[s.passive.heat]}. Set a timer, then press Next.`
 }
 
 function GoingTile({
     item,
     colour,
-    now,
     onOpen,
 }: {
     item: OnTheGo
     colour: string
-    now: number
     onOpen?: () => void
 }) {
-    const ready = item.due <= now
     const icon =
         item.heat === 'oven'
             ? 'fa-solid fa-fire-burner'
@@ -263,14 +244,14 @@ function GoingTile({
                     {item.label}
                 </span>
                 <span className="block text-[15px] font-medium leading-tight tabular-nums">
-                    {ready ? 'Ready now' : clock(item.due)}
+                    About {item.mins} min
                 </span>
             </span>
         </>
     )
-    const cls = `flex h-14 items-center gap-3 pr-3.5 ${ready ? 'bg-neutral-900 text-white' : 'bg-[#f4f4f4] text-neutral-900'}`
+    const cls = 'flex h-14 items-center gap-3 bg-[#f4f4f4] pr-3.5 text-neutral-900'
     return (
-        <li className="shrink-0" aria-live={ready ? 'polite' : undefined}>
+        <li className="shrink-0">
             {onOpen ? (
                 <button type="button" onClick={onOpen} className={cls}>
                     {inner}

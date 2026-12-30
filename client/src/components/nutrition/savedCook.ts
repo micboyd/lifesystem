@@ -1,15 +1,15 @@
-import type { CookPlan, DoneAt } from '../../lib/cookPlan'
+import type { CookPlan, Done } from '../../lib/cookPlan'
 
 /**
  * The cooking session under way, kept on this device: the plan as it was when
- * you started (so editing the planner mid-cook doesn't move the steps) and when
- * each step was done.
+ * you started (so editing the planner mid-cook doesn't move the steps) and which
+ * steps are done.
  */
 export interface SavedSession {
     /** The week being cooked: its Monday. */
     from: string
     plan: CookPlan
-    done: DoneAt
+    done: Done
     /** Ingredients ticked as got out, by their place in the list. */
     got?: number[]
     startedAt: number

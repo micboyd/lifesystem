@@ -963,24 +963,25 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ─── Cooking it ─────────────────────────────────────────────────────────────────
 
-/** Which steps are done and when (ms), kept so a locked phone picks up where it was. */
-export type DoneAt = Record<string, number>
+/** Which steps are done, kept so a locked phone picks up where it was. Not when: you go at your own pace. */
+export type Done = Record<string, true>
 
 export interface OnTheGo {
     /** The step that started it. */
     id: string
     label: string
     heat: Heat
-    /** When it's ready, from when it actually went on. */
-    due: number
+    /** About how long it takes, in minutes. */
+    mins: number
     /** The step to do when it's ready. */
     next?: string
 }
 
-/** What's in the oven and on the hob right now, soonest first. */
-export function onTheGo(steps: CookStep[], done: DoneAt): OnTheGo[] {
+/** What's in the oven and on the hob right now, in the order the plan has them ready. */
+export function onTheGo(steps: CookStep[], done: Done): OnTheGo[] {
     const out: OnTheGo[] = []
-    for (const s of steps) {
+    const ends = (s: CookStep) => s.start + s.hands + (s.passive?.mins ?? 0)
+    for (const s of [...steps].sort((a, b) => ends(a) - ends(b))) {
         if (!s.passive || done[s.id] === undefined) continue
         const next = steps.find((x) => x.after === s.id)
         // The oven heating up is over once the first tray's in.
@@ -988,13 +989,13 @@ export function onTheGo(steps: CookStep[], done: DoneAt): OnTheGo[] {
             ? done[next.id] !== undefined
             : steps.some((x) => x.kind === 'cook' && x.passive?.heat === 'oven' && done[x.id] !== undefined)
         if (over) continue
-        out.push({ id: s.id, label: s.passive.label, heat: s.passive.heat, due: done[s.id] + s.passive.mins * 60_000, ...(next ? { next: next.id } : {}) })
+        out.push({ id: s.id, label: s.passive.label, heat: s.passive.heat, mins: s.passive.mins, ...(next ? { next: next.id } : {}) })
     }
-    return out.sort((a, b) => a.due - b.due)
+    return out
 }
 
 /** Minutes left on the plan from the first step not done. */
-export function minutesLeft(plan: CookPlan, done: DoneAt): number {
+export function minutesLeft(plan: CookPlan, done: Done): number {
     const next = plan.steps.find((s) => done[s.id] === undefined)
     return next ? plan.total - next.start : 0
 }
