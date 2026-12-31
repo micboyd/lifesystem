@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_MEALS, BBQ, BOXED, busyWeek, CREAMY, EGGS, entry, FAJITA, GREEK, MOZZARELLA, THAI, TIKKA, YOGURT } from './__cookFixtures'
-import { bucketOf, buildCookPlan, defaultCookDay, inOneGo, minutesLeft, onTheGo, roughTime, sortMeals, stepNumbers, type CookPlan, type KitCount } from './cookPlan'
+import { bucketOf, buildCookPlan, cookBatches, cookDayFor, inBatch, inOneGo, minutesLeft, onTheGo, roughTime, sortMeals, stepNumbers, type CookPlan, type KitCount } from './cookPlan'
 import { spoons, wholeOnes } from './cookMeasures'
 import type { Meal, MealPlanEntry } from '../types'
 import { minutesIn, parseMethod, prepClauses } from './cookRecipe'
@@ -70,9 +70,30 @@ describe('what gets cooked', () => {
     })
 
     it('cooks the day before a week that’s still ahead', () => {
-        expect(defaultCookDay('2026-12-28', '2026-12-23')).toBe('2026-12-27')
-        expect(defaultCookDay('2026-12-21', '2026-12-23')).toBe('2026-12-23')
-        expect(defaultCookDay('2026-12-28', '2026-12-28')).toBe('2026-12-28')
+        const [sunday] = cookBatches('2026-12-28', [0])
+        expect(sunday).toEqual({ day: '2026-12-27', from: '2026-12-28', to: '2027-01-03' })
+        expect(cookDayFor(sunday, '2026-12-23')).toBe('2026-12-27')
+        expect(cookDayFor(cookBatches('2026-12-21', [0])[0], '2026-12-23')).toBe('2026-12-23')
+        expect(cookDayFor(sunday, '2026-12-28')).toBe('2026-12-28')
+    })
+
+    it('splits the week at each cook day', () => {
+        expect(cookBatches('2026-12-28', [3, 0, 3])).toEqual([
+            { day: '2026-12-27', from: '2026-12-28', to: '2026-12-30' },
+            { day: '2026-12-30', from: '2026-12-31', to: '2027-01-03' },
+        ])
+        expect(cookBatches('2026-12-28', [])).toEqual(cookBatches('2026-12-28', [0]))
+        expect(cookBatches('2026-12-28', [1, 6]).map((b) => [b.from, b.to])).toEqual([
+            // With no Sunday cook, the first one still takes the week from Monday.
+            ['2026-12-28', '2027-01-02'],
+            ['2027-01-03', '2027-01-03'],
+        ])
+        const [, wed] = cookBatches('2026-12-28', [0, 3])
+        const rows = [
+            { meal: BBQ, dates: ['2026-12-28', '2026-12-30', '2026-12-31'] },
+            { meal: EGGS, dates: ['2026-12-29'] },
+        ]
+        expect(inBatch(rows, wed)).toEqual([{ meal: BBQ, dates: ['2026-12-31'] }])
     })
 })
 

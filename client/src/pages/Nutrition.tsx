@@ -8,6 +8,8 @@ import PhasesTab from '../components/nutrition/PhasesTab'
 import ShoppingTab from '../components/nutrition/ShoppingTab'
 import CookTab from '../components/nutrition/CookTab'
 import WeekBar from '../components/planner/WeekBar'
+import CookDaysBar from '../components/nutrition/CookDaysBar'
+import { loadCookDays, saveCookDays } from '../components/nutrition/cookDays'
 import { useAuth } from '../context/AuthContext'
 import { listMeals } from '../services/meals'
 import { todayKey } from '../lib/calendar'
@@ -78,6 +80,13 @@ export default function Nutrition() {
         goTo('meals', from)
     }
 
+    // The days the week's cooking is split across: shopping and Cook both go by them.
+    const [cookDays, setCookDays] = useState(loadCookDays)
+    const changeCookDays = (days: number[]) => {
+        setCookDays(days)
+        saveCookDays(days)
+    }
+
     const [meals, setMeals] = useState<Meal[]>([])
     const [loading, setLoading] = useState(true)
     const reloadMeals = useCallback(() => listMeals().then(setMeals), [])
@@ -91,7 +100,12 @@ export default function Nutrition() {
             sectionsLabel="Nutrition"
             sections={NUTRITION_TABS.map((t) => ({ label: LABELS[t], short: SHORT[t], icon: ICONS[t], active: t === tab, onClick: () => goTo(t) }))}
         >
-            {(tab === 'planner' || tab === 'shopping' || tab === 'cook') && <WeekBar week={week} onWeek={setWeek} />}
+            {(tab === 'planner' || tab === 'shopping' || tab === 'cook') && (
+                <>
+                    <WeekBar week={week} onWeek={setWeek} />
+                    <CookDaysBar days={cookDays} onChange={changeCookDays} />
+                </>
+            )}
             <main className="px-5 pb-24 pt-5 sm:px-10 sm:pt-8">
                 {loading && tab !== 'plans' ? (
                     <div className="grid place-items-center py-16">
@@ -112,12 +126,13 @@ export default function Nutrition() {
                     <ShoppingTab
                         meals={meals}
                         week={week}
+                        cookDays={cookDays}
                         onPlanner={() => goTo('planner')}
                         onCook={() => goTo('cook')}
                         onOpenMeal={(id, portions) => openMeal(id, 'shopping', portions)}
                     />
                 ) : tab === 'cook' ? (
-                    <CookTab meals={meals} week={week} onPlanner={() => goTo('planner')} onOpenMeal={(id) => openMeal(id, 'cook')} />
+                    <CookTab meals={meals} week={week} cookDays={cookDays} onPlanner={() => goTo('planner')} onOpenMeal={(id) => openMeal(id, 'cook')} />
                 ) : tab === 'meals' ? (
                     <MealLibrary
                         meals={meals}

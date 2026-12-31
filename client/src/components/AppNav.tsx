@@ -19,6 +19,7 @@ export function isActive(pathname: string, to: string): boolean {
 /** The top bar's links on wide screens. Everything else lives in the menu. */
 const TOP_LINKS: { to: string; label: string }[] = [
     { to: '/', label: 'Today' },
+    { to: '/round-up', label: 'Round-up' },
     { to: '/calendar', label: 'Calendar' },
     { to: '/goals', label: 'Goals' },
     { to: '/fitness', label: 'Fitness' },

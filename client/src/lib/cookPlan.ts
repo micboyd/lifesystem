@@ -1049,10 +1049,44 @@ export function minutesLeft(plan: CookPlan, done: Done): number {
     return next ? plan.total - next.start : 0
 }
 
-/** The day to cook on by default: today mid-week, or the day before a week that's still ahead. */
-export function defaultCookDay(from: string, today: string): string {
-    const before = addDays(from, -1)
-    return before > today ? before : today
+/** The day a cook is done on: its own day, or today once that's been and gone. */
+export function cookDayFor(batch: CookBatch, today: string): string {
+    return batch.day > today ? batch.day : today
+}
+
+/**
+ * Days you can cook a week on, as days on from the Sunday before it: 0 is that
+ * Sunday, 1 the Monday, up to 6 the Saturday. The week's own Sunday is the next
+ * week's 0.
+ */
+export const COOK_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+export const MAX_COOK_DAYS = 3
+
+/** One cook of the week: the day it's done on, and the days it feeds. */
+export interface CookBatch {
+    day: string
+    from: string
+    to: string
+}
+
+/** The week (its Monday) split at each cook day. Each cook feeds from the day after it to the next cook's day. */
+export function cookBatches(week: string, offsets: number[]): CookBatch[] {
+    const days = [...new Set(offsets.filter((o) => o >= 0 && o <= 6))].sort((a, b) => a - b)
+    if (!days.length) days.push(0)
+    return days.map((o, n) => {
+        const day = addDays(week, o - 1)
+        const next = days[n + 1]
+        // A cook feeds the days after it, up to and including the next cook's day. The
+        // first one takes the week from Monday, so no day goes without.
+        return { day, from: n === 0 ? week : addDays(week, o), to: next === undefined ? addDays(week, 6) : addDays(week, next - 1) }
+    })
+}
+
+/** Just the portions a cook feeds. Meals with none left out. */
+export function inBatch<T extends { dates: string[] }>(meals: T[], batch: CookBatch): T[] {
+    return meals
+        .map((m) => ({ ...m, dates: m.dates.filter((d) => d >= batch.from && d <= batch.to) }))
+        .filter((m) => m.dates.length > 0)
 }
 
 /** "1 h 50 min", to the nearest five once it's over half an hour. */

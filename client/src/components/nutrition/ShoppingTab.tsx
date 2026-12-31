@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import Input from '../Input'
 import EmptyState from '../EmptyState'
 import Spinner from '../Spinner'
-import { Bar, BarButton, DoneTick, FigureStrip, NextAction, NextBlock, PageHero, SectionTitle } from '../Blok'
+import { Bar, BarButton, DoneTick, FigureStrip, NextAction, NextBlock, PageHero, SectionTitle, Segmented } from '../Blok'
 import PackSizes from './PackSizes'
 import { useShopping } from './useShopping'
 import { useWeekEntries } from './useWeekEntries'
+import { cookBatches, dayLabel, inBatch } from '../../lib/cookPlan'
 import { deletePackSize, listPackSizes, savePackSize } from '../../services/packSizes'
 import { byAisle, twoColumns, lineAmount, maybeHave, packAmount, shoppingLines, type MaybeHave, type PackSize, type ShoppingLine } from '../../lib/shopping'
 import { daysAhead, weekFood } from '../../lib/weekFood'
@@ -25,6 +26,7 @@ const LINK = 'min-h-11 text-[14px] text-neutral-600 underline underline-offset-4
 export default function ShoppingTab({
     meals,
     week,
+    cookDays,
     onPlanner,
     onCook,
     onOpenMeal,
@@ -32,6 +34,8 @@ export default function ShoppingTab({
     meals: Meal[]
     /** The week's Monday. */
     week: string
+    /** The days the cooking's split across: a shop before each. */
+    cookDays: number[]
     onPlanner: () => void
     onCook: () => void
     /** Open a meal in the Meals tab, at this many portions. */
@@ -45,6 +49,8 @@ export default function ShoppingTab({
     const [sizes, setSizes] = useState<PackSize[]>([])
     const [sizing, setSizing] = useState(false)
     const [showMeals, setShowMeals] = useState(false)
+    // The shop you've picked, by its cook's day, or the whole week. Unpicked, it's the next shop with anything in it.
+    const [picked, setPicked] = useState<string | null>(null)
 
     useEffect(() => {
         listPackSizes()
@@ -72,18 +78,44 @@ export default function ShoppingTab({
     }
 
     const food = useMemo(() => weekFood(plan.entries ?? [], meals, week, today), [plan.entries, meals, week, today])
-    const lines = useMemo(() => (shop.list ? shoppingLines(food.meals, shop.list.items, shop.list.got) : []), [food, shop.list])
+    const shops = useMemo(() => cookBatches(week, cookDays).map((b) => ({ ...b, meals: inBatch(food.meals, b) })), [week, cookDays, food])
+    const split = shops.length > 1
+    const part = !split || picked === 'all' ? undefined : (shops.find((b) => b.day === picked) ?? shops.find((b) => b.meals.length > 0))
+    const shown = part ? part.meals : food.meals
+    const lines = useMemo(
+        () => (shop.list ? shoppingLines(food.counted, shop.list.items, shop.list.got, part && { from: part.from, to: part.to }) : []),
+        [food, shop.list, part]
+    )
     const aisles = useMemo(() => byAisle(lines), [lines])
     const maybe = useMemo(() => maybeHave(lines, shop.list?.recent ?? [], week), [lines, shop.list, week])
     const left = lines.filter((l) => !l.done).length
-    const portions = food.meals.reduce((n, m) => n + m.dates.length, 0)
+    const portions = shown.reduce((n, m) => n + m.dates.length, 0)
     const over = daysAhead(week, today) === null
     const failed = plan.failed || shop.failed
     const ready = !!plan.entries && !!shop.list
 
     return (
         <div>
-            <PageHero eyebrow={portions ? `For ${count(food.meals.length, 'meal')}` : 'Food to buy'} title="Shopping list" />
+            <PageHero eyebrow={portions ? `For ${count(shown.length, 'meal')}` : 'Food to buy'} title="Shopping list" />
+
+            {split && ready && !failed && food.meals.length > 0 && (
+                <section className="mt-6 sm:mt-8">
+                    <Segmented
+                        label="Which shop"
+                        value={part ? part.day : 'all'}
+                        onChange={setPicked}
+                        options={[
+                            ...shops.map((b) => ({ value: b.day, label: <>For {dayLabel(b.day)}</> })),
+                            { value: 'all', label: 'Whole week' },
+                        ]}
+                    />
+                    <p className="mt-2 text-[13px] text-neutral-500">
+                        {part
+                            ? `What’s eaten ${part.from === part.to ? dayLabel(part.from) : `${dayLabel(part.from)} – ${dayLabel(part.to)}`}, to get before the ${dayLabel(part.day)} cook.`
+                            : 'Everything for the week in one go.'}
+                    </p>
+                </section>
+            )}
 
             {failed ? (
                 <EmptyState
@@ -118,6 +150,10 @@ export default function ShoppingTab({
                     )}
 
                     {/* While you shop on a phone the list comes first, so this waits until it's all done. */}
+                    {part && food.meals.length > 0 && lines.length === 0 && (
+                        <EmptyState className="mt-6" title="Nothing to buy for this shop" description="No meals left to eat in its days." />
+                    )}
+
                     {food.meals.length > 0 && lines.length > 0 && (
                         <div className={`mt-6 gap-6 sm:mt-8 lg:grid lg:grid-cols-2 ${left === 0 ? 'grid' : 'hidden'}`}>
                             <NextBlock
@@ -211,9 +247,9 @@ export default function ShoppingTab({
 
                     {lines.length > 0 && (
                         <div className="mt-6 flex flex-wrap gap-x-6">
-                            {food.meals.length > 0 && (
+                            {shown.length > 0 && (
                                 <button type="button" aria-expanded={showMeals} onClick={() => setShowMeals((s) => !s)} className={LINK}>
-                                    {showMeals ? 'Hide the meals' : `What it’s for (${food.meals.length} ${food.meals.length === 1 ? 'meal' : 'meals'})`}
+                                    {showMeals ? 'Hide the meals' : `What it’s for (${shown.length} ${shown.length === 1 ? 'meal' : 'meals'})`}
                                 </button>
                             )}
                             <button type="button" onClick={() => setSizing(true)} className={`${LINK} ${food.meals.length > 0 ? 'lg:hidden' : ''}`}>
@@ -223,7 +259,7 @@ export default function ShoppingTab({
                     )}
                     {showMeals && (
                         <ul className="mt-2 divide-y divide-[#ededed] border-y border-[#ededed] lg:max-w-[calc(50%-0.75rem)]">
-                            {food.meals.map(({ meal, dates }) => (
+                            {shown.map(({ meal, dates }) => (
                                 <li key={meal._id}>
                                     <button
                                         type="button"

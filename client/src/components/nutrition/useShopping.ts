@@ -58,11 +58,17 @@ export function useShopping(week: string) {
 
     const tick = useCallback(
         (line: ShoppingLine, done: boolean) => {
-            const got = { key: line.key, grams: line.week.grams, qty: line.week.qty }
-            setHeld((h) => h && { ...h, got: [...h.got.filter((g) => buyKey(g.key) !== line.key), ...(done ? [got] : [])] })
-            save(() => tickShopping(week, got, done), `Couldn’t save ${line.name}. Check your signal and tap it again.`)
+            // On a later shop of a split week, untaking a line goes back to the earlier
+            // shops being got (if they were), not to none of it.
+            const old = list?.got.find((g) => buyKey(g.key) === line.key)
+            const { before } = line
+            const hadBefore = !!old && (before.grams > 0 || before.qty > 0) && (old.grams ?? Infinity) >= before.grams - 1 && (old.qty ?? Infinity) >= before.qty - 0.01
+            const keep = done || hadBefore
+            const got = { key: line.key, ...(done ? line.week : before) }
+            setHeld((h) => h && { ...h, got: [...h.got.filter((g) => buyKey(g.key) !== line.key), ...(keep ? [got] : [])] })
+            save(() => tickShopping(week, got, keep), `Couldn’t save ${line.name}. Check your signal and tap it again.`)
         },
-        [week, save]
+        [week, save, list]
     )
     const add = useCallback((name: string) => save(() => addShoppingItem(week, name), `Couldn’t add ${name}. Check your signal and try again.`), [week, save])
     const remove = useCallback(

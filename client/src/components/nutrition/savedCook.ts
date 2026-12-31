@@ -8,6 +8,8 @@ import type { CookPlan, Done } from '../../lib/cookPlan'
 export interface SavedSession {
     /** The week being cooked: its Monday. */
     from: string
+    /** When the week's cooking is split, the days this cook feeds. */
+    batch?: { from: string; to: string }
     plan: CookPlan
     done: Done
     /** Ingredients ticked as got out, by their place in the list. */

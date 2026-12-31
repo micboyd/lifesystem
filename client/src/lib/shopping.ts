@@ -69,8 +69,13 @@ export interface ShoppingLine {
     /** What to buy: what's still to be eaten needs, or just the extra when some's been bought. */
     grams: number
     qty: number
-    /** What the whole week comes to, saved with a tick to tell later if the planner has grown. */
+    /**
+     * What the whole week comes to, saved with a tick to tell later if the planner
+     * has grown. On one shop of a split week, what the week comes to by the end of it.
+     */
     week: { grams: number; qty: number }
+    /** On one shop of a split week, what the shops before it come to. A tick this far has bought those, not this one. */
+    before: { grams: number; qty: number }
     /** The meals it's for. */
     from: string[]
     /** Bought, or already in the cupboard. */
@@ -84,18 +89,37 @@ export interface ShoppingLine {
 /** Counted things come in whole ones: a share of a lime is still a lime. */
 const whole = (n: number) => Math.ceil(n - 1e-6)
 
-export function shoppingLines(meals: WeekMeal[], items: ShoppingItem[], got: ShoppingGot[]): ShoppingLine[] {
+/**
+ * The list for the week, or with `part` one shop of it: what's eaten from `from`
+ * to `to`. A tick keeps how much of the week it's bought up to, so the shops add
+ * up: ticking the first shop's chicken leaves the next shop's still to get.
+ */
+export function shoppingLines(meals: WeekMeal[], items: ShoppingItem[], got: ShoppingGot[], part?: { from: string; to: string }): ShoppingLine[] {
     const lines = new Map<string, ShoppingLine>()
     const line = (name: string) => {
         const key = buyKey(name)
         let l = lines.get(key)
         if (!l) {
-            l = { key, name: shelfName(name), aisle: aisleOf(name), grams: 0, qty: 0, week: { grams: 0, qty: 0 }, from: [], done: false, more: false }
+            l = {
+                key,
+                name: shelfName(name),
+                aisle: aisleOf(name),
+                grams: 0,
+                qty: 0,
+                week: { grams: 0, qty: 0 },
+                before: { grams: 0, qty: 0 },
+                from: [],
+                done: false,
+                more: false,
+            }
             lines.set(key, l)
         }
         return l
     }
-    for (const { meal, dates, portions } of meals) {
+    for (const { meal, dates: ahead, portions, all = [] } of meals) {
+        const dates = part ? ahead.filter((d) => d >= part.from && d <= part.to) : ahead
+        const upTo = part ? all.filter((d) => d <= part.to).length : portions
+        const before = part ? all.filter((d) => d < part.from).length : 0
         // No ingredients: it's bought as itself.
         const needs = meal.ingredients.length > 0 ? meal.ingredients : [{ name: meal.name, grams: 0, items: basePortions(meal) }]
         const each = 1 / basePortions(meal)
@@ -105,12 +129,15 @@ export function shoppingLines(meals: WeekMeal[], items: ShoppingItem[], got: Sho
             const unit = i.items ? 'qty' : 'grams'
             const amount = (i.items || i.grams) * each
             l[unit] += amount * dates.length
-            l.week[unit] += amount * portions
-            if (!l.from.includes(meal.name)) l.from.push(meal.name)
+            l.week[unit] += amount * upTo
+            l.before[unit] += amount * before
+            // Other shops' meals still count towards what's been bought, but aren't this shop's to get.
+            if (dates.length && !l.from.includes(meal.name)) l.from.push(meal.name)
         }
     }
     for (const item of items) {
         const l = line(item.name)
+        // Typed in for the week: on every shop till it's got.
         l.qty += item.count
         l.week.qty += item.count
         l.item = item
@@ -125,15 +152,17 @@ export function shoppingLines(meals: WeekMeal[], items: ShoppingItem[], got: Sho
             const grams = enough || tick.grams === null ? 0 : l.week.grams - tick.grams
             const qty = enough || tick.qty === null ? 0 : l.week.qty - tick.qty
             l.done = grams < 1 && qty < 0.01
-            l.more = !l.done
-            if (l.more) {
+            if (!l.done) {
                 l.grams = Math.min(l.grams, Math.max(0, grams))
                 l.qty = Math.min(l.qty, Math.max(0, qty))
+                // Some of this shop's got already, and the planner's asked for more since.
+                // Just the shops before it got isn't that: this one's simply still to do.
+                l.more = (tick.grams ?? 0) > l.before.grams + 1 || (tick.qty ?? 0) > l.before.qty + 0.01
             }
         }
         l.qty = whole(l.qty)
     }
-    return [...lines.values()]
+    return [...lines.values()].filter((l) => l.from.length > 0 || l.item)
 }
 
 /** The lines by where they are in the shop, in walking order, A to Z in each. */

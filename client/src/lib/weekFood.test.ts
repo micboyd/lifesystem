@@ -28,12 +28,18 @@ describe('weekFood', () => {
     ]
 
     it('is what’s left to eat, only in that week', () => {
-        const { meals, unknown } = weekFood(entries, ALL_MEALS, WEEK, '2026-12-30')
+        const { meals, counted, unknown } = weekFood(entries, ALL_MEALS, WEEK, '2026-12-30')
         expect(meals.map((m) => [m.meal._id, m.dates, m.portions])).toEqual([[BBQ._id, ['2026-12-31'], 3]])
+        expect(meals[0].all).toEqual(['2026-12-28', '2026-12-29', '2026-12-31'])
+        // All eaten, but what was bought for it still counts.
+        expect(counted.map((m) => [m.meal._id, m.dates, m.all])).toEqual([
+            [BBQ._id, ['2026-12-31'], ['2026-12-28', '2026-12-29', '2026-12-31']],
+            [TIKKA._id, [], ['2026-12-28']],
+        ])
         expect(unknown).toEqual(['Pizza out'])
     })
 
     it('has nothing for a week that’s over', () => {
-        expect(weekFood(entries, ALL_MEALS, WEEK, '2027-01-04')).toEqual({ meals: [], unknown: [] })
+        expect(weekFood(entries, ALL_MEALS, WEEK, '2027-01-04')).toEqual({ meals: [], counted: [], unknown: [] })
     })
 })

@@ -9,14 +9,25 @@ import { mealColours } from './cookColours'
 import { clearSession, loadSession, saveSession, type SavedSession } from './savedCook'
 import { useWeekEntries } from './useWeekEntries'
 import { addDays, formatWeekRange, todayKey } from '../../lib/calendar'
-import { buildCookPlan, daysLabel, defaultCookDay, roughTime, shortName, sortMeals, type KitCount, type PlannedMeal } from '../../lib/cookPlan'
+import {
+    buildCookPlan,
+    cookBatches,
+    cookDayFor,
+    dayLabel,
+    daysLabel,
+    inBatch,
+    roughTime,
+    shortName,
+    sortMeals,
+    type KitCount,
+    type PlannedMeal,
+} from '../../lib/cookPlan'
 import { daysAhead, weekFood } from '../../lib/weekFood'
 import type { Meal } from '../../types'
 
 const SHELVES_KEY = 'nutrition.cookShelves'
 const MOVED_KEY = 'nutrition.cookMoved'
 const KIT_KEY = 'nutrition.cookKit'
-
 type Moved = Record<string, 'cook' | 'day'>
 function loadMoved(): Moved {
     try {
@@ -42,12 +53,15 @@ function loadKit(): Partial<KitCount> {
 export default function CookTab({
     meals,
     week,
+    cookDays,
     onPlanner,
     onOpenMeal,
 }: {
     meals: Meal[]
     /** The week's Monday. */
     week: string
+    /** The days the week's cooking is split across, as cookBatches takes them. */
+    cookDays: number[]
     onPlanner: () => void
     onOpenMeal: (id: string) => void
 }) {
@@ -61,11 +75,22 @@ export default function CookTab({
     // A session under way opens straight back up, so a reload mid-cook costs nothing.
     const [session, setSession] = useState<SavedSession | null>(loadSession)
     const [cooking, setCooking] = useState(() => session?.from === week)
+    // The cook you've picked to look at, by its day. Unpicked, it's the next one with anything in it.
+    const [picked, setPicked] = useState<string | null>(null)
 
     const food = useMemo(() => weekFood(entries ?? [], meals, week, today), [entries, meals, week, today])
-    const sorted = useMemo(() => sortMeals(food.meals, moved), [food, moved])
-    const plan = useMemo(() => buildCookPlan(sorted, { cookDay: defaultCookDay(week, today), shelves, own }), [sorted, week, today, shelves, own])
-    const roomy = useMemo(() => buildCookPlan(sorted, { cookDay: defaultCookDay(week, today), shelves }), [sorted, week, today, shelves])
+    const all = useMemo(() => sortMeals(food.meals, moved), [food, moved])
+    // Only the batch-cooked meals are split between the cooks. Make-on-the-day ones are made on their day whichever cooks you do.
+    const batches = useMemo(
+        () => cookBatches(week, cookDays).map((b) => ({ ...b, meals: inBatch(all.filter((p) => p.bucket === 'cook'), b) })),
+        [week, cookDays, all],
+    )
+    const batch = batches.find((b) => b.day === picked) ?? batches.find((b) => b.meals.length > 0) ?? batches[batches.length - 1]
+    const cookDay = cookDayFor(batch, today)
+    const split = batches.length > 1
+    const sorted = batch.meals
+    const plan = useMemo(() => buildCookPlan(sorted, { cookDay, shelves, own }), [sorted, cookDay, shelves, own])
+    const roomy = useMemo(() => buildCookPlan(sorted, { cookDay, shelves }), [sorted, cookDay, shelves])
     const colour = useMemo(() => mealColours(plan?.steps ?? []), [plan])
 
     const change = (next: SavedSession) => {
@@ -76,7 +101,7 @@ export default function CookTab({
         // Fridge or freezer goes by the day it's really cooked, which is now.
         const now = buildCookPlan(sorted, { cookDay: today, shelves, own })
         if (!now) return
-        change({ from: week, plan: now, done: {}, startedAt: Date.now() })
+        change({ from: week, ...(split ? { batch: { from: batch.from, to: batch.to } } : {}), plan: now, done: {}, startedAt: Date.now() })
         setCooking(true)
     }
     const changeOwn = (next: Partial<KitCount>) => {
@@ -106,25 +131,37 @@ export default function CookTab({
         }
     }
 
-    const inBucket = (b: PlannedMeal['bucket']) => sorted.filter((p) => p.bucket === b)
-    const cook = inBucket('cook')
+    const inBucket = (b: PlannedMeal['bucket']) => all.filter((p) => p.bucket === b)
+    const cook = sorted
     const day = inBucket('day')
     const none = inBucket('none')
     const noRecipe = inBucket('noRecipe')
     const doneCount = session ? session.plan.steps.filter((s) => session.done[s.id] !== undefined).length : 0
     const over = daysAhead(week, today) === null
+    const left = food.meals.reduce((n, m) => n + m.dates.length, 0)
+    const eyebrow = split
+        ? `${batches.length} cooks this week`
+        : all.length
+          ? `${all.length} ${all.length === 1 ? 'meal' : 'meals'} still to eat`
+          : 'One big cook'
 
     const kit = plan && roomy && <CookKit plan={plan} roomy={roomy} own={own} onOwn={changeOwn} />
 
     return (
         <div>
-            <PageHero eyebrow={sorted.length ? `${sorted.length} ${sorted.length === 1 ? 'meal' : 'meals'} still to eat` : 'One big cook'} title="Cook" />
+            <PageHero eyebrow={eyebrow} title="Cook" />
 
             {session && (
                 <NextBlock
                     className="mt-6 sm:mt-8"
                     label="Still cooking"
-                    meta={session.from === week ? undefined : formatWeekRange(session.from, addDays(session.from, 6))}
+                    meta={
+                        session.from !== week
+                            ? formatWeekRange(session.from, addDays(session.from, 6))
+                            : session.batch
+                              ? `For ${spanLabel(session.batch)}`
+                              : undefined
+                    }
                     title={`${doneCount} of ${session.plan.steps.length} steps done`}
                     actions={
                         <>
@@ -152,7 +189,7 @@ export default function CookTab({
                 <div className="grid place-items-center py-16">
                     <Spinner />
                 </div>
-            ) : sorted.length === 0 ? (
+            ) : left === 0 ? (
                 <EmptyState
                     className="mt-6"
                     title={over ? 'This week is over' : 'No meals planned'}
@@ -161,12 +198,41 @@ export default function CookTab({
                 />
             ) : (
                 <>
+                    {split && (
+                        <Segmented
+                            className="mt-6 sm:mt-8"
+                            label="Which cook"
+                            value={batch.day}
+                            onChange={setPicked}
+                            options={batches.map((b) => {
+                                const n = b.meals.reduce((sum, m) => sum + m.dates.length, 0)
+                                return {
+                                    value: b.day,
+                                    label: (
+                                        <>
+                                            {dayLabel(b.day)}
+                                            <span className="font-normal text-neutral-500 max-sm:hidden"> · {n ? `${n} ${n === 1 ? 'portion' : 'portions'}` : 'nothing left'}</span>
+                                        </>
+                                    ),
+                                }
+                            })}
+                        />
+                    )}
+
+                    {sorted.length === 0 && (
+                        <EmptyState
+                            className="mt-6"
+                            title="Nothing to batch cook"
+                            description={split ? `No batch-cooked meals left to eat ${spanLabel(batch)}.` : 'There are no batch-cooked meals left to eat this week.'}
+                        />
+                    )}
+
                     {plan && !session && (
                         <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-2">
                             <NextBlock
-                                label="Ready to cook"
+                                label={split ? `Ready to cook · ${dayLabel(cookDay)}` : 'Ready to cook'}
                                 title={`About ${roughTime(plan.total)}`}
-                                body="Start to finish, one step at a time."
+                                body={split ? `For ${spanLabel(batch)}. Start to finish, one step at a time.` : 'Start to finish, one step at a time.'}
                                 actions={
                                     <NextAction primary onClick={start}>
                                         Start cooking
@@ -242,7 +308,7 @@ export default function CookTab({
                 </>
             )}
 
-            {cooking && session && <CookSession session={session} kit={session.from === week ? kit : undefined} onChange={change} onClose={() => setCooking(false)} onFinish={finish} />}
+            {cooking && session && <CookSession session={session} kit={session.from === week && session.batch?.from === (split ? batch.from : undefined) ? kit : undefined} onChange={change} onClose={() => setCooking(false)} onFinish={finish} />}
         </div>
     )
 }
@@ -293,4 +359,9 @@ function MealRows({
             </ul>
         </section>
     )
+}
+
+/** "Mon 28 – Tue 29", or the one day. */
+function spanLabel({ from, to }: { from: string; to: string }): string {
+    return from === to ? dayLabel(from) : `${dayLabel(from)} – ${dayLabel(to)}`
 }

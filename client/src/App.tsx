@@ -23,6 +23,7 @@ import Goals from './pages/Goals'
 import GoalPage from './pages/GoalPage'
 import Timeline from './pages/Timeline'
 import WeeklyReview from './pages/WeeklyReview'
+import RoundUp from './pages/RoundUp'
 import Walking from './pages/Walking'
 import WalkPlanner from './pages/WalkPlanner'
 import Notes from './pages/Notes'
@@ -118,6 +119,7 @@ export default function App() {
                 <Route path="/timeline" element={<Timeline />} />
                 <Route path="/timebox" element={<Navigate to="/calendar?view=day" replace />} />
                 <Route path="/review" element={<WeeklyReview />} />
+                <Route path="/round-up" element={<RoundUp />} />
                 <Route path="/consistency" element={<Navigate to="/review" replace />} />
                 <Route path="/walking" element={<Walking />} />
                 <Route path="/notes" element={<Notes />} />

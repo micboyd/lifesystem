@@ -219,3 +219,38 @@ describe('what you may still have', () => {
         expect(paprika).toMatchObject({ done: true, more: false })
     })
 })
+
+describe('a week split into shops', () => {
+    const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']
+    const curry = (ahead = days): WeekMeal => ({
+        meal: { _id: 'Curry', name: 'Curry', ingredients: [g('Chicken breast (raw)', 200)] } as Meal,
+        dates: ahead,
+        portions: days.length,
+        all: days,
+    })
+    const first = { from: '2027-01-04', to: '2027-01-06' }
+    const second = { from: '2027-01-07', to: '2027-01-10' }
+    const chicken = (part: typeof first, got: { key: string; grams: number; qty: number }[] = [], meals = [curry()]) => shoppingLines(meals, [], got, part)[0]
+
+    it('buys just what each shop’s days eat', () => {
+        expect(chicken(first)).toMatchObject({ grams: 600, week: { grams: 600 }, before: { grams: 0 } })
+        expect(chicken(second)).toMatchObject({ grams: 800, week: { grams: 1400 }, before: { grams: 600 } })
+    })
+
+    it('leaves the next shop to get once the first is ticked', () => {
+        const got = [{ key: 'chicken breast', grams: 600, qty: 0 }]
+        expect(chicken(first, got).done).toBe(true)
+        expect(chicken(second, got)).toMatchObject({ done: false, more: false, grams: 800 })
+        expect(chicken(second, [{ key: 'chicken breast', grams: 1400, qty: 0 }]).done).toBe(true)
+    })
+
+    it('still counts the first shop’s days once they’re eaten', () => {
+        const got = [{ key: 'chicken breast', grams: 600, qty: 0 }]
+        expect(chicken(second, got, [curry(days.slice(4))])).toMatchObject({ done: false, more: false, grams: 600 })
+    })
+
+    it('leaves out a meal with nothing in this shop', () => {
+        const lunch: WeekMeal = { meal: { _id: 'Wrap', name: 'Wrap', ingredients: [g('Tortilla', 60)] } as Meal, dates: [days[0]], portions: 1, all: [days[0]] }
+        expect(shoppingLines([curry(), lunch], [], [], second).map((l) => l.name)).toEqual(['Chicken breast'])
+    })
+})
